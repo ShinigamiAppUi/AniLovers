@@ -1,1 +1,1 @@
-# AniLovers
+# Wibuku — Dissected Source + Custom Backend
