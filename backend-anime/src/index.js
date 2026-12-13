@@ -1,0 +1,242 @@
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+const db = require('./db');
+const { signToken, authMiddleware } = require('./auth');
+const { decryptOpenSslSalted, encryptOpenSslSalted, HANDSHAKE_PASSWORD } = require('./crypto');
+const { createSession, getSession, encrypt: encryptSession, decrypt: decryptSession } = require('./sessionCrypto');
+
+const app = express();
+app.get('/health', (req, res) => res.json({ ok: true, service: 'anime-lovers-backend' }));
+app.use(cors());
+app.use(express.json({ limit: '10mb' }));
+app.use(express.text({ type: ['text/plain', 'text/*'], limit: '10mb' }));
+// Allow /api/v1 and /api prefixes used by the app.
+app.use((req, _res, next) => {
+  if (req.url.startsWith('/api/v1/')) req.url = req.url.slice('/api/v1'.length) || '/';
+  else if (req.url.startsWith('/api/')) req.url = req.url.slice('/api'.length) || '/';
+  next();
+});
+
+// Optional full session crypto for clients that send X-Enc-Ver: 3.
+app.use((req, res, next) => {
+  const encVer = req.headers['x-enc-ver'];
+  const sessionId = req.headers['x-enc-session'];
+  if (encVer === '3' && sessionId) {
+    const sess = getSession(sessionId);
+    if (sess) {
+      req.encSession = sess.id;
+      if (typeof req.body === 'string' && req.body.trim()) {
+        try {
+          const dec = decryptSession(sess.id, req.body.trim());
+          try { req.body = JSON.parse(dec); } catch (e) { req.body = {}; }
+        } catch (e) { /* leave body as-is */ }
+      }
+      const originalJson = res.json.bind(res);
+      res.json = (data) => {
+        try {
+          const enc = encryptSession(sess.id, JSON.stringify(data));
+          return res.type('text/plain').send(enc);
+        } catch (e) {
+          return originalJson(data);
+        }
+      };
+    }
+  }
+  next();
+});
+
+// ---- core helpers ----
+function ok(res, data = {}) { res.json({ ok: true, plainResponse: true, ...data }); }
+function list(res, rows) { res.json({ ok: true, plainResponse: true, data: rows, items: rows }); }
+function fail(res, status, msg) { res.status(status).json({ ok: false, plainResponse: true, error: msg }); }
+
+function parseBody(req) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
+  if (typeof req.body === 'string') {
+    try { return JSON.parse(req.body); } catch (e) { return {}; }
+  }
+  return {};
+}
+
+// ---- auth ----
+// Handshake: app sends an OpenSSL-salted encrypted blob (password hard-coded in app).
+// We decrypt it, mint a session, and reply with an encrypted blob in the same format.
+app.post('/auth/handshake', (req, res) => {
+  let payload = {};
+  try {
+    const raw = typeof req.body === 'string' ? req.body : '';
+    if (raw) {
+      try { payload = JSON.parse(decryptOpenSslSalted(raw, HANDSHAKE_PASSWORD)); }
+      catch (e) { try { payload = JSON.parse(raw); } catch (e2) { payload = {}; } }
+    } else {
+      payload = parseBody(req);
+    }
+  } catch (e) { payload = {}; }
+  const clientPublicKey = payload.client_public_key || payload.clientPublicKey || payload.public_key || '';
+  const { sessionId, serverPublicKey, expiresAt } = createSession(clientPublicKey);
+  const resp = {
+    ok: true,
+    sessionId,
+    session_id: sessionId,
+    server_public_key: serverPublicKey,
+    expires_in: 1800,
+    expires_at: expiresAt,
+    key: HANDSHAKE_PASSWORD.slice(0, 8),
+    plainResponse: false,
+  };
+  const enc = encryptOpenSslSalted(JSON.stringify(resp), HANDSHAKE_PASSWORD);
+  res.type('text/plain').send(enc);
+});
+
+app.post('/auth/login', (req, res) => {
+  const b = parseBody(req);
+  const { username, email, password } = b;
+  const ident = username || email;
+  const user = db.prepare('SELECT * FROM users WHERE username=? OR email=?').get(ident, ident);
+  if (!user || !bcrypt.compareSync(password || '', user.password_hash)) {
+    return fail(res, 401, 'invalid credentials');
+  }
+  ok(res, { token: signToken(user), user: { id: user.id, username: user.username, display_name: user.display_name, vip: !!user.vip } });
+});
+
+app.post('/auth/register', (req, res) => {
+  const b = parseBody(req);
+  const { username, email, password } = b;
+  if (!username) return fail(res, 400, 'username required');
+  try {
+    const hash = bcrypt.hashSync(password || 'password123', 10);
+    const r = db.prepare('INSERT INTO users (username,email,password_hash,display_name) VALUES (?,?,?,?)')
+      .run(username, email || (username + '@animelovers.id'), hash, username);
+    const user = db.prepare('SELECT * FROM users WHERE id=?').get(r.lastInsertRowid);
+    ok(res, { token: signToken(user), user: { id: user.id, username: user.username } });
+  } catch (e) {
+    fail(res, 400, e.message);
+  }
+});
+
+// ---- users ----
+app.get('/users/profile', authMiddleware, (req, res) => {
+  const user = db.prepare('SELECT id,username,display_name,bio,avatar_url,vip,created_at FROM users WHERE id=?').get(req.user.id);
+  if (!user) return fail(res, 404, 'not found');
+  ok(res, { data: user, user });
+});
+app.put('/users/profile', authMiddleware, (req, res) => {
+  const b = parseBody(req);
+  const { display_name, bio, avatar_url } = b;
+  db.prepare('UPDATE users SET display_name=COALESCE(?,display_name), bio=COALESCE(?,bio), avatar_url=COALESCE(?,avatar_url) WHERE id=?')
+    .run(display_name, bio, avatar_url, req.user.id);
+  ok(res);
+});
+app.get('/users/me/permissions', authMiddleware, (req, res) => ok(res, { data: { permissions: ['user'] } }));
+app.get('/users/settings', authMiddleware, (req, res) => ok(res, { data: {} }));
+app.put('/users/settings', authMiddleware, (req, res) => ok(res));
+app.get('/users/leveling/profile', authMiddleware, (req, res) => ok(res, { data: { level: 1, exp: 0 } }));
+app.get('/users/leveling/quests', authMiddleware, (req, res) => ok(res, { data: [] }));
+app.post('/users/leveling/quests/progress', authMiddleware, (req, res) => ok(res));
+app.get('/users/leveling/leaderboard', (req, res) => ok(res, { data: [] }));
+app.get('/users/leveling/exp', authMiddleware, (req, res) => ok(res, { data: { exp: 0 } }));
+app.get('/users/leveling/checkin', authMiddleware, (req, res) => ok(res, { data: { checked: true } }));
+app.get('/users/leveling/rank', authMiddleware, (req, res) => ok(res, { data: { rank: 'Bronze' } }));
+app.get('/users/leveling/ledger', authMiddleware, (req, res) => ok(res, { data: [] }));
+app.get('/users/search-history', authMiddleware, (req, res) => ok(res, { data: [] }));
+app.get('/users/series-subscriptions', authMiddleware, (req, res) => ok(res, { data: [] }));
+app.get('/users/social-media', authMiddleware, (req, res) => ok(res, { data: {} }));
+app.get('/users/bg-komentar', authMiddleware, (req, res) => ok(res, { data: {} }));
+app.get('/users/recap', authMiddleware, (req, res) => ok(res, { data: {} }));
+app.get('/users/recommendations', authMiddleware, (req, res) => ok(res, { data: [] }));
+app.get('/users/theme-preferences', authMiddleware, (req, res) => ok(res, { data: {} }));
+app.put('/users/theme-preferences', authMiddleware, (req, res) => ok(res));
+
+// ---- series / episodes ----
+app.get('/series', (req, res) => {
+  const rows = db.prepare('SELECT * FROM series').all();
+  ok(res, { data: rows, series: rows });
+});
+app.get('/series/ongoing', (req, res) => {
+  const rows = db.prepare("SELECT * FROM series WHERE status='ongoing'").all();
+  ok(res, { data: rows });
+});
+app.get('/series/trending', (req, res) => ok(res, { data: db.prepare('SELECT * FROM series').all() }));
+app.get('/series/recommendation', (req, res) => ok(res, { data: db.prepare('SELECT * FROM series').all() }));
+app.get('/series/movie', (req, res) => ok(res, { data: db.prepare("SELECT * FROM series WHERE type='Movie'").all() }));
+app.get('/series/:id', (req, res) => {
+  const s = db.prepare('SELECT * FROM series WHERE id=?').get(req.params.id);
+  if (!s) return fail(res, 404, 'not found');
+  ok(res, { data: s, series: s });
+});
+app.get('/episodes', (req, res) => {
+  const sid = req.query.series_id || req.query.seriesId;
+  const rows = sid ? db.prepare('SELECT * FROM episodes WHERE series_id=?').all(sid) : db.prepare('SELECT * FROM episodes').all();
+  ok(res, { data: rows, episodes: rows });
+});
+app.get('/episodes/lookup', (req, res) => {
+  const url = req.query.url;
+  ok(res, { data: null, url });
+});
+app.get('/episodes/:id', (req, res) => {
+  const e = db.prepare('SELECT * FROM episodes WHERE id=?').get(req.params.id);
+  if (!e) return fail(res, 404, 'not found');
+  ok(res, { data: e, episode: e });
+});
+
+// ---- comments (komentar) ----
+app.get('/komentar', (req, res) => {
+  const rows = db.prepare('SELECT * FROM comments ORDER BY id DESC').all();
+  ok(res, { data: rows });
+});
+app.post('/komentar', authMiddleware, (req, res) => {
+  const b = parseBody(req);
+  db.prepare('INSERT INTO comments (target_type,target_id,user_id,body) VALUES (?,?,?,?)')
+    .run(b.target_type || 'series', b.target_id || null, req.user.id, b.body || b.comment || '');
+  ok(res);
+});
+app.get('/komentar/:id/balasan', (req, res) => ok(res, { data: [] }));
+app.get('/timeline/comments', (req, res) => ok(res, { data: [] }));
+app.post('/timeline/comments', authMiddleware, (req, res) => ok(res));
+app.get('/comments', (req, res) => ok(res, { data: [] }));
+
+// ---- friends ----
+app.get('/friends', authMiddleware, (req, res) => {
+  const rows = db.prepare('SELECT * FROM friends WHERE user_id=? OR friend_id=?').all(req.user.id, req.user.id);
+  ok(res, { data: rows });
+});
+app.get('/friends/pending', authMiddleware, (req, res) => ok(res, { data: [] }));
+app.get('/friends/sent', authMiddleware, (req, res) => ok(res, { data: [] }));
+app.post('/friends/request', authMiddleware, (req, res) => {
+  const b = parseBody(req);
+  db.prepare('INSERT INTO friends (user_id,friend_id,status) VALUES (?,?,?)').run(req.user.id, b.friend_id || b.userId, 'pending');
+  ok(res);
+});
+app.post('/friends/accept', authMiddleware, (req, res) => ok(res));
+app.post('/friends/decline', authMiddleware, (req, res) => ok(res));
+app.post('/friends/reject', authMiddleware, (req, res) => ok(res));
+
+// ---- chat ----
+app.get('/chat', (req, res) => ok(res, { data: [] }));
+app.get('/public-chats', (req, res) => {
+  const rows = db.prepare('SELECT * FROM chat_messages WHERE room=? ORDER BY id DESC LIMIT 50').all('public');
+  ok(res, { data: rows, items: rows });
+});
+app.get('/public-chats/ticker', (req, res) => ok(res, { data: [] }));
+app.post('/chat', authMiddleware, (req, res) => {
+  const b = parseBody(req);
+  db.prepare('INSERT INTO chat_messages (room,user_id,body) VALUES (?,?,?)').run(b.room || 'public', req.user.id, b.body || b.message || '');
+  ok(res);
+});
+app.post('/public-chats', authMiddleware, (req, res) => {
+  const b = parseBody(req);
+  db.prepare('INSERT INTO chat_messages (room,user_id,body) VALUES (?,?,?)').run('public', req.user.id, b.body || b.message || '');
+  ok(res);
+});
+
+// ---- honest 404 for everything else ----
+app.all('*', (req, res) => {
+  res.status(404).json({ ok: false, plainResponse: true, error: 'not implemented', path: req.path, method: req.method });
+});
+
+const PORT = process.env.PORT || 3002;
+app.listen(PORT, () => console.log('anime-lovers backend on', PORT));
+module.exports = app;
