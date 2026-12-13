@@ -1,0 +1,165 @@
+package defpackage;
+
+import android.os.Parcel;
+import android.os.Parcelable;
+import android.text.TextUtils;
+import java.util.ArrayList;
+import java.util.List;
+
+/* loaded from: classes.dex */
+public final class sja extends w1 {
+    public static final Parcelable.Creator<sja> CREATOR = new e8a((byte) 16);
+    public final String A;
+    public final String B;
+    public final String C;
+    public final long D;
+    public final long E;
+    public final String F;
+    public final boolean G;
+    public final boolean H;
+    public final long I;
+    public final String J;
+    public final long K;
+    public final int L;
+    public final boolean M;
+    public final boolean N;
+    public final Boolean O;
+    public final long P;
+    public final List Q;
+    public final String R;
+    public final String S;
+    public final String T;
+    public final boolean U;
+    public final long V;
+    public final int W;
+    public final String X;
+    public final int Y;
+    public final long Z;
+    public final String a0;
+    public final String b0;
+    public final long c0;
+    public final int d0;
+    public final long e0;
+    public final long f0;
+    public final boolean g0;
+    public final long h0;
+    public final String z;
+
+    public sja(String str, String str2, String str3, long j, String str4, long j2, long j3, String str5, boolean z, boolean z2, String str6, long j4, int i, boolean z3, boolean z4, Boolean bool, long j5, List list, String str7, String str8, String str9, boolean z5, long j6, int i2, String str10, int i3, long j7, String str11, String str12, long j8, int i4, long j9, long j10, boolean z6, long j11) {
+        vi9.e(str);
+        this.z = str;
+        this.A = true == TextUtils.isEmpty(str2) ? null : str2;
+        this.B = str3;
+        this.I = j;
+        this.C = str4;
+        this.D = j2;
+        this.E = j3;
+        this.F = str5;
+        this.G = z;
+        this.H = z2;
+        this.J = str6;
+        this.K = j4;
+        this.L = i;
+        this.M = z3;
+        this.N = z4;
+        this.O = bool;
+        this.P = j5;
+        this.Q = list;
+        this.R = str7;
+        this.S = str8;
+        this.T = str9;
+        this.U = z5;
+        this.V = j6;
+        this.W = i2;
+        this.X = str10;
+        this.Y = i3;
+        this.Z = j7;
+        this.a0 = str11;
+        this.b0 = str12;
+        this.c0 = j8;
+        this.d0 = i4;
+        this.e0 = j9;
+        this.f0 = j10;
+        this.g0 = z6;
+        this.h0 = j11;
+    }
+
+    @Override // android.os.Parcelable
+    public final void writeToParcel(Parcel parcel, int i) {
+        int H = mv3.H(parcel, 20293);
+        mv3.C(parcel, 2, this.z);
+        mv3.C(parcel, 3, this.A);
+        mv3.C(parcel, 4, this.B);
+        mv3.C(parcel, 5, this.C);
+        mv3.z(parcel, 6, this.D);
+        mv3.z(parcel, 7, this.E);
+        mv3.C(parcel, 8, this.F);
+        mv3.n(parcel, 9, this.G);
+        mv3.n(parcel, 10, this.H);
+        mv3.z(parcel, 11, this.I);
+        mv3.C(parcel, 12, this.J);
+        mv3.z(parcel, 14, this.K);
+        mv3.v(parcel, 15, this.L);
+        mv3.n(parcel, 16, this.M);
+        mv3.n(parcel, 18, this.N);
+        mv3.o(parcel, 21, this.O);
+        mv3.z(parcel, 22, this.P);
+        mv3.E(parcel, 23, this.Q);
+        mv3.C(parcel, 25, this.R);
+        mv3.C(parcel, 26, this.S);
+        mv3.C(parcel, 27, this.T);
+        mv3.n(parcel, 28, this.U);
+        mv3.z(parcel, 29, this.V);
+        mv3.v(parcel, 30, this.W);
+        mv3.C(parcel, 31, this.X);
+        mv3.v(parcel, 32, this.Y);
+        mv3.z(parcel, 34, this.Z);
+        mv3.C(parcel, 35, this.a0);
+        mv3.C(parcel, 36, this.b0);
+        mv3.z(parcel, 37, this.c0);
+        mv3.v(parcel, 38, this.d0);
+        mv3.z(parcel, 39, this.e0);
+        mv3.z(parcel, 40, this.f0);
+        mv3.n(parcel, 41, this.g0);
+        mv3.z(parcel, 42, this.h0);
+        mv3.K(parcel, H);
+    }
+
+    public sja(String str, String str2, String str3, String str4, long j, long j2, String str5, boolean z, boolean z2, long j3, String str6, long j4, int i, boolean z3, boolean z4, Boolean bool, long j5, ArrayList arrayList, String str7, String str8, String str9, boolean z5, long j6, int i2, String str10, int i3, long j7, String str11, String str12, long j8, int i4, long j9, long j10, boolean z6, long j11) {
+        this.z = str;
+        this.A = str2;
+        this.B = str3;
+        this.I = j3;
+        this.C = str4;
+        this.D = j;
+        this.E = j2;
+        this.F = str5;
+        this.G = z;
+        this.H = z2;
+        this.J = str6;
+        this.K = j4;
+        this.L = i;
+        this.M = z3;
+        this.N = z4;
+        this.O = bool;
+        this.P = j5;
+        this.Q = arrayList;
+        this.R = str7;
+        this.S = str8;
+        this.T = str9;
+        this.U = z5;
+        this.V = j6;
+        this.W = i2;
+        this.X = str10;
+        this.Y = i3;
+        this.Z = j7;
+        this.a0 = str11;
+        this.b0 = str12;
+        this.c0 = j8;
+        this.d0 = i4;
+        this.e0 = j9;
+        this.f0 = j10;
+        this.g0 = z6;
+        this.h0 = j11;
+    }
+}

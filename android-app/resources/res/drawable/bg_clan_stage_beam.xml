@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:height="230dp"
+    android:width="180dp"
+    android:viewportWidth="180"
+    android:viewportHeight="230">
+    <path
+        android:fillColor="@drawable/res_0x7f080021_bg_clan_stage_beam__0"
+        android:pathData="M75.6,0L104.4,0L180,230L0,230Z"/>
+</vector>

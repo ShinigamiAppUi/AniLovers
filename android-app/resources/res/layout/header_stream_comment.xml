@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:paddingTop="10dp"
+    android:paddingBottom="6dp"
+    android:focusable="false"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <wibuku.app.wibuku.custom.view.UserIdentityView
+        android:id="@+id/profile_identity"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="8dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@+id/comment_report"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"/>
+    <TextView
+        android:textSize="10sp"
+        android:textColor="@color/white2"
+        android:id="@+id/profile_recent_timestamp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/lint_6_jam_lalu_76572c1e"
+        android:maxLines="1"
+        android:fontFamily="@font/roboto"
+        android:layout_marginEnd="4dp"
+        app:layout_constraintEnd_toStartOf="@+id/comment_report"
+        app:layout_constraintTop_toTopOf="@+id/profile_identity"/>
+    <ImageView
+        android:id="@+id/comment_report"
+        android:padding="8dp"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginEnd="4dp"
+        app:layout_constraintBottom_toBottomOf="@+id/profile_recent_timestamp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@+id/profile_recent_timestamp"
+        app:srcCompat="@drawable/ic_more_vert"
+        app:tint="@color/white"/>
+</androidx.constraintlayout.widget.ConstraintLayout>

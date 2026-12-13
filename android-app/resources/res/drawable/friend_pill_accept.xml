@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <inset
+            android:insetTop="7dp"
+            android:insetBottom="7dp">
+            <shape android:shape="rectangle">
+                <solid android:color="#661976d2"/>
+                <corners android:radius="999dp"/>
+            </shape>
+        </inset>
+    </item>
+    <item>
+        <inset
+            android:insetTop="7dp"
+            android:insetBottom="7dp">
+            <shape android:shape="rectangle">
+                <solid android:color="@color/friend_accept"/>
+                <corners android:radius="999dp"/>
+            </shape>
+        </inset>
+    </item>
+</selector>

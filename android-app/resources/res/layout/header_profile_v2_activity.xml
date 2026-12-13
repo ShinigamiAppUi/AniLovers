@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:paddingTop="10dp"
+    android:paddingBottom="6dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <wibuku.app.wibuku.custom.view.UserIdentityView
+        android:id="@+id/profile_activity_identity"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="10dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@+id/profile_timestamp_dot"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"/>
+    <View
+        android:id="@+id/profile_timestamp_dot"
+        android:background="@drawable/shape_circle"
+        android:layout_width="3dp"
+        android:layout_height="3dp"
+        android:layout_marginEnd="8dp"
+        android:backgroundTint="@color/white3"
+        app:layout_constraintBottom_toBottomOf="@+id/profile_recent_timestamp"
+        app:layout_constraintEnd_toStartOf="@+id/profile_recent_timestamp"
+        app:layout_constraintTop_toTopOf="@+id/profile_recent_timestamp"/>
+    <TextView
+        android:textSize="12sp"
+        android:textColor="@color/white3"
+        android:id="@+id/profile_recent_timestamp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:fontFamily="@font/roboto"
+        android:layout_marginEnd="16dp"
+        app:layout_constraintBottom_toBottomOf="@+id/profile_activity_identity"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@+id/profile_activity_identity"/>
+</androidx.constraintlayout.widget.ConstraintLayout>

@@ -1,20 +1,20 @@
-const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const JWT_SECRET = process.env.JWT_SECRET || 'wibuku-dev-secret-change-me';
 
 function signToken(user) {
-  return jwt.sign({ id: user.id, username: user.username }, process.env.JWT_SECRET || 'dev-secret', { expiresIn: '30d' });
+  return jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, { expiresIn: '30d' });
 }
 
 function authMiddleware(req, res, next) {
-  const h = req.headers.authorization || '';
-  const token = h.startsWith('Bearer ') ? h.slice(7) : null;
-  if (!token) return res.status(401).json({ ok: false, error: 'unauthorized' });
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token) return res.status(401).json({ error: 'missing_token' });
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET || 'dev-secret');
+    req.user = jwt.verify(token, JWT_SECRET);
     next();
   } catch (e) {
-    res.status(401).json({ ok: false, error: 'invalid token' });
+    return res.status(401).json({ error: 'invalid_token' });
   }
 }
 
-module.exports = { signToken, authMiddleware };
+module.exports = { signToken, authMiddleware, JWT_SECRET };

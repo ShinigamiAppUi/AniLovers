@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/chat_action_reply"
+        android:title="@string/lint_reply_6c2bb735"/>
+    <item
+        android:id="@+id/chat_action_copy"
+        android:title="@string/lint_copy_af74f7c5"/>
+    <item
+        android:id="@+id/chat_action_delete"
+        android:title="@string/lint_delete_f6fdbe48"/>
+</menu>

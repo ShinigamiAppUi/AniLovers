@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:id="@+id/gacha_header"
+    android:paddingTop="16dp"
+    android:paddingBottom="8dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+    <ImageView
+        android:id="@+id/back_button"
+        android:padding="12dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:src="@drawable/round_arrow_back_24"
+        android:scaleX="1.2"
+        android:scaleY="1.2"
+        android:layout_marginStart="4dp"
+        app:tint="#ffffff"/>
+    <TextView
+        android:textSize="25sp"
+        android:textColor="@color/white"
+        android:id="@+id/gacha_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:text="@string/lint_wibuku_gacha_28c803c1"
+        android:layout_weight="1"
+        android:fontFamily="@font/montserrat_bold"
+        android:layout_marginStart="10dp"/>
+</LinearLayout>

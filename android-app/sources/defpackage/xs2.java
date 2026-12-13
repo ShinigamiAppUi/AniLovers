@@ -1,0 +1,341 @@
+package defpackage;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.Permission;
+import java.util.Map;
+
+/* loaded from: classes.dex */
+public final class xs2 extends HttpURLConnection {
+    public final zs2 a;
+
+    public xs2(HttpURLConnection httpURLConnection, oj5 oj5Var, lu3 lu3Var) {
+        super(httpURLConnection.getURL());
+        this.a = new zs2(httpURLConnection, oj5Var, lu3Var);
+    }
+
+    @Override // java.net.URLConnection
+    public final void addRequestProperty(String str, String str2) {
+        this.a.a.addRequestProperty(str, str2);
+    }
+
+    @Override // java.net.URLConnection
+    public final void connect() {
+        this.a.a();
+    }
+
+    @Override // java.net.HttpURLConnection
+    public final void disconnect() {
+        zs2 zs2Var = this.a;
+        lu3 lu3Var = zs2Var.b;
+        lu3Var.y(zs2Var.e.d());
+        lu3Var.d();
+        zs2Var.a.disconnect();
+    }
+
+    public final boolean equals(Object obj) {
+        return this.a.a.equals(obj);
+    }
+
+    @Override // java.net.URLConnection
+    public final boolean getAllowUserInteraction() {
+        return this.a.a.getAllowUserInteraction();
+    }
+
+    @Override // java.net.URLConnection
+    public final int getConnectTimeout() {
+        return this.a.a.getConnectTimeout();
+    }
+
+    @Override // java.net.URLConnection
+    public final Object getContent() {
+        return this.a.b();
+    }
+
+    @Override // java.net.URLConnection
+    public final String getContentEncoding() {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getContentEncoding();
+    }
+
+    @Override // java.net.URLConnection
+    public final int getContentLength() {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getContentLength();
+    }
+
+    @Override // java.net.URLConnection
+    public final long getContentLengthLong() {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getContentLengthLong();
+    }
+
+    @Override // java.net.URLConnection
+    public final String getContentType() {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getContentType();
+    }
+
+    @Override // java.net.URLConnection
+    public final long getDate() {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getDate();
+    }
+
+    @Override // java.net.URLConnection
+    public final boolean getDefaultUseCaches() {
+        return this.a.a.getDefaultUseCaches();
+    }
+
+    @Override // java.net.URLConnection
+    public final boolean getDoInput() {
+        return this.a.a.getDoInput();
+    }
+
+    @Override // java.net.URLConnection
+    public final boolean getDoOutput() {
+        return this.a.a.getDoOutput();
+    }
+
+    @Override // java.net.HttpURLConnection
+    public final InputStream getErrorStream() {
+        return this.a.d();
+    }
+
+    @Override // java.net.URLConnection
+    public final long getExpiration() {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getExpiration();
+    }
+
+    @Override // java.net.HttpURLConnection, java.net.URLConnection
+    public final String getHeaderField(int i) {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getHeaderField(i);
+    }
+
+    @Override // java.net.HttpURLConnection, java.net.URLConnection
+    public final long getHeaderFieldDate(String str, long j) {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getHeaderFieldDate(str, j);
+    }
+
+    @Override // java.net.URLConnection
+    public final int getHeaderFieldInt(String str, int i) {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getHeaderFieldInt(str, i);
+    }
+
+    @Override // java.net.HttpURLConnection, java.net.URLConnection
+    public final String getHeaderFieldKey(int i) {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getHeaderFieldKey(i);
+    }
+
+    @Override // java.net.URLConnection
+    public final long getHeaderFieldLong(String str, long j) {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getHeaderFieldLong(str, j);
+    }
+
+    @Override // java.net.URLConnection
+    public final Map getHeaderFields() {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getHeaderFields();
+    }
+
+    @Override // java.net.URLConnection
+    public final long getIfModifiedSince() {
+        return this.a.a.getIfModifiedSince();
+    }
+
+    @Override // java.net.URLConnection
+    public final InputStream getInputStream() {
+        return this.a.e();
+    }
+
+    @Override // java.net.HttpURLConnection
+    public final boolean getInstanceFollowRedirects() {
+        return this.a.a.getInstanceFollowRedirects();
+    }
+
+    @Override // java.net.URLConnection
+    public final long getLastModified() {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getLastModified();
+    }
+
+    @Override // java.net.URLConnection
+    public final OutputStream getOutputStream() {
+        return this.a.f();
+    }
+
+    @Override // java.net.HttpURLConnection, java.net.URLConnection
+    public final Permission getPermission() {
+        zs2 zs2Var = this.a;
+        lu3 lu3Var = zs2Var.b;
+        try {
+            return zs2Var.a.getPermission();
+        } catch (IOException e) {
+            sr1.r(zs2Var.e, lu3Var, lu3Var);
+            throw e;
+        }
+    }
+
+    @Override // java.net.URLConnection
+    public final int getReadTimeout() {
+        return this.a.a.getReadTimeout();
+    }
+
+    @Override // java.net.HttpURLConnection
+    public final String getRequestMethod() {
+        return this.a.a.getRequestMethod();
+    }
+
+    @Override // java.net.URLConnection
+    public final Map getRequestProperties() {
+        return this.a.a.getRequestProperties();
+    }
+
+    @Override // java.net.URLConnection
+    public final String getRequestProperty(String str) {
+        return this.a.a.getRequestProperty(str);
+    }
+
+    @Override // java.net.HttpURLConnection
+    public final int getResponseCode() {
+        return this.a.g();
+    }
+
+    @Override // java.net.HttpURLConnection
+    public final String getResponseMessage() {
+        return this.a.h();
+    }
+
+    @Override // java.net.URLConnection
+    public final URL getURL() {
+        return this.a.a.getURL();
+    }
+
+    @Override // java.net.URLConnection
+    public final boolean getUseCaches() {
+        return this.a.a.getUseCaches();
+    }
+
+    public final int hashCode() {
+        return this.a.a.hashCode();
+    }
+
+    @Override // java.net.URLConnection
+    public final void setAllowUserInteraction(boolean z) {
+        this.a.a.setAllowUserInteraction(z);
+    }
+
+    @Override // java.net.HttpURLConnection
+    public final void setChunkedStreamingMode(int i) {
+        this.a.a.setChunkedStreamingMode(i);
+    }
+
+    @Override // java.net.URLConnection
+    public final void setConnectTimeout(int i) {
+        this.a.a.setConnectTimeout(i);
+    }
+
+    @Override // java.net.URLConnection
+    public final void setDefaultUseCaches(boolean z) {
+        this.a.a.setDefaultUseCaches(z);
+    }
+
+    @Override // java.net.URLConnection
+    public final void setDoInput(boolean z) {
+        this.a.a.setDoInput(z);
+    }
+
+    @Override // java.net.URLConnection
+    public final void setDoOutput(boolean z) {
+        this.a.a.setDoOutput(z);
+    }
+
+    @Override // java.net.HttpURLConnection
+    public final void setFixedLengthStreamingMode(int i) {
+        this.a.a.setFixedLengthStreamingMode(i);
+    }
+
+    @Override // java.net.URLConnection
+    public final void setIfModifiedSince(long j) {
+        this.a.a.setIfModifiedSince(j);
+    }
+
+    @Override // java.net.HttpURLConnection
+    public final void setInstanceFollowRedirects(boolean z) {
+        this.a.a.setInstanceFollowRedirects(z);
+    }
+
+    @Override // java.net.URLConnection
+    public final void setReadTimeout(int i) {
+        this.a.a.setReadTimeout(i);
+    }
+
+    @Override // java.net.HttpURLConnection
+    public final void setRequestMethod(String str) {
+        this.a.a.setRequestMethod(str);
+    }
+
+    @Override // java.net.URLConnection
+    public final void setRequestProperty(String str, String str2) {
+        boolean equalsIgnoreCase = "User-Agent".equalsIgnoreCase(str);
+        zs2 zs2Var = this.a;
+        if (equalsIgnoreCase) {
+            zs2Var.b.E = str2;
+        }
+        zs2Var.a.setRequestProperty(str, str2);
+    }
+
+    @Override // java.net.URLConnection
+    public final void setUseCaches(boolean z) {
+        this.a.a.setUseCaches(z);
+    }
+
+    @Override // java.net.URLConnection
+    public final String toString() {
+        return this.a.a.toString();
+    }
+
+    @Override // java.net.HttpURLConnection
+    public final boolean usingProxy() {
+        return this.a.a.usingProxy();
+    }
+
+    @Override // java.net.URLConnection
+    public final Object getContent(Class[] clsArr) {
+        return this.a.c(clsArr);
+    }
+
+    @Override // java.net.HttpURLConnection
+    public final void setFixedLengthStreamingMode(long j) {
+        this.a.a.setFixedLengthStreamingMode(j);
+    }
+
+    @Override // java.net.URLConnection
+    public final String getHeaderField(String str) {
+        zs2 zs2Var = this.a;
+        zs2Var.i();
+        return zs2Var.a.getHeaderField(str);
+    }
+}

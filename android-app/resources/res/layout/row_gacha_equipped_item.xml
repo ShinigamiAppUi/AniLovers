@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:paddingBottom="14dp"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
+    <include
+        android:id="@+id/equipped_item"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        layout="@layout/row_gacha_catalog_item"/>
+</FrameLayout>

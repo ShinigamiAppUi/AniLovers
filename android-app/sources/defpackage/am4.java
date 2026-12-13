@@ -1,0 +1,35 @@
+package defpackage;
+
+/* loaded from: classes.dex */
+public final class am4 extends mi4 {
+    public final rv2 u;
+    public final int v;
+    public final int w;
+    public final /* synthetic */ cm4 x;
+
+    /* JADX WARN: Illegal instructions before constructor call */
+    /*
+        Code decompiled incorrectly, please refer to instructions dump.
+        To view partially-correct add '--show-bad-code' argument
+    */
+    public am4(defpackage.cm4 r2, defpackage.rv2 r3) {
+        /*
+            r1 = this;
+            r1.x = r2
+            android.view.View r2 = r3.e
+            androidx.constraintlayout.widget.ConstraintLayout r2 = (androidx.constraintlayout.widget.ConstraintLayout) r2
+            r1.<init>(r2)
+            r1.u = r3
+            android.content.Context r3 = r2.getContext()
+            r0 = 2131100812(0x7f06048c, float:1.7814016E38)
+            int r3 = r3.getColor(r0)
+            r1.v = r3
+            android.content.Context r2 = r2.getContext()
+            r3 = 2131100815(0x7f06048f, float:1.7814022E38)
+            int r2 = r2.getColor(r3)
+            r1.w = r2
+            return
+        */
+        throw new UnsupportedOperationException("Method not decompiled: defpackage.am4.<init>(cm4, rv2):void");
+    }
+}

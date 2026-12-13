@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingLeft="8dp"
+    android:paddingTop="12dp"
+    android:paddingRight="8dp"
+    android:paddingBottom="12dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="12dp">
+    <com.facebook.shimmer.ShimmerFrameLayout
+        android:layout_gravity="center_horizontal"
+        android:id="@+id/stat_value_shimmer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:shimmer_base_alpha="0.85"
+        app:shimmer_colored="false">
+        <TextView
+            android:textSize="16sp"
+            android:textColor="@android:color/white"
+            android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:id="@+id/stat_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:drawablePadding="5dp"
+            android:fontFamily="@font/rubik_bold"/>
+    </com.facebook.shimmer.ShimmerFrameLayout>
+    <TextView
+        android:textSize="11sp"
+        android:textColor="@color/text_muted"
+        android:gravity="center"
+        android:id="@+id/stat_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:fontFamily="@font/roboto"/>
+</LinearLayout>

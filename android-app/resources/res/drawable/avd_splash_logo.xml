@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:drawable="@drawable/res_0x7f08001d_avd_splash_logo__0">
+    <target
+        android:name="clip_left"
+        android:animation="@drawable/res_0x7f08001e_avd_splash_logo__1"/>
+    <target
+        android:name="clip_right"
+        android:animation="@drawable/res_0x7f08001f_avd_splash_logo__2"/>
+    <target
+        android:name="dot"
+        android:animation="@drawable/res_0x7f080020_avd_splash_logo__3"/>
+</animated-vector>

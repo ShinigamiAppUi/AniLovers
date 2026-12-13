@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:drawable="@drawable/res_0x7f080006_avd_splash_flags__0">
+    <target
+        android:name="clip_left"
+        android:animation="@drawable/res_0x7f080007_avd_splash_flags__1"/>
+    <target
+        android:name="clip_right"
+        android:animation="@drawable/res_0x7f080012_avd_splash_flags__2"/>
+    <target
+        android:name="dot"
+        android:animation="@drawable/res_0x7f080016_avd_splash_flags__3"/>
+    <target
+        android:name="clip_white"
+        android:animation="@drawable/res_0x7f080017_avd_splash_flags__4"/>
+    <target
+        android:name="white_paint"
+        android:animation="@drawable/res_0x7f08001b_avd_splash_flags__8"/>
+    <target
+        android:name="clip_red"
+        android:animation="@drawable/res_0x7f08000c_avd_splash_flags__14"/>
+    <target
+        android:name="red_paint"
+        android:animation="@drawable/res_0x7f080010_avd_splash_flags__18"/>
+</animated-vector>

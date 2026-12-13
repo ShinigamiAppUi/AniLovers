@@ -1,0 +1,26 @@
+package defpackage;
+
+/* loaded from: classes.dex */
+public final class ks {
+    public float a;
+    public float b;
+    public final float c;
+    public final float d;
+    public final float e;
+    public final float f;
+    public final int g;
+    public final boolean h;
+    public final boolean i;
+
+    public ks(float f, float f2, float f3, float f4, float f5, float f6, int i, boolean z, boolean z2) {
+        this.a = f;
+        this.b = f2;
+        this.c = f3;
+        this.d = f4;
+        this.e = f5;
+        this.f = f6;
+        this.g = i;
+        this.h = z;
+        this.i = z2;
+    }
+}

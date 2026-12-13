@@ -1,0 +1,168 @@
+package defpackage;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import wibuku.app.wibuku.model.app.ClanPaletteCache;
+import wibuku.app.wibuku.model.clan.ClanMemberFilter;
+import wibuku.app.wibuku.model.pref.DataPref;
+import wibuku.app.wibuku.model.pref.IntPref;
+import wibuku.app.wibuku.model.pref.StringPref;
+import wibuku.app.wibuku.model.pref.TogglePref;
+import wibuku.app.wibuku.model.user.SubscribedSort;
+import wibuku.app.wibuku.ui.premium.PremiumNewFragment;
+
+/* loaded from: classes.dex */
+public final /* synthetic */ class o74 implements y72 {
+    public final /* synthetic */ byte z;
+
+    public /* synthetic */ o74(byte b) {
+        this.z = b;
+    }
+
+    /* JADX WARN: Multi-variable type inference failed */
+    /* JADX WARN: Type inference failed for: r0v16, types: [ff, java.lang.Object] */
+    @Override // defpackage.y72
+    public final Object a() {
+        int i = 1;
+        List list = null;
+        Object[] objArr = 0;
+        byte b = 0;
+        switch (this.z) {
+            case 0:
+                return new DataPref(SubscribedSort.class, p74.n(), "subscribed_sort", SubscribedSort.LATEST, null, 16, null);
+            case 1:
+                return new DataPref(ClanPaletteCache.class, p74.n(), "clan_palette_colors", new ClanPaletteCache(list, i, objArr == true ? 1 : 0), null, 16, null);
+            case 2:
+                return new StringPref(p74.n(), "clan_static_config_version", ClanMemberFilter.NONE);
+            case 3:
+                return new IntPref(p74.n(), "sort", 0);
+            case 4:
+                return new TogglePref(p74.n(), "compact_episode2", false);
+            case 5:
+                return new TogglePref(p74.n(), "compact_history", true);
+            case 6:
+                return new TogglePref(p74.n(), "notif_new_anime", true);
+            case 7:
+                gz2[] gz2VarArr = PremiumNewFragment.g1;
+                return ab5.f0((String) pu4.z.getValue(), new String[]{"|"}, 0, 6);
+            case 8:
+                gz2[] gz2VarArr2 = PremiumNewFragment.g1;
+                return (String) pu4.G.getValue();
+            case 9:
+                gz2[] gz2VarArr3 = PremiumNewFragment.g1;
+                return (String) pu4.H.getValue();
+            case 10:
+                return qu5.a;
+            case 11:
+                zf2 zf2Var = new zf2();
+                zf2Var.c(cy2.e);
+                zf2Var.c(cy2.f);
+                c51 c51Var = new c51(zf2Var);
+                so4 so4Var = new so4();
+                so4Var.c.add(new ag2(c51Var));
+                py3 py3Var = (py3) ry3.b.getValue();
+                Objects.requireNonNull(py3Var, "client == null");
+                so4Var.a = py3Var;
+                return so4Var;
+            case 12:
+                so4 so4Var2 = (so4) to4.a.getValue();
+                String str = (String) pu4.g.getValue();
+                so4Var2.getClass();
+                Objects.requireNonNull(str, "baseUrl == null");
+                zn2 zn2Var = new zn2((byte) 0);
+                zn2Var.h(null, str);
+                ao2 c = zn2Var.c();
+                ArrayList arrayList = c.f;
+                if (ClanMemberFilter.NONE.equals(arrayList.get(arrayList.size() - 1))) {
+                    so4Var2.b = c;
+                    ArrayList arrayList2 = so4Var2.c;
+                    py3 py3Var2 = so4Var2.a;
+                    if (py3Var2 == null) {
+                        py3Var2 = new py3(new oy3());
+                    }
+                    f8 f8Var = p34.a;
+                    i9a i9aVar = p34.c;
+                    ArrayList arrayList3 = new ArrayList(so4Var2.d);
+                    List a = i9aVar.a(f8Var);
+                    arrayList3.addAll(a);
+                    List b2 = i9aVar.b();
+                    ArrayList arrayList4 = new ArrayList(arrayList2.size() + 1 + b2.size());
+                    arrayList4.add(new uw(b));
+                    arrayList4.addAll(arrayList2);
+                    arrayList4.addAll(b2);
+                    ao2 ao2Var = so4Var2.b;
+                    List unmodifiableList = Collections.unmodifiableList(arrayList4);
+                    List unmodifiableList2 = Collections.unmodifiableList(arrayList3);
+                    a.size();
+                    ?? obj = new Object();
+                    obj.A = new ConcurrentHashMap();
+                    obj.B = py3Var2;
+                    obj.C = ao2Var;
+                    obj.D = unmodifiableList;
+                    obj.E = unmodifiableList2;
+                    obj.z = f8Var;
+                    if (y04.class.isInterface()) {
+                        ArrayDeque arrayDeque = new ArrayDeque(1);
+                        arrayDeque.add(y04.class);
+                        while (!arrayDeque.isEmpty()) {
+                            Class cls = (Class) arrayDeque.removeFirst();
+                            if (cls.getTypeParameters().length != 0) {
+                                StringBuilder sb = new StringBuilder("Type parameters are unsupported on ");
+                                sb.append(cls.getName());
+                                if (cls != y04.class) {
+                                    sb.append(" which is an interface of ");
+                                    sb.append(y04.class.getName());
+                                }
+                                throw new IllegalArgumentException(sb.toString());
+                            }
+                            Collections.addAll(arrayDeque, cls.getInterfaces());
+                        }
+                        return (y04) Proxy.newProxyInstance(y04.class.getClassLoader(), new Class[]{y04.class}, new ro4(obj));
+                    }
+                    yh.l("API declarations must be interfaces.");
+                    return null;
+                }
+                uq1.j("baseUrl must end in /: ", c);
+                return null;
+            case 13:
+                return tu3.b("412299315410");
+            case 14:
+                return cd2.i(tu3.b("45228265229708=PVK"));
+            case 15:
+                return tu3.b("49288261450376507633");
+            case 16:
+                return tu3.b("472084664441258969470376508z23375");
+            case 17:
+                return tu3.b("4925806940452380674603765013067c0");
+            case 18:
+                return tu3.b("402688684540208969229708287438");
+            case 19:
+                return tu3.b("95055766473208503535912956225237268764493125506741380880225634088523554307563853310954284342444229jureloli.=xS/nuipvo:x?t");
+            case 20:
+                return tu3.b("3408506242362181625333238761563707882557452981214338218622454621993154wqjoccbsc/.yxvep:dy");
+            case lb7.zzm /* 21 */:
+                return tu3.b("33228821579100562148470184234445098122413128832457492850225647065228563607886146420285645141058063414724542944400384255235288322229708=yomtv.?suyznoa/ztxs:");
+            case 22:
+                return cd2.i(tu3.b("3414346730004281369844304476277123885953968234513100292236983825276853380959548046115261593385891026742527689963737959530522362225892677664765074408816773796944970434172873338966476507440881677379694497042701417206773192952490704040859663869714400130001087366774344977344174281642961483656589267766988107447049607679396081148365258933720526372544089963747930449704270141724281159844204408994123885948347083673073308731526644497649907679394534148254317378873667602542775060737939454600576652974387654369398114800770447246034894654548324978986777463947092356254139358165384234776656312359198141258558327918576652974387304889023552203025855889424083753273078266988124270886414179565346118222414906823698444444775341489632530540835841667891669898772027863845466153347082222449308215527444906843908571323385043664599006822352957842139667747963533411336930332689369292289708996076793936974052658899213037476615906849380979294434042760317619223692952531384803742861428140526059071058312648219068817676796345627281673000274031297016271396437496624034704532649042822347661627139643092839809640980132737887503742704457969874966222971480695933858231677413427740032348263534143467300042813655703849688171487118403422347165041055374766253138486076795453018282752472195831924528440821034528618081227317419903473667743444275445732873829740981728730880366774344214273823482635018273713073293019474821440840034888225301045869594919923692452842278142737432338504852259338546312970464414273848886142814043692576194515470634277033988859545301708222599026551998092653688177859374579640525959338546052698772027504774886142974098605990265519474438421424457659615301823465889921323192443827259667767959530522366459904281159137265334274209466153467254355976275523528144917754457696184896347611327606875037423649774938097153449614405125492639312637214934339888595446347052615933784031297044490821077696214834467678300010823691982920342747097956229382340124720682153674368438549145747342018273512472068215367436843854914528738634822722244938553667474490702765737418400113456364332155376735284408996774792253812234174199084715677415421439454528739097148359419908473652664449088103488818530122736723734255154774249070403823482935341494343004103937264226440840034179294434223417308933396637357597089960092805530522302231892699194748269727863873713249850483225933213005474744907050474546738005223060590010812336470784385491858873609740546925331999374766159068533885882844021434658878213731929570427738450971733397497611307307553767470784385491097916369749767831000655129209212768810341792944812273573089334531924725317248777679398581404369654919390526092531724887749662840134761132002789312648784214334488466146814976283200428215369326906840872348293596827361253110462367474449763344884618403414943430041036319260215311966376795940051182225933458015917477976821638571324985043064328908802347664449086547095905456217815530737846319292284227996373887322812258693033193936676634917754454179564562178151327338552352810727259607857956600522366132491945319295449177814131786057964052595933854605297024421443957693742093408560317619222336470784382491735956229382341724492782155238265334504248716153467290353133339937676644906849654588294496409801310027553647668690704038234819358122730130000380156774304277349076963344021434658867218123523928423499388557748597148122599077320952372144084087487121530122586965721972052609253151484209592844010473783273288005476677441396397696624805225522654926875080423649773447095915449704825130041081369174869070276545717446017052658867213205267077537643874888215301045869313333303698983620275038455928440122731732898582239266349070274785886153467231353073307736264844917754457659618097497651650010452391488684388891765956429714456925761945154706342725968774966284011345516433785531367444495796078579566005228217310077320936372127684098488862849740436931894345362698362034274774886142964043693090195505557024537696422348503501137332254943390555702449772742095774579740856024497455233662019931541QbbbbtFgcQnBMcGWrk=1U0YCnvqS2vt/dYE7MBGsWYmyX6KGaa+7cbeA0WIn3V4"));
+            case 23:
+                return cd2.i(tu3.b("7277571535987040719274785213594544456629973546399092329768290745872641900641272333774866509204892492694152323601005023363777483935983294313307458813490026412536771853132298058024929970995591390679183403144615220646976839421199323295064171573777571535980591273339029020274548772358053548725298327668290745872641900645582503015967507509441933070272775574764158499735483950044697683942279932499404456644337781223098465819580924521359024845274233143874470446976551957852555943169323970377813490323289249244249079200122436098977748399004098331954502423055010479582130148139223241976829444071325506763723420501381556737440279236027277557476415849973548395004469768574020993154yRfOf=8A4zNhVnvVOiG3cIaVIwbAeeYcUzLeV6rTe5t4J1dqmlET"));
+            case 24:
+                return tu3.b("380557264846248929474822866544350082655538025224453524856343402685684433005426229708dtwz/i:esxpwsgq.hn");
+            case 25:
+                return tu3.b("36055761543023846157380687605949245163584202826141490785274134228920463728993154rsifns/qm.jvzcq:amhn");
+            case 26:
+                return tu3.b("48258569554424826647452080604439444229WPZGPOHZ CRY");
+            case 27:
+                return tu3.b("320048274537028724554421876335417280384241078122374872476537402647623743758760543472826148452548693749255525419126816541990485355236444229 srufrprljvB-BrzjruByz");
+            case 28:
+                return tu3.b("412789614744238064229708QiNgqF wu");
+            default:
+                return tu3.b("47288865414320993154fxsNrti");
+        }
+    }
+}

@@ -1,4 +1,37 @@
-# Build
+# Build Steps
+
+This document explains how to turn the recovered source into buildable projects. The recovered code is not a complete, buildable project as-is.
+
+## Prerequisites
+
+- Android Studio (latest stable)
+- JDK 17
+- Android SDK with API levels 24, 32, 36, and 37
+- Gradle 8.x
+- Flutter SDK 3.x and Dart
+- Node.js 20+ for the backends
+
+## Backend: Wibuku
+
+```bash
+cd backend
+npm install
+npm run seed
+npm start
+```
+
+The API listens on `http://localhost:3001`.
+
+## Backend: Anime Lovers
+
+```bash
+cd backend-anime
+npm install
+npm run seed
+npm start
+```
+
+The API listens on `http://localhost:3002`. It also accepts `/api/v1/...`.
 
 Optional data import:
 

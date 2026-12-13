@@ -1,0 +1,28 @@
+package defpackage;
+
+/* loaded from: classes.dex */
+public final class nx9 extends xt9 {
+    private static final nx9 zzb;
+    private eu9 zza = wu9.D;
+
+    static {
+        nx9 nx9Var = new nx9();
+        zzb = nx9Var;
+        xt9.s(nx9.class, nx9Var);
+    }
+
+    @Override // defpackage.xt9
+    public final Object u(int i, xt9 xt9Var) {
+        int A = lv0.A(i);
+        if (A != 2) {
+            if (A != 3) {
+                if (A != 4) {
+                    return null;
+                }
+                return new tt9(zzb);
+            }
+            return new nx9();
+        }
+        return new xu9(zzb, "\u0001\u0001\u0000\u0000\u0001\u0001\u0001\u0000\u0001\u0000\u0001\u001b", new Object[]{"zza", mx9.class});
+    }
+}

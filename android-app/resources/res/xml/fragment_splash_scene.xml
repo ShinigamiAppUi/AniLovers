@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MotionScene xmlns:motion="http://schemas.android.com/apk/res-auto">
+    <Transition
+        motion:constraintSetEnd="@+id/end"
+        motion:constraintSetStart="@+id/start"
+        motion:duration="2700"/>
+    <ConstraintSet xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/start"/>
+    <ConstraintSet android:id="@+id/end"/>
+</MotionScene>

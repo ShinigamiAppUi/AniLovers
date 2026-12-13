@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingLeft="12dp"
+    android:paddingRight="12dp"
+    android:layout_width="match_parent"
+    android:layout_height="34dp"
+    android:paddingHorizontal="12dp">
+    <TextView
+        android:textSize="12sp"
+        android:textColor="@android:color/white"
+        android:id="@+id/grade_row_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:layout_weight="1.1"
+        android:fontFamily="@font/montserrat_bold"/>
+    <TextView
+        android:id="@+id/grade_row_need"
+        android:layout_weight="1.2"
+        style="@style/ClanGradeCell"/>
+    <TextView
+        android:id="@+id/grade_row_cap"
+        android:layout_weight="1"
+        style="@style/ClanGradeCell"/>
+    <TextView
+        android:id="@+id/grade_row_claim"
+        android:layout_weight="0.8"
+        style="@style/ClanGradeCell"/>
+</LinearLayout>

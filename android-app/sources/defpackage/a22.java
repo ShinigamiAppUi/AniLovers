@@ -1,0 +1,138 @@
+package defpackage;
+
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import androidx.constraintlayout.widget.ConstraintLayout;
+import androidx.coordinatorlayout.widget.CoordinatorLayout;
+import androidx.recyclerview.widget.RecyclerView;
+import com.airbnb.lottie.LottieAnimationView;
+import com.google.android.material.appbar.AppBarLayout;
+import com.google.android.material.tabs.TabLayout;
+import wibuku.app.wibuku.custom.charisma.CharismaAuraView;
+import wibuku.app.wibuku.custom.charisma.CharismaMedalView;
+import wibuku.app.wibuku.custom.view.UserIdentityBadgesView;
+
+/* loaded from: classes2.dex */
+public final class a22 implements rz5 {
+    public final LinearLayout A;
+    public final View B;
+    public final View C;
+    public final ImageView D;
+    public final View E;
+    public final ImageView F;
+    public final FrameLayout G;
+    public final TextView H;
+    public final LinearLayout I;
+    public final LinearLayout J;
+    public final ImageView K;
+    public final TextView L;
+    public final View M;
+    public final TextView N;
+    public final FrameLayout O;
+    public final LinearLayout P;
+    public final LinearLayout Q;
+    public final LinearLayout R;
+    public final RecyclerView S;
+    public final ImageView T;
+    public final TabLayout U;
+    public final TextView V;
+    public final TextView W;
+    public final TextView X;
+    public final ImageView Y;
+    public final ImageView Z;
+    public final ConstraintLayout a;
+    public final TextView a0;
+    public final ImageView b;
+    public final TextView b0;
+    public final LinearLayout c;
+    public final ImageView c0;
+    public final LinearLayout d;
+    public final View e;
+    public final LinearLayout f;
+    public final View g;
+    public final LinearLayout h;
+    public final ImageView i;
+    public final TextView j;
+    public final LinearLayout k;
+    public final ImageView l;
+    public final TextView m;
+    public final LinearLayout n;
+    public final View o;
+    public final LottieAnimationView p;
+    public final TextView q;
+    public final AppBarLayout r;
+    public final UserIdentityBadgesView s;
+    public final CharismaAuraView t;
+    public final CharismaMedalView u;
+    public final TextView v;
+    public final View w;
+    public final TextView x;
+    public final CoordinatorLayout y;
+    public final TextView z;
+
+    public a22(ConstraintLayout constraintLayout, ImageView imageView, LinearLayout linearLayout, LinearLayout linearLayout2, View view, LinearLayout linearLayout3, View view2, LinearLayout linearLayout4, ImageView imageView2, TextView textView, LinearLayout linearLayout5, ImageView imageView3, TextView textView2, LinearLayout linearLayout6, View view3, LottieAnimationView lottieAnimationView, TextView textView3, AppBarLayout appBarLayout, UserIdentityBadgesView userIdentityBadgesView, CharismaAuraView charismaAuraView, CharismaMedalView charismaMedalView, TextView textView4, View view4, TextView textView5, CoordinatorLayout coordinatorLayout, TextView textView6, LinearLayout linearLayout7, View view5, View view6, ImageView imageView4, View view7, ImageView imageView5, FrameLayout frameLayout, TextView textView7, LinearLayout linearLayout8, LinearLayout linearLayout9, ImageView imageView6, TextView textView8, View view8, TextView textView9, FrameLayout frameLayout2, LinearLayout linearLayout10, LinearLayout linearLayout11, LinearLayout linearLayout12, RecyclerView recyclerView, ImageView imageView7, TabLayout tabLayout, TextView textView10, TextView textView11, TextView textView12, ImageView imageView8, ImageView imageView9, TextView textView13, TextView textView14, ImageView imageView10) {
+        this.a = constraintLayout;
+        this.b = imageView;
+        this.c = linearLayout;
+        this.d = linearLayout2;
+        this.e = view;
+        this.f = linearLayout3;
+        this.g = view2;
+        this.h = linearLayout4;
+        this.i = imageView2;
+        this.j = textView;
+        this.k = linearLayout5;
+        this.l = imageView3;
+        this.m = textView2;
+        this.n = linearLayout6;
+        this.o = view3;
+        this.p = lottieAnimationView;
+        this.q = textView3;
+        this.r = appBarLayout;
+        this.s = userIdentityBadgesView;
+        this.t = charismaAuraView;
+        this.u = charismaMedalView;
+        this.v = textView4;
+        this.w = view4;
+        this.x = textView5;
+        this.y = coordinatorLayout;
+        this.z = textView6;
+        this.A = linearLayout7;
+        this.B = view5;
+        this.C = view6;
+        this.D = imageView4;
+        this.E = view7;
+        this.F = imageView5;
+        this.G = frameLayout;
+        this.H = textView7;
+        this.I = linearLayout8;
+        this.J = linearLayout9;
+        this.K = imageView6;
+        this.L = textView8;
+        this.M = view8;
+        this.N = textView9;
+        this.O = frameLayout2;
+        this.P = linearLayout10;
+        this.Q = linearLayout11;
+        this.R = linearLayout12;
+        this.S = recyclerView;
+        this.T = imageView7;
+        this.U = tabLayout;
+        this.V = textView10;
+        this.W = textView11;
+        this.X = textView12;
+        this.Y = imageView8;
+        this.Z = imageView9;
+        this.a0 = textView13;
+        this.b0 = textView14;
+        this.c0 = imageView10;
+    }
+
+    @Override // defpackage.rz5
+    public final View getRoot() {
+        return this.a;
+    }
+}

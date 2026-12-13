@@ -53,4 +53,5 @@ INTERNET, WAKE_LOCK, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, POST_NOTIFICATIONS, US
 - Single Activity (`MainActivity`) with Navigation Component; graphs in `res/navigation/` (nav_graph, clan_hall_nav_graph).
 
 ## Storage
-- Room/SQLite? DataPref caches (anime update c
+- Room/SQLite? DataPref caches (anime update cache, friend watching cache, etc.) via SharedPreferences/DataStore.
+- Glide for images.

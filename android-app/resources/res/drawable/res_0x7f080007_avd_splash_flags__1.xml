@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:ordering="together">
+    <objectAnimator
+        android:interpolator="@android:interpolator/fast_out_slow_in"
+        android:duration="440"
+        android:startOffset="2050"
+        android:valueFrom="M-5,6 L52,10 L52,10 L-5,6 Z"
+        android:valueTo="M-5,6 L52,10 L52,96 L-5,92 Z"
+        android:valueType="pathType"
+        android:propertyName="pathData"/>
+</set>

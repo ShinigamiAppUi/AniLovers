@@ -1,0 +1,23 @@
+package defpackage;
+
+/* loaded from: classes.dex */
+public abstract /* synthetic */ class bz3 {
+    public static final /* synthetic */ int[] a;
+
+    static {
+        int[] iArr = new int[k23.values().length];
+        try {
+            iArr[k23.ON_START.ordinal()] = 1;
+        } catch (NoSuchFieldError unused) {
+        }
+        try {
+            iArr[k23.ON_STOP.ordinal()] = 2;
+        } catch (NoSuchFieldError unused2) {
+        }
+        try {
+            iArr[k23.ON_DESTROY.ordinal()] = 3;
+        } catch (NoSuchFieldError unused3) {
+        }
+        a = iArr;
+    }
+}

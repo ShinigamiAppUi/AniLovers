@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingLeft="14dp"
+    android:paddingRight="14dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="42dp"
+    android:paddingHorizontal="14dp">
+    <TextView
+        android:textSize="13sp"
+        android:textColor="@color/text_soft"
+        android:id="@+id/capacity_label"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:fontFamily="@font/roboto"/>
+    <TextView
+        android:textSize="13sp"
+        android:textColor="@android:color/white"
+        android:gravity="end"
+        android:id="@+id/capacity_value"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/rubik_bold"/>
+</LinearLayout>

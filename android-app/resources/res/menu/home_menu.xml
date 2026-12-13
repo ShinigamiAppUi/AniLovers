@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:icon="@drawable/ic_baseline_home"
+        android:id="@+id/action_home"
+        android:title="@string/lint_home_70f8bb9a"/>
+    <item
+        android:icon="@drawable/outline_date_range_24"
+        android:id="@+id/action_schedule"
+        android:title="@string/lint_jadwal_92d93716"/>
+    <item
+        android:icon="@drawable/round_access_time_24"
+        android:id="@+id/action_history"
+        android:title="@string/lint_history_90ccd649"/>
+    <item
+        android:icon="@drawable/round_subscriptions_24"
+        android:id="@+id/action_subscribed"
+        android:title="@string/lint_subscribed_dd1242a8"/>
+    <item
+        android:icon="@drawable/ic_people_24"
+        android:id="@+id/action_timeline"
+        android:title="@string/lint_timeline_018514a3"/>
+    <item
+        android:icon="@drawable/round_settings_24"
+        android:id="@+id/action_testing"
+        android:visible="false"
+        android:title="@string/lint_testing_0820b32b"/>
+</menu>
