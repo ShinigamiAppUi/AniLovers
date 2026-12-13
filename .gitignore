@@ -1,0 +1,8 @@
+node_modules/
+*.db
+*.db-shm
+*.db-wal
+*.log
+backend-anime/data/*.fetched.json
+flutter-app/native/
+android-app/resources/classes.dex
