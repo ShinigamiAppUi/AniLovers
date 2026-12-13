@@ -1,1 +1,87 @@
 # Build
+
+Optional data import:
+
+```bash
+cd backend-anime
+npm run import:animein -- --file data/animein.sample.json
+```
+
+Fetch real Animein data (requires Python 3 and `pip install cloudscraper`):
+
+```bash
+cd backend-anime
+python3 scripts/fetch_animein.py --limit 10
+npm run import:animein -- --file data/animein.fetched.json
+```
+
+## Wibuku Android app
+
+1. Create a new Android Studio project.
+   - Package name: `wibuku.app.wibuku`
+   - Minimum SDK: 32
+   - Language: Kotlin or Java
+
+2. Copy recovered files.
+   - Copy `android-app/sources/` into `app/src/main/java/`.
+   - Copy `android-app/resources/` into `app/src/main/res/`.
+
+3. Add dependencies.
+   - Inspect imports in `android-app/sources/` and add the matching Gradle dependencies.
+   - Known groups: AndroidX, Navigation, Room, Firebase (Analytics, Crashlytics, Messaging, Remote Config, App Check, Performance), Glide, OkHttp/Retrofit, AdMob, Biometric, billing.
+
+4. Configure Firebase.
+   - Create or use Firebase project `wibuku-c87cc`.
+   - Add `google-services.json` to `app/`.
+
+5. Fix decompilation issues.
+   - Some methods are marked as not decompiled. Rewrite those methods manually.
+   - The `defpackage` package contains obfuscated network code. Replace it with calls to your backend or the original backend.
+
+6. Point the app at the backend.
+   - The original backend is unknown. Use the `override_base_url` preference or replace the network layer.
+   - Backend base URL: `http://<host>:3001`.
+
+7. Build.
+
+```bash
+./gradlew assembleDebug
+```
+
+## Anime Lovers Flutter app
+
+The recovered source in `flutter-app/src` is blutter pseudo-assembly, not buildable Dart.
+
+1. Create a new Flutter project.
+   - Package name: `com.aniverseid.animelovers`
+
+2. Rewrite the Dart code.
+   - Use `flutter-app/src` as a reference for endpoints and data models.
+   - Implement the API client with the recovered endpoint list.
+   - Implement handshake and session crypto if you need encrypted mode.
+
+3. Add dependencies.
+   - `http`
+   - `encrypt`
+   - `crypto`
+   - `pointycastle`
+   - `flutter_secure_storage`
+
+4. Configure the backend.
+   - Base URL: `http://<host>:3002`
+   - API prefix: `/api/v1`
+   - Handshake password: `TIR9cVnmr1rxOqtGIztdGy2UX704PbZ2EHoJAhyeojolU3IZxZ4YEaPQcawSXvLq`
+
+5. Build.
+
+```bash
+flutter pub get
+flutter build apk
+```
+
+## Notes
+
+- I could not build or run either app in this environment.
+- The Anime Lovers backend returns `plainResponse: true` for normal endpoints, so the app can skip session decryption for those endpoints.
+- Full X25519 session crypto is implemented as a backend module, but exact compatibility with the original app protocol is best-effort and not verified in this environment.
+- Animein data can be imported from JSON. Direct fetching from Animein is blocked by Cloudflare in this environment.
