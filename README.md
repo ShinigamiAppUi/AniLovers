@@ -1,1 +1,59 @@
 # Wibuku — Dissected Source + Custom Backend
+
+## Second app: Anime Lovers V3 (Flutter)
+
+Added later from provided XAPK (`com.aniverseid.animelovers`, version 1.3.3).
+
+- Recovered source: `flutter-app/` (blutter pseudo-assembly + assets + manifest). This is not clean Dart source; it is reverse-engineered pseudo-code.
+- Backend replacement: `backend-anime/` (Node + Express + SQLite), endpoints recovered from the app. Runs on port 3002.
+
+### Backend (anime)
+```bash
+cd backend-anime
+npm install
+npm run seed
+npm start
+# API on http://localhost:3002 (also /api/v1/...)
+```
+
+
+This project contains the dissected source code of the Android app **Wibuku** (package `wibuku.app.wibuku`, version 1.4.9, versionCode 87) extracted from the provided XAPK, plus a newly built backend API that replaces the original backend.
+
+## Structure
+
+- `android-app/` — decompiled Android app source (Java) and resources, extracted with jadx.
+  - `sources/wibuku/` — the app's own package (`wibuku.app.wibuku`).
+  - `sources/defpackage/` — obfuscated third-party/SDK code (AndroidX, Firebase, OkHttp, etc.).
+  - `resources/` — layouts, drawables, strings, navigation graphs, manifest resources.
+- `backend/` — Node.js + Express REST API with SQLite (better-sqlite3), JWT auth, and seed data.
+- `ANALYSIS.md` — feature and architecture notes.
+
+## Backend
+
+```bash
+cd backend
+npm install
+npm run seed
+npm start
+# API on http://localhost:3001
+```
+
+Endpoints (prefix `/`):
+- `GET /health`
+- `POST /auth/register`, `POST /auth/login`, `GET /auth/me`
+- `GET /config`, `PUT /config`
+- `GET /anime`, `GET /anime/popular`, `GET /anime/genres`, `GET /anime/:id`, `GET /anime/:id/episodes`, `GET /anime/episodes/:eid/sources`, `GET /anime/:id/comments`, `POST /anime/:id/comments`
+- `GET /gacha/catalog`, `GET /gacha/inventory`, `GET /gacha/pity`, `POST /gacha/pull`
+- `GET /clan/search`, `POST /clan`, `GET /clan/:id`, `POST /clan/:id/join`, `POST /clan/:id/leave`, `GET /clan/:id/chat`, `POST /clan/:id/chat`, `GET /clan/me/mine`
+- `GET /friends`, `GET /friends/search`, `GET /friends/requests`, `POST /friends/request`, `POST /friends/accept`, `POST /friends/reject`
+- `GET /chat/global`, `POST /chat/global`, `GET /chat/dm/:userId`, `POST /chat/dm/:userId`
+- `GET /premium/packages`, `POST /premium/buy`, `GET /premium/status`
+- `GET /users/leaderboard`, `GET /users/:id`, `PUT /users/me`
+
+## Notes and limitations
+
+- The Android source was decompiled with jadx. Some methods could not be fully decompiled (marked "Method not decompiled"); the obfuscated `defpackage` layer contains the original network client. Re-pointing the app at this backend requires replacing that network layer in the decompiled source, which is a large manual task and is not done here.
+- The original app backend is unknown (no hardcoded API URL found besides `image.wibuku.app`). This backend is a clean-room replacement following the app's data models.
+- The Android project is not a buildable Gradle project as-is (no Android SDK/Gradle wrapper included); it is provided as dissected source. Rebuilding requires setting up an Android Studio project and re-adding dependencies.
+- I could not run or verify the Android app in this environment. Only the backend was started and smoke-tested.
+- Build steps for both apps are in BUILD.md.
