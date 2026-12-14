@@ -39,6 +39,15 @@ Gayanya diambil dari `itsmechinmoy/Dantotsu` (`res/layout/item_navbar.xml`):
 2. Pakai Gradle wrapper (Gradle 9.8.1, AGP 9.4.1, Kotlin 2.5.0).
 3. Jalankan `app` di emulator.
 
+`compileSdk` adalah 37.2 karena Compose 1.13 dan Coil 3.7 butuh API 37.1.
+`targetSdk` tetap 36, jadi perilaku aplikasi tidak berubah.
+
+## Build di GitHub
+
+`.github/workflows/android-build.yml` membangun APK debug pada setiap push
+ke `main` yang mengubah `android-kotlin/`. Workflow memakai JDK 21, Gradle
+9.8.1, dan SDK platform 37.2. Hasilnya ada di artifact `app-debug`.
+
 Tanpa Android Studio, buat wrapper dulu:
 
 ```bash
