@@ -216,7 +216,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                             route = "category"
                         },
                     )
-                    1 -> RekomendasiScreen()
+                    1 -> RekomendasiScreen(
+                        onOpenSeries = { detailSeries = it },
+                        onOpenVoice = { route = "voice" },
+                    )
                     2 -> TimelineScreen()
                     3 -> KoleksiScreen()
                     else -> ProfilScreen(

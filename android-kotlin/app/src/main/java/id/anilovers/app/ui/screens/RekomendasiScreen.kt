@@ -81,42 +81,24 @@ class RekomendasiViewModel(private val graph: AppGraph) : ViewModel() {
 }
 
 @Composable
-fun RekomendasiScreen() {
+/** The second bottom tab: recommendations, the weekly schedule and Nobar. */
+@Composable
+fun RekomendasiScreen(
+    onOpenSeries: (Int) -> Unit = {},
+    onOpenVoice: () -> Unit = {},
+) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: RekomendasiViewModel = viewModel(factory = RekomendasiViewModel.factory(app.graph))
     val state = viewModel.state
     var tab by rememberSaveable { mutableStateOf(0) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf("Rekomendasi", "Jadwal", "Nobar").forEachIndexed { index, label ->
-                PillChip(
-                    text = label,
-                    selected = tab == index,
-                    onClick = { tab = index },
-                )
-            }
-        }
+        HubTabs(selected = tab, onSelect = { tab = it })
 
         when (tab) {
             0 -> SeriesList(state = state, onRetry = viewModel::load)
-            1 -> EmptyState(
-                icon = Icons.Filled.DateRange,
-                title = "Jadwal",
-                subtitle = "Jam tayang mengikuti WIB.",
-                modifier = Modifier.fillMaxSize(),
-            )
-            else -> EmptyState(
-                icon = Icons.Filled.Groups,
-                title = "Nobar",
-                subtitle = "Belum ada nobar hari ini.",
-                modifier = Modifier.fillMaxSize(),
-            )
+            1 -> ScheduleTab(onOpenSeries = onOpenSeries)
+            else -> NobarTab(onOpenVoice = onOpenVoice)
         }
     }
 }

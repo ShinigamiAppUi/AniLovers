@@ -61,6 +61,48 @@ data class VipInvoiceResponse(
     val invoice: VipInvoice? = null,
 )
 
+/** One series on the airing schedule of GET series/schedule. */
+@Serializable
+data class ScheduleItem(
+    val id: Int = 0,
+    val title: String = "",
+    @SerialName("cover_url") val coverUrl: String? = null,
+    val episode: Int = 0,
+    val time: String = "",
+    val aired: Boolean = false,
+)
+
+/** One day of the schedule. [weekday] is 0 for Sunday. */
+@Serializable
+data class ScheduleDay(
+    val date: String = "",
+    val weekday: Int = 0,
+    val label: String = "",
+    val day: Int = 0,
+    val today: Boolean = false,
+    val items: List<ScheduleItem> = emptyList(),
+)
+
+@Serializable
+data class ScheduleData(
+    val days: List<ScheduleDay> = emptyList(),
+    val timezone: String = "WIB",
+)
+
+@Serializable
+data class ScheduleResponse(
+    val ok: Boolean = false,
+    val data: ScheduleData = ScheduleData(),
+)
+
+/** Music or video shown on the voice stage. */
+@Serializable
+data class VoiceMedia(
+    val id: Int = 0,
+    val title: String? = null,
+    val playing: Boolean = false,
+)
+
 /** Person inside a voice room. */
 @Serializable
 data class VoiceUser(
@@ -81,7 +123,11 @@ data class VoiceRoom(
     val online: Int = 0,
     val listeners: Int = 0,
     val live: Boolean = false,
+    @SerialName("owner_id") val ownerId: Int = 0,
     val owner: VoiceUser? = null,
+    /** Code of a room that needs a PIN to enter. Null when the room has none. */
+    val pin: String? = null,
+    val media: VoiceMedia? = null,
     val participants: List<VoiceUser> = emptyList(),
 )
 
@@ -114,6 +160,53 @@ data class CreateVoiceRoomRequest(
     val name: String = "",
     val description: String = "",
     val is_private: Boolean = false,
+)
+
+/** Body of POST voice/channels/{id}/pin. */
+@Serializable
+data class VoicePinRequest(val pin: String = "")
+
+/** Body of POST voice/channels/{id}/party, used for the nobar setting. */
+@Serializable
+data class VoicePartyRequest(
+    @SerialName("nobar_policy") val nobarPolicy: String = "all",
+    @SerialName("visibility") val visibility: String = "public",
+)
+
+@Serializable
+data class VoiceActionResponse(val ok: Boolean = false)
+
+/** One chat line of a voice room. */
+@Serializable
+data class VoiceMessage(
+    val id: Int = 0,
+    val message: String = "",
+    val name: String? = null,
+    val photo: String? = null,
+    val uid: Int = 0,
+)
+
+@Serializable
+data class VoiceChatData(
+    val messages: List<VoiceMessage> = emptyList(),
+)
+
+@Serializable
+data class VoiceChatResponse(
+    val ok: Boolean = false,
+    val data: VoiceChatData = VoiceChatData(),
+)
+
+@Serializable
+data class SendVoiceChatRequest(val message: String = "")
+
+@Serializable
+data class VoiceChatSent(val message: VoiceMessage? = null)
+
+@Serializable
+data class SendVoiceChatResponse(
+    val ok: Boolean = false,
+    val data: VoiceChatSent? = null,
 )
 
 @Serializable

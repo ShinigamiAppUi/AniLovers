@@ -33,6 +33,10 @@ class DiscoverRepository(
         return if (response.data.isNotEmpty()) response.data else response.series
     }
 
+    /** Seven days of air times, starting today (WIB). */
+    suspend fun schedule(): List<ScheduleDay> =
+        api.get("series/schedule", store.currentToken(), ScheduleResponse.serializer()).data.days
+
     suspend fun vipProducts(): List<VipProduct> =
         api.get("payment/products", store.currentToken(), VipProductsResponse.serializer()).data.products
 
@@ -51,16 +55,65 @@ class DiscoverRepository(
     suspend fun voiceRooms(): List<VoiceRoom> =
         api.get("voice/rooms", store.currentToken(), VoiceRoomsResponse.serializer()).data.channels
 
-    suspend fun createVoiceRoom(name: String, isPrivate: Boolean): Boolean {
+    /**
+     * Makes a room and, when asked, sets its PIN and its nobar rule.
+     * Returns the new room so the app can open it at once.
+     */
+    suspend fun createVoiceRoom(
+        name: String,
+        description: String,
+        isPrivate: Boolean,
+        pin: String? = null,
+        nobarPolicy: String = "all",
+        visibility: String = "public",
+    ): VoiceRoom? {
+        val token = store.currentToken()
         val response = api.post(
             "voice/channels",
-            CreateVoiceRoomRequest(name = name, is_private = isPrivate),
+            CreateVoiceRoomRequest(name = name, description = description, is_private = isPrivate),
             CreateVoiceRoomRequest.serializer(),
-            store.currentToken(),
+            token,
             CreateVoiceRoomResponse.serializer(),
         )
-        return response.ok || response.data != null
+        val room = response.data?.channel ?: response.data?.room ?: return null
+        if (!pin.isNullOrBlank()) {
+            runCatching {
+                api.post(
+                    "voice/channels/${room.id}/pin",
+                    VoicePinRequest(pin),
+                    VoicePinRequest.serializer(),
+                    token,
+                    VoiceActionResponse.serializer(),
+                )
+            }
+        }
+        runCatching {
+            api.post(
+                "voice/channels/${room.id}/party",
+                VoicePartyRequest(nobarPolicy = nobarPolicy, visibility = visibility),
+                VoicePartyRequest.serializer(),
+                token,
+                VoiceActionResponse.serializer(),
+            )
+        }
+        return room
     }
+
+    suspend fun voiceChat(roomId: Int): List<VoiceMessage> =
+        api.get(
+            "voice/channels/$roomId/chat",
+            store.currentToken(),
+            VoiceChatResponse.serializer(),
+        ).data.messages
+
+    suspend fun sendVoiceChat(roomId: Int, text: String): VoiceMessage? =
+        api.post(
+            "voice/channels/$roomId/chat",
+            SendVoiceChatRequest(message = text),
+            SendVoiceChatRequest.serializer(),
+            store.currentToken(),
+            SendVoiceChatResponse.serializer(),
+        ).data?.message
 
     /** Joins a room as a listener and returns the room with its members. */
     suspend fun joinVoiceRoom(id: Int): VoiceRoom? {

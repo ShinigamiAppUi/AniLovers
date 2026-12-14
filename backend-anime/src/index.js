@@ -359,6 +359,64 @@ app.get('/series/trending', (req, res) => {
 });
 app.get('/series/recommendation', (req, res) => ok(res, { data: db.prepare('SELECT * FROM series').all() }));
 app.get('/series/movie', (req, res) => ok(res, { data: seriesRows({ type: 'Movie' }) }));
+// Weekly airing schedule for the Jadwal tab.
+//
+// The catalog has no air-day column yet, so the weekday and the air time come
+// from the series id: the same series always lands on the same day and hour.
+// Replace scheduleOf() when the import starts to fill a real air day.
+const WIB_OFFSET_MS = 7 * 3600000;
+const DAY_LABELS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+function scheduleOf(series) {
+  const weekday = series.id % 7;
+  const hour = 7 + ((series.id * 5) % 15); // 07:00 - 21:59
+  const minute = (series.id * 7) % 60;
+  return {
+    weekday,
+    hour,
+    minute,
+    time: String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0'),
+  };
+}
+
+app.get('/series/schedule', (req, res) => {
+  const rows = seriesRows({});
+  const nowWib = new Date(Date.now() + WIB_OFFSET_MS);
+  const start = new Date(Date.UTC(nowWib.getUTCFullYear(), nowWib.getUTCMonth(), nowWib.getUTCDate()));
+  const minutesNow = nowWib.getUTCHours() * 60 + nowWib.getUTCMinutes();
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(start.getTime() + i * 86400000);
+    const weekday = d.getUTCDay();
+    days.push({
+      date: d.toISOString().slice(0, 10),
+      weekday,
+      label: DAY_LABELS[weekday],
+      day: d.getUTCDate(),
+      today: i === 0,
+      items: [],
+    });
+  }
+  rows.forEach((series) => {
+    const slot = scheduleOf(series);
+    const day = days.find((d) => d.weekday === slot.weekday);
+    if (!day) return;
+    const aired = day.today ? minutesNow >= slot.hour * 60 + slot.minute : false;
+    day.items.push({
+      id: series.id,
+      title: series.title,
+      cover_url: series.cover_url,
+      type: series.type,
+      status: series.status,
+      episode: series.episode_count || 0,
+      time: slot.time,
+      aired,
+    });
+  });
+  days.forEach((d) => d.items.sort((a, b) => a.time.localeCompare(b.time)));
+  ok(res, { data: { days, timezone: 'WIB', server_time: new Date().toISOString() } });
+});
+
 app.get('/series/:id', (req, res) => {
   const s = db.prepare('SELECT * FROM series WHERE id=?').get(req.params.id);
   if (!s) return fail(res, 404, 'not found');
