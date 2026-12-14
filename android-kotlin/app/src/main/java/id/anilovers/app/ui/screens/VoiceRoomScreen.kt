@@ -100,7 +100,7 @@ class VoiceViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun leave() {
         val room = state.joined ?: return
-        state = state.copy(joined = null, message = "Kamu keluar dari ${room.name}.")
+        state = state.copy(joined = null, message = "Kamu keluar dari ${room.name.orEmpty()}.")
         viewModelScope.launch {
             runCatching { graph.discoverRepository.leaveVoiceRooms() }
             load()
@@ -272,7 +272,7 @@ fun VoiceRoomScreen(onBack: () -> Unit) {
                     Text("Tutup", color = Color(0xFF9FB4FF))
                 }
             },
-            title = { Text(room.name, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(room.name.orEmpty(), color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text(
@@ -286,7 +286,7 @@ fun VoiceRoomScreen(onBack: () -> Unit) {
                         color = TextPrimary,
                         fontSize = 12.sp,
                     )
-                    val names = room.participants.map { it.name }.filter { it.isNotBlank() }
+                    val names = room.participants.mapNotNull { it.name }.filter { it.isNotBlank() }
                     if (names.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -350,7 +350,7 @@ private fun VoiceRoomCard(room: VoiceRoom, busy: Boolean, onJoin: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = room.name.ifBlank { "Room" },
+                text = room.name.orEmpty().ifBlank { "Room" },
                 color = TextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,

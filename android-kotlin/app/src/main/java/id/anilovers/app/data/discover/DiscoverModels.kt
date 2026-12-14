@@ -64,7 +64,8 @@ data class VipInvoiceResponse(
 /** Person inside a voice room. */
 @Serializable
 data class VoiceUser(
-    val name: String = "",
+    /** The backend can send null for a user row that lost its name. */
+    val name: String? = null,
     val photo: String? = null,
 )
 
@@ -72,8 +73,8 @@ data class VoiceUser(
 @Serializable
 data class VoiceRoom(
     val id: Int = 0,
-    val name: String = "",
-    val title: String = "",
+    val name: String? = null,
+    val title: String? = null,
     val description: String? = null,
     val kind: String = "",
     @SerialName("is_private") val isPrivate: Boolean = false,
