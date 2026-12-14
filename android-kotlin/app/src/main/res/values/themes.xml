@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose draws everything; this theme only removes the action bar
+         and sets the window background before the first frame. -->
+    <style name="Theme.AniLovers" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0E0B14</item>
+        <item name="android:statusBarColor">#0E0B14</item>
+        <item name="android:navigationBarColor">#0E0B14</item>
+    </style>
+</resources>

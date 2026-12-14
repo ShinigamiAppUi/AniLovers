@@ -1,0 +1,48 @@
+package id.anilovers.app.data.auth
+
+import id.anilovers.app.core.net.ApiClient
+import id.anilovers.app.core.net.ApiException
+import id.anilovers.app.core.store.TokenStore
+
+class AuthRepository(
+    private val api: ApiClient,
+    private val store: TokenStore,
+) {
+
+    suspend fun login(username: String, password: String): AuthUser {
+        val response = api.post(
+            path = "auth/login",
+            body = LoginRequest(username = username, password = password),
+            bodySerializer = LoginRequest.serializer(),
+            serializer = AuthResponse.serializer(),
+        )
+        if (!response.ok || response.token.isBlank()) {
+            throw ApiException(401, response.error ?: "Login gagal.")
+        }
+        store.save(response.token, response.user.id, response.user.name)
+        return response.user
+    }
+
+    suspend fun register(username: String, password: String): AuthUser {
+        val response = api.post(
+            path = "auth/register",
+            body = LoginRequest(username = username, password = password),
+            bodySerializer = LoginRequest.serializer(),
+            serializer = AuthResponse.serializer(),
+        )
+        if (response.token.isBlank()) {
+            throw ApiException(400, response.error ?: "Pendaftaran gagal.")
+        }
+        store.save(response.token, response.user.id, response.user.name)
+        return response.user
+    }
+
+    /** Reads the logged-in profile. Null when there is no token. */
+    suspend fun profile(): AuthUser? {
+        val token = store.currentToken() ?: return null
+        val response = api.get("users/profile", token, ProfileResponse.serializer())
+        return response.data ?: response.user
+    }
+
+    suspend fun logout() = store.clear()
+}

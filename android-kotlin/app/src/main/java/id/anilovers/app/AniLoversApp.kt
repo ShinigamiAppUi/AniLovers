@@ -1,0 +1,33 @@
+package id.anilovers.app
+
+import android.app.Application
+import android.content.Context
+import id.anilovers.app.core.net.ApiClient
+import id.anilovers.app.core.store.TokenStore
+import id.anilovers.app.data.auth.AuthRepository
+import id.anilovers.app.data.history.HistoryRepository
+import id.anilovers.app.data.series.SeriesRepository
+import id.anilovers.app.data.timeline.TimelineRepository
+
+/** Simple hand-made container. Swap for Hilt later if the app grows. */
+class AppGraph(context: Context) {
+    private val appContext = context.applicationContext
+
+    val tokenStore = TokenStore(appContext)
+    val api = ApiClient(BuildConfig.API_BASE_URL)
+    val authRepository = AuthRepository(api, tokenStore)
+    val seriesRepository = SeriesRepository(api, tokenStore)
+    val historyRepository = HistoryRepository(api, tokenStore)
+    val timelineRepository = TimelineRepository(api, tokenStore)
+}
+
+class AniLoversApp : Application() {
+
+    lateinit var graph: AppGraph
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        graph = AppGraph(this)
+    }
+}
