@@ -137,6 +137,22 @@ CREATE TABLE IF NOT EXISTS timeline_saves (
   created_at TEXT DEFAULT (datetime('now')),
   UNIQUE (post_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS timeline_story_reactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  story_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  kind TEXT DEFAULT 'like',
+  created_at TEXT DEFAULT (datetime('now')),
+  UNIQUE (story_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS timeline_story_responses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  story_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  kind TEXT DEFAULT 'reply',
+  text TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS timeline_stories (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,
@@ -659,6 +675,11 @@ if (!userColumns.includes('vip_until')) {
 }
 if (!userColumns.includes('role')) {
   db.exec("ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'user'");
+}
+// Timeline posts keep their tagged users as a JSON list of uids.
+const postColumns = db.prepare('PRAGMA table_info(timeline_posts)').all().map((c) => c.name);
+if (!postColumns.includes('tagged_json')) {
+  db.exec('ALTER TABLE timeline_posts ADD COLUMN tagged_json TEXT');
 }
 // moderation_service.dart treats admin/owner/moderator/mod as moderator roles,
 // and the seed account "admin" is the moderator in this backend.

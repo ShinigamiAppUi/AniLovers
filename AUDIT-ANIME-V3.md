@@ -446,6 +446,93 @@ Teks galat yang dicocokkan aplikasi: `already friends`,
 
 Waktu tetap epoch milidetik (int). Belum diuji lewat APK.
 
+### Pembaruan 14 Desember 2026: timeline dan story
+
+Grup timeline dan story ada di `src/routes/home.js` (bagian `// timeline`).
+80/80 uji `fetch` di server lokal lolos. Path dan parameter diambil dari
+`config/api_config.dart` (`timelineFeedV2`, `timelinePostsV2`, `storyV2`, dan
+seterusnya).
+
+**Waktu:** semua kolom waktu dikirim sebagai epoch milidetik (int).
+`models/timeline.dart` dan `models/story.dart` membaca `created_at` dengan
+`int.tryParse` (fungsi `_i`), jadi string ISO akan terbaca `0`.
+
+**Timeline:**
+
+| Metode | Path | Balasan |
+|---|---|---|
+| GET | `timeline/feed?tab=&limit=&before_id=` | `data {items, next_before_id, has_more}` |
+| GET | `timeline/users/{id}/posts?limit=&before_id=` | sama seperti feed |
+| POST | `timeline/posts` | `data` TimelinePost |
+| GET | `timeline/posts/{id}` | `data` TimelinePost |
+| PATCH | `timeline/posts/{id}` | `data` TimelinePost |
+| DELETE | `timeline/posts/{id}` | `success`, `data.deleted` |
+| POST | `timeline/posts/{id}/reaction` | `data` TimelinePost |
+| GET | `timeline/posts/{id}/reactions?kind=&page=` | `data {counts, total, items[{uid, name, photo, kind}], has_more}` |
+| POST | `timeline/posts/{id}/save` | `data` TimelinePost |
+| GET | `timeline/saved?limit=&before_id=` | `data {items, next_before_id, has_more}` |
+| POST | `timeline/posts/{id}/pin` | `data` TimelinePost |
+| POST | `timeline/posts/{id}/tag` | `data` TimelinePost |
+| DELETE | `timeline/posts/{id}/tag` | `data` TimelinePost |
+| POST | `timeline/posts/{id}/poll/vote` | `data` TimelinePost |
+| GET | `timeline/posts/{id}/poll/voters?offset=&limit=&option=` | `data {items[{uid, user, option_id}], has_more}` |
+| GET | `timeline/posts/{id}/comments?limit=&before_id=&after_id=` | `data {items, has_more, has_more_before}` |
+| POST | `timeline/posts/{id}/comments` | `data` TimelineComment |
+| GET | `timeline/comments/{id}/replies?limit=&after_id=` | `data {items, has_more}` |
+| PATCH | `timeline/comments/{id}` | `data` TimelineComment |
+| DELETE | `timeline/comments/{id}` | `success`, `data.deleted` |
+| POST | `timeline/comments/{id}/reaction` | `data` TimelineComment |
+| GET | `timeline/config` | `data` TimelineConfig |
+| POST | `timeline/rules/accept` | `data {rules_accepted, rules_version}` |
+| POST | `timeline/reports` | `data {reported, target_type, target_id, reason}` |
+
+Kunci TimelinePost: `id, uid, author, text, bg, privacy, status, created_at,
+edited_at, series, tagged, media, reactions, my_reaction, comment_count,
+share_count, reactors, can_edit, can_delete, can_share, is_mine, pinned, poll,
+saved, giveaway, shared, unavailable`. `author` berisi `uid, name, photo, vip,
+level, rank, roles, avatar_frame, family`; `roles` diisi dari `users.role`.
+`media[]` berisi `id, type, image, url, thumb, w, h, duration_ms, status, ready,
+nsfw, video`. Reaksi komentar disimpan di `timeline_reactions` dengan
+`post_id = -commentId`. Tag disimpan di kolom baru `timeline_posts.tagged_json`.
+
+**Story dan highlight:**
+
+| Metode | Path | Balasan |
+|---|---|---|
+| GET | `timeline/stories` | `data {items[{story, author, friend}]}` |
+| POST | `timeline/stories` | `data` Story |
+| GET | `timeline/stories/bar` | `data {me, config, users}` |
+| GET | `timeline/stories/archive?limit=&before=` | `data {items, next, next_before, next_before_id}` |
+| GET | `timeline/stories/users/{id}` | `data {items, user, owner_uid}` |
+| GET | `timeline/stories/{id}` | `data` Story |
+| DELETE | `timeline/stories/{id}` | `success` |
+| POST | `timeline/stories/seen` | `success` (body `ids`) |
+| GET | `timeline/stories/{id}/viewers?offset=&limit=` | `data {items[{user, viewed_at}], total}` |
+| POST | `timeline/stories/{id}/react` | `data` Story |
+| POST | `timeline/stories/{id}/reply` | `data {story_id, text, dm_sent}` |
+| POST | `timeline/stories/{id}/respond` | `data {story_id, text}` |
+| GET | `timeline/stories/{id}/responses?offset=&limit=` | `data {items, total, has_more}` |
+| POST | `timeline/stories/{id}/report` | `data {id, reported, reason}` |
+| GET | `timeline/users/{id}/highlights` | `data {items}` |
+| GET/POST | `timeline/highlights` | `data {items}` / `data` StoryHighlight |
+| GET | `timeline/highlights/{id}` | `data` StoryHighlight + `items` story |
+| DELETE | `timeline/highlights/{id}` | `success` |
+
+Balasan `reply` tidak mengirim DM; `dm_sent` selalu `false`. Balasan disimpan di
+tabel baru `timeline_story_responses`; reaksi story di tabel baru
+`timeline_story_reactions`.
+
+**Video, musik, close friends:** `timeline/videos` (GET/POST), `timeline/videos/{id}`
+(GET/DELETE), `timeline/music/tracks`, `timeline/music/search`,
+`timeline/music/tracks/{id}`, dan `timeline/close-friends` (GET/POST/DELETE).
+
+Route lama yang tidak dipanggil aplikasi dibuang: `GET timeline/posts`,
+`GET timeline/users/{id}`, `POST timeline/posts/{id}/share`,
+`POST timeline/posts/{id}/report`, `GET/POST timeline/comments`,
+`POST timeline/comments/{id}/reply`, dan `PUT timeline/posts/{id}`.
+
+Belum diuji lewat APK.
+
 ## 4. Yang tidak bisa diverifikasi di sini
 
 - Aplikasi tidak dijalankan, tidak di-build ulang, dan tidak dites di perangkat.

@@ -40,16 +40,17 @@ module.exports = function registerHomeRoutes(app, ctx) {
   // TimelineAuthor: uid, name, photo, vip, level, rank, roles, avatar_frame, family
   function author(id) {
     if (!id) return null;
-    const u = db.prepare('SELECT id,username,display_name,avatar_url,vip FROM users WHERE id=?').get(id);
+    const u = db.prepare('SELECT * FROM users WHERE id=?').get(id);
     if (!u) return { uid: id, name: 'Pengguna', photo: null, vip: false, level: 1, rank: null, roles: [], avatar_frame: null, family: null };
+    const role = String(u.role || 'user').toLowerCase();
     return {
       uid: u.id,
       name: u.display_name || u.username,
       photo: u.avatar_url || null,
       vip: !!u.vip,
-      level: 1,
+      level: u.level || 1,
       rank: null,
-      roles: [],
+      roles: role !== 'user' ? [role] : [],
       avatar_frame: null,
       family: null,
     };
@@ -89,6 +90,7 @@ module.exports = function registerHomeRoutes(app, ctx) {
       status: 'ready',
       ready: true,
       nsfw: false,
+      video: type === 'video',
     };
   }
 
@@ -132,7 +134,7 @@ module.exports = function registerHomeRoutes(app, ctx) {
   }
 
   // TimelinePost (models/timeline.dart)
-  const POST_COLUMNS = 'id,user_id,text,media_json,poll_json,series_id,episode_id,privacy,share_of,share_count,pinned,created_at,updated_at';
+  const POST_COLUMNS = 'id,user_id,text,media_json,poll_json,series_id,episode_id,privacy,share_of,share_count,pinned,tagged_json,created_at,updated_at';
 
   function postById(id) {
     return db.prepare(`SELECT ${POST_COLUMNS} FROM timeline_posts WHERE id=? AND deleted=0`).get(id);
@@ -156,11 +158,11 @@ module.exports = function registerHomeRoutes(app, ctx) {
       text: row.text || '',
       bg: null,
       privacy: row.privacy || 'public',
-      status: row.deleted ? 'deleted' : 'published',
-      created_at: row.created_at,
-      edited_at: row.updated_at || null,
+      status: 'published',
+      created_at: epochMs(row.created_at),
+      edited_at: row.updated_at ? epochMs(row.updated_at) : null,
       series: seriesTag(row.series_id, row.episode_id),
-      tagged: [],
+      tagged: parseJson(row.tagged_json, []).map((uid) => author(uid)).filter(Boolean),
       media,
       reactions: reactionsFor(row.id),
       my_reaction: myReaction ? myReaction.kind : null,
@@ -180,7 +182,8 @@ module.exports = function registerHomeRoutes(app, ctx) {
     };
   }
 
-  // TimelineComment (models/timeline.dart)
+  // TimelineComment (models/timeline.dart). Comment reactions live in
+  // timeline_reactions with post_id = -commentId.
   function commentJson(row, viewerId) {
     const isMine = !!viewerId && viewerId === row.user_id;
     const myReaction = viewerId
@@ -195,10 +198,10 @@ module.exports = function registerHomeRoutes(app, ctx) {
       text: row.text || '',
       media_url: null,
       reply_to: null,
-      reactions: { counts: {}, total: 0, top: [] },
+      reactions: reactionsFor(-row.id),
       my_reaction: myReaction ? myReaction.kind : null,
       reply_count: db.prepare('SELECT COUNT(*) n FROM timeline_comments WHERE parent_id=? AND deleted=0').get(row.id).n,
-      created_at: row.created_at,
+      created_at: epochMs(row.created_at),
       edited_at: null,
       deleted: !!row.deleted,
       can_edit: isMine,
@@ -211,6 +214,9 @@ module.exports = function registerHomeRoutes(app, ctx) {
     const seen = viewerId
       ? !!db.prepare('SELECT 1 FROM timeline_story_views WHERE story_id=? AND user_id=?').get(row.id, viewerId)
       : false;
+    const myReaction = viewerId
+      ? db.prepare('SELECT kind FROM timeline_story_reactions WHERE story_id=? AND user_id=?').get(row.id, viewerId)
+      : null;
     return {
       id: row.id,
       uid: row.user_id,
@@ -230,18 +236,20 @@ module.exports = function registerHomeRoutes(app, ctx) {
       cover: null,
       episode_id: null,
       episode: null,
-      created_at: row.created_at,
-      published_at: row.created_at,
-      expires_at: row.expires_at,
-      expired: row.expires_at ? row.expires_at <= nowIso() : false,
+      privacy: 'public',
+      created_at: epochMs(row.created_at),
+      published_at: epochMs(row.created_at),
+      expires_at: epochMs(row.expires_at),
+      expired: row.expires_at ? epochMs(row.expires_at) <= Date.now() : false,
       seen,
-      my_reaction: null,
+      my_reaction: myReaction ? myReaction.kind : null,
       view_count: db.prepare('SELECT COUNT(*) n FROM timeline_story_views WHERE story_id=?').get(row.id).n,
-      reaction_count: 0,
+      reaction_count: db.prepare('SELECT COUNT(*) n FROM timeline_story_reactions WHERE story_id=?').get(row.id).n,
       can_delete: !!viewerId && viewerId === row.user_id,
       can_reply: true,
       music: null,
       video: row.kind === 'video',
+      unavailable: false,
     };
   }
 
@@ -477,10 +485,21 @@ module.exports = function registerHomeRoutes(app, ctx) {
   });
 
   // ------------------------------------------------- timeline: feed
+  // Every time field is epoch milliseconds (int). models/timeline.dart and
+  // models/story.dart read them with int.tryParse, so an ISO string reads 0.
+  function epochMs(v) {
+    if (v === null || v === undefined || v === '') return 0;
+    if (typeof v === 'number') return v;
+    const raw = String(v);
+    const t = Date.parse(raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z');
+    return Number.isFinite(t) ? t : 0;
+  }
+
+  const msNow = () => Date.now();
+
   function feedPage(req, opts) {
     const limit = limitOf(req.query.limit, 20);
     const before = toInt(req.query.before_id, 0);
-    const after = toInt(req.query.after_id || req.query.since_id, 0);
     const tab = (req.query.tab || '').toLowerCase();
     const viewer = req.user ? req.user.id : 0;
     const clauses = ['deleted=0'];
@@ -488,10 +507,6 @@ module.exports = function registerHomeRoutes(app, ctx) {
     if (before) {
       clauses.push('id < ?');
       args.push(before);
-    }
-    if (after) {
-      clauses.push('id > ?');
-      args.push(after);
     }
     if (opts.userId) {
       clauses.push('user_id = ?');
@@ -501,7 +516,7 @@ module.exports = function registerHomeRoutes(app, ctx) {
       clauses.push(`user_id IN (${ids.map(() => '?').join(',')})`);
       args.push(...ids);
     } else if (viewer) {
-      clauses.push('(privacy=\'public\' OR user_id=?)');
+      clauses.push("(privacy='public' OR user_id=?)");
       args.push(viewer);
     } else {
       clauses.push("privacy='public'");
@@ -509,32 +524,23 @@ module.exports = function registerHomeRoutes(app, ctx) {
     const rows = db
       .prepare(`SELECT ${POST_COLUMNS} FROM timeline_posts WHERE ${clauses.join(' AND ')} ORDER BY id DESC LIMIT ?`)
       .all(...args, limit + 1);
-    const hasMore = rows.length > limit;
     const items = rows.slice(0, limit).map((r) => postJson(r, viewer));
-    return page(items, {
-      next_before_id: items.length ? items[items.length - 1].id : null,
-      has_more: hasMore,
-      has_more_before: hasMore,
-    });
+    return page(items, { next_before_id: items.length ? items[items.length - 1].id : null, has_more: rows.length > limit });
   }
 
   app.get('/timeline/feed', softAuth, (req, res) => ok(res, { data: feedPage(req, {}) }));
 
-  app.get('/timeline/posts', softAuth, (req, res) =>
-    ok(res, { data: feedPage(req, { userId: toInt(req.query.user_id || req.query.uid, 0) || null }) })
+  // TimelineService.userPosts -> timeline/users/{id}/posts?limit=&before_id=
+  app.get('/timeline/users/:id/posts', softAuth, (req, res) =>
+    ok(res, { data: feedPage(req, { userId: toInt(req.params.id, 0) }) })
   );
-
-  app.get('/timeline/users/:id', softAuth, (req, res) => {
-    const uid = toInt(req.params.id, 0);
-    ok(res, { data: feedPage(req, { userId: uid }), user: author(uid) });
-  });
 
   app.post('/timeline/posts', authMiddleware, (req, res) => {
     const b = parseBody(req);
-    const text = b.text || b.body || '';
-    if (!text && !b.media && !b.poll) return fail(res, 400, 'text or media required');
-    const shareOf = toInt(b.share_of, 0) || null;
+    const text = b.text || '';
     const media = (Array.isArray(b.media) ? b.media : b.media ? [b.media] : []).map(mediaItem).filter(Boolean);
+    if (!text && !media.length && !b.poll) return fail(res, 400, 'text or media required');
+    const shareOf = toInt(b.share_of, 0) || null;
     const pollRaw = b.poll && Array.isArray(b.poll.options)
       ? {
           options: b.poll.options
@@ -543,25 +549,26 @@ module.exports = function registerHomeRoutes(app, ctx) {
               return label ? { id: String(o && o.id ? o.id : i), text: String(label), votes: 0 } : null;
             })
             .filter(Boolean),
-          ends_at: new Date(Date.now() + toInt(b.poll.duration_hours, 24) * 3600 * 1000).toISOString(),
+          ends_at: msNow() + toInt(b.poll.duration_hours, 24) * 3600 * 1000,
           closed: false,
         }
       : null;
     if (pollRaw && pollRaw.options.length < 2) return fail(res, 400, 'poll needs 2 options');
     const info = db
       .prepare(
-        `INSERT INTO timeline_posts (user_id,text,media_json,poll_json,series_id,episode_id,privacy,share_of)
-         VALUES (?,?,?,?,?,?,?,?)`
+        `INSERT INTO timeline_posts (user_id,text,media_json,poll_json,series_id,episode_id,privacy,share_of,tagged_json)
+         VALUES (?,?,?,?,?,?,?,?,?)`
       )
       .run(
         req.user.id,
         text,
         JSON.stringify(media),
         pollRaw ? JSON.stringify(pollRaw) : null,
-        toInt(b.series_id || b.seriesId, 0) || null,
-        toInt(b.episode_id || b.episodeId, 0) || null,
+        toInt(b.series_id, 0) || null,
+        toInt(b.episode_id, 0) || null,
         b.privacy || 'public',
-        shareOf
+        shareOf,
+        JSON.stringify((b.tagged_uids || []).map((v) => toInt(v, 0)).filter(Boolean))
       );
     if (shareOf) db.prepare('UPDATE timeline_posts SET share_count=share_count+1 WHERE id=?').run(shareOf);
     notifyFriends(req.user.id, info.lastInsertRowid);
@@ -570,37 +577,36 @@ module.exports = function registerHomeRoutes(app, ctx) {
 
   app.get('/timeline/posts/:id', softAuth, (req, res) => {
     const row = postById(toInt(req.params.id, 0));
-    if (!row) return fail(res, 404, 'not found');
+    if (!row) return fail(res, 404, 'post not found');
     ok(res, { data: postJson(row, req.user ? req.user.id : 0) });
   });
 
-  function editPost(req, res) {
+  app.patch('/timeline/posts/:id', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
     const row = postById(id);
-    if (!row) return fail(res, 404, 'not found');
-    if (row.user_id !== req.user.id) return fail(res, 403, 'not your post');
+    if (!row) return fail(res, 404, 'post not found');
+    if (row.user_id !== req.user.id) return fail(res, 403, 'not authorized to edit this post');
     const b = parseBody(req);
     const mediaJson = b.media === undefined ? null : JSON.stringify((Array.isArray(b.media) ? b.media : [b.media]).map(mediaItem).filter(Boolean));
     db.prepare('UPDATE timeline_posts SET text=COALESCE(?,text), privacy=COALESCE(?,privacy), media_json=COALESCE(?,media_json), updated_at=? WHERE id=?')
-      .run(b.text === undefined ? null : b.text, b.privacy || null, mediaJson, nowIso(), id);
+      .run(b.text === undefined ? null : b.text, b.privacy || null, mediaJson, new Date().toISOString(), id);
     ok(res, { data: postJson(postById(id), req.user.id) });
-  }
-  app.patch('/timeline/posts/:id', authMiddleware, editPost);
-  app.put('/timeline/posts/:id', authMiddleware, editPost);
+  });
 
   app.delete('/timeline/posts/:id', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
     const row = postById(id);
-    if (!row) return fail(res, 404, 'not found');
-    if (row.user_id !== req.user.id) return fail(res, 403, 'not your post');
-    db.prepare('UPDATE timeline_posts SET deleted=1, updated_at=? WHERE id=?').run(nowIso(), id);
-    ok(res, { data: { id, deleted: true } });
+    if (!row) return fail(res, 404, 'post not found');
+    if (row.user_id !== req.user.id) return fail(res, 403, 'not authorized to delete this post');
+    db.prepare('UPDATE timeline_posts SET deleted=1, updated_at=? WHERE id=?').run(new Date().toISOString(), id);
+    ok(res, { success: true, data: { id, deleted: true } });
   });
 
-  app.post('/timeline/posts/:id/react', authMiddleware, (req, res) => {
+  // TimelineService.reactPost -> timeline/posts/{id}/reaction
+  app.post('/timeline/posts/:id/reaction', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
     const row = postById(id);
-    if (!row) return fail(res, 404, 'not found');
+    if (!row) return fail(res, 404, 'post not found');
     const b = parseBody(req);
     const kind = b.kind || b.reaction || b.type || 'like';
     const existing = db.prepare('SELECT id,kind FROM timeline_reactions WHERE post_id=? AND user_id=?').get(id, req.user.id);
@@ -624,113 +630,136 @@ module.exports = function registerHomeRoutes(app, ctx) {
 
   app.post('/timeline/posts/:id/save', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
-    if (!postById(id)) return fail(res, 404, 'not found');
+    if (!postById(id)) return fail(res, 404, 'post not found');
     const found = db.prepare('SELECT id FROM timeline_saves WHERE post_id=? AND user_id=?').get(id, req.user.id);
     if (found) db.prepare('DELETE FROM timeline_saves WHERE id=?').run(found.id);
     else db.prepare('INSERT INTO timeline_saves (post_id,user_id) VALUES (?,?)').run(id, req.user.id);
-    ok(res, { data: { id, saved: !found, post: postJson(postById(id), req.user.id) } });
-  });
-
-  app.post('/timeline/posts/:id/share', authMiddleware, (req, res) => {
-    const id = toInt(req.params.id, 0);
-    const row = postById(id);
-    if (!row) return fail(res, 404, 'not found');
-    db.prepare('UPDATE timeline_posts SET share_count=share_count+1 WHERE id=?').run(id);
-    if (row.user_id !== req.user.id) {
-      notify(row.user_id, {
-        type: 'timeline_share',
-        category: 'interaksi',
-        title: 'Postingan dibagikan',
-        text: (author(req.user.id) || {}).name + ' membagikan postinganmu',
-        uid_sender: req.user.id,
-        associated_id: id,
-      });
-    }
-    ok(res, { data: { id, share_count: (row.share_count || 0) + 1 } });
-  });
-
-  app.post('/timeline/posts/:id/report', authMiddleware, (req, res) => {
-    const b = parseBody(req);
-    ok(res, { data: { id: toInt(req.params.id, 0), reported: true, reason: b.reason || null } });
+    ok(res, { data: postJson(postById(id), req.user.id) });
   });
 
   app.post('/timeline/posts/:id/pin', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
     const row = postById(id);
-    if (!row) return fail(res, 404, 'not found');
-    if (row.user_id !== req.user.id) return fail(res, 403, 'not your post');
+    if (!row) return fail(res, 404, 'post not found');
+    if (row.user_id !== req.user.id) return fail(res, 403, 'not authorized to pin this post');
     db.prepare('UPDATE timeline_posts SET pinned = 1 - pinned WHERE id=?').run(id);
     ok(res, { data: postJson(postById(id), req.user.id) });
+  });
+
+  // TimelineReactorsPage: counts, total, items [{uid, name, photo, kind}]
+  app.get('/timeline/posts/:id/reactions', softAuth, (req, res) => {
+    const id = toInt(req.params.id, 0);
+    const kind = req.query.kind;
+    const limit = limitOf(req.query.limit, 30, 100);
+    const pageNo = Math.max(toInt(req.query.page, 1), 1);
+    const rows = kind
+      ? db.prepare('SELECT * FROM timeline_reactions WHERE post_id=? AND kind=? ORDER BY id DESC LIMIT ? OFFSET ?').all(id, kind, limit + 1, (pageNo - 1) * limit)
+      : db.prepare('SELECT * FROM timeline_reactions WHERE post_id=? ORDER BY id DESC LIMIT ? OFFSET ?').all(id, limit + 1, (pageNo - 1) * limit);
+    const summary = reactionsFor(id);
+    const items = rows.slice(0, limit).map((r) => {
+      const u = author(r.user_id) || {};
+      return { uid: r.user_id, name: u.name || 'Pengguna', photo: u.photo || null, kind: r.kind };
+    });
+    ok(res, { data: { counts: summary.counts, total: summary.total, items, has_more: rows.length > limit } });
   });
 
   app.post('/timeline/posts/:id/poll/vote', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
     const row = postById(id);
-    if (!row) return fail(res, 404, 'not found');
+    if (!row) return fail(res, 404, 'post not found');
     const poll = parseJson(row.poll_json, null);
-    if (!poll) return fail(res, 400, 'no poll');
+    if (!poll) return fail(res, 400, 'post has no poll');
     const b = parseBody(req);
     const choice = String(b.option_id !== undefined ? b.option_id : b.option !== undefined ? b.option : b.index);
-    const target = poll.options.find((o) => String(o.id) === choice) || poll.options[toInt(choice, -1)];
-    if (!target) return fail(res, 400, 'invalid option');
-    const vote = db.prepare('SELECT id,option_id FROM timeline_poll_votes WHERE post_id=? AND user_id=?').get(id, req.user.id);
+    const target = (poll.options || []).find((o) => String(o.id) === choice) || (poll.options || [])[toInt(choice, -1)];
+    if (!target) return fail(res, 400, 'invalid poll option');
+    const vote = db.prepare('SELECT id FROM timeline_poll_votes WHERE post_id=? AND user_id=?').get(id, req.user.id);
     if (!vote) {
       db.prepare('INSERT INTO timeline_poll_votes (post_id,user_id,option_id) VALUES (?,?,?)').run(id, req.user.id, target.id);
       target.votes = toInt(target.votes, 0) + 1;
       db.prepare('UPDATE timeline_posts SET poll_json=? WHERE id=?').run(JSON.stringify(poll), id);
     }
-    ok(res, { data: { id, poll: pollJson(poll, req.user.id, id) } });
+    ok(res, { data: postJson(postById(id), req.user.id) });
   });
 
+  // TimelinePollVoter: user (+ option)
   app.get('/timeline/posts/:id/poll/voters', softAuth, (req, res) => {
     const id = toInt(req.params.id, 0);
-    const rows = db.prepare('SELECT * FROM timeline_poll_votes WHERE post_id=? ORDER BY id DESC LIMIT 100').all(id);
-    const items = rows.map((r) => ({ uid: r.user_id, user: author(r.user_id), option_id: r.option_id }));
-    ok(res, { data: page(items, { has_more: false }), items });
+    const limit = limitOf(req.query.limit, 30, 100);
+    const offset = Math.max(toInt(req.query.offset, 0), 0);
+    const option = req.query.option;
+    const rows = option
+      ? db.prepare('SELECT * FROM timeline_poll_votes WHERE post_id=? AND option_id=? ORDER BY id DESC LIMIT ? OFFSET ?').all(id, String(option), limit + 1, offset)
+      : db.prepare('SELECT * FROM timeline_poll_votes WHERE post_id=? ORDER BY id DESC LIMIT ? OFFSET ?').all(id, limit + 1, offset);
+    const items = rows.slice(0, limit).map((r) => ({ uid: r.user_id, user: author(r.user_id), option_id: r.option_id }));
+    ok(res, { data: page(items, { total: items.length, has_more: rows.length > limit }) });
   });
 
-  // TimelineReactorsPage: counts, items, has_more
-  app.get('/timeline/posts/:id/reactions', authMiddleware, (req, res) => {
+  // TimelineService.tagPost / removeMyTag -> timeline/posts/{id}/tag
+  app.post('/timeline/posts/:id/tag', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
-    const kind = req.query.kind;
-    const rows = kind
-      ? db.prepare('SELECT * FROM timeline_reactions WHERE post_id=? AND kind=? ORDER BY id DESC LIMIT 100').all(id, kind)
-      : db.prepare('SELECT * FROM timeline_reactions WHERE post_id=? ORDER BY id DESC LIMIT 100').all(id);
-    const summary = reactionsFor(id);
-    const items = rows.map((r) => ({ uid: r.user_id, user: author(r.user_id), kind: r.kind, created_at: r.created_at }));
-    ok(res, { data: { counts: summary.counts, total: summary.total, items, has_more: false }, items });
+    const row = postById(id);
+    if (!row) return fail(res, 404, 'post not found');
+    const b = parseBody(req);
+    const uids = (b.tagged_uids || b.uids || []).map((v) => toInt(v, 0)).filter(Boolean);
+    db.prepare('UPDATE timeline_posts SET tagged_json=? WHERE id=?').run(JSON.stringify(uids), id);
+    ok(res, { data: postJson(postById(id), req.user.id) });
+  });
+
+  app.delete('/timeline/posts/:id/tag', authMiddleware, (req, res) => {
+    const id = toInt(req.params.id, 0);
+    const row = postById(id);
+    if (!row) return fail(res, 404, 'post not found');
+    const uids = parseJson(row.tagged_json, []).filter((uid) => uid !== req.user.id);
+    db.prepare('UPDATE timeline_posts SET tagged_json=? WHERE id=?').run(JSON.stringify(uids), id);
+    ok(res, { data: postJson(postById(id), req.user.id) });
   });
 
   // ------------------------------------------------- timeline: comments
+  // Comments use before_id / after_id (timelineCommentsV2), not offset.
   function commentPage(req, postId, parentId) {
-    const limit = limitOf(req.query.limit, 30, 100);
-    const offset = toInt(req.query.offset, 0) || 0;
+    const limit = limitOf(req.query.limit, 20, 100);
+    const before = toInt(req.query.before_id, 0);
+    const after = toInt(req.query.after_id, 0);
+    const clauses = ['post_id=?', 'deleted=0', 'parent_id IS ?'];
+    const args = [postId, parentId];
+    if (before) {
+      clauses.push('id < ?');
+      args.push(before);
+    }
+    if (after) {
+      clauses.push('id > ?');
+      args.push(after);
+    }
+    const order = before && !after ? 'DESC' : 'ASC';
     const rows = db
-      .prepare('SELECT * FROM timeline_comments WHERE post_id=? AND deleted=0 AND parent_id IS ? ORDER BY id ASC LIMIT ? OFFSET ?')
-      .all(postId, parentId, limit, offset);
-    const items = rows.map((r) => commentJson(r, req.user ? req.user.id : 0));
-    const remaining = db.prepare('SELECT COUNT(*) n FROM timeline_comments WHERE post_id=? AND deleted=0 AND parent_id IS ?').get(postId, parentId).n;
-    const more = offset + items.length < remaining;
+      .prepare(`SELECT * FROM timeline_comments WHERE ${clauses.join(' AND ')} ORDER BY id ${order} LIMIT ?`)
+      .all(...args, limit + 1);
+    const more = rows.length > limit;
+    const kept = rows.slice(0, limit);
+    if (order === 'DESC') kept.reverse();
+    const items = kept.map((r) => commentJson(r, req.user ? req.user.id : 0));
     return page(items, { has_more: more, has_more_before: more });
   }
 
   app.get('/timeline/posts/:id/comments', softAuth, (req, res) => {
     const id = toInt(req.params.id, 0);
-    if (!postById(id)) return fail(res, 404, 'not found');
+    if (!postById(id)) return fail(res, 404, 'post not found');
     ok(res, { data: commentPage(req, id, toInt(req.query.parent_id, 0) || null) });
   });
 
-  app.get('/timeline/comments', softAuth, (req, res) => {
-    const postId = toInt(req.query.post_id || req.query.postId, 0);
-    if (!postId) return ok(res, { data: page([], { has_more: false, has_more_before: false }) });
-    ok(res, { data: commentPage(req, postId, null) });
+  app.get('/timeline/comments/:id/replies', softAuth, (req, res) => {
+    const id = toInt(req.params.id, 0);
+    const parent = db.prepare('SELECT * FROM timeline_comments WHERE id=?').get(id);
+    if (!parent) return fail(res, 404, 'comment not found');
+    ok(res, { data: commentPage(req, parent.post_id, id) });
   });
 
   function createComment(postId, req, res) {
     const row = postById(postId);
-    if (!row) return fail(res, 404, 'not found');
+    if (!row) return fail(res, 404, 'post not found');
     const b = parseBody(req);
-    const text = b.text || b.body || b.comment || '';
+    const text = b.text || '';
     if (!text) return fail(res, 400, 'text required');
     const parentId = toInt(b.parent_id, 0) || null;
     const info = db
@@ -766,49 +795,51 @@ module.exports = function registerHomeRoutes(app, ctx) {
   }
 
   app.post('/timeline/posts/:id/comments', authMiddleware, (req, res) => createComment(toInt(req.params.id, 0), req, res));
-  app.post('/timeline/comments', authMiddleware, (req, res) => {
-    const b = parseBody(req);
-    createComment(toInt(b.post_id || b.postId, 0), req, res);
-  });
 
-  app.get('/timeline/comments/:id/replies', softAuth, (req, res) => {
+  app.patch('/timeline/comments/:id', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
-    const parent = db.prepare('SELECT * FROM timeline_comments WHERE id=?').get(id);
-    if (!parent) return fail(res, 404, 'not found');
-    ok(res, { data: commentPage(req, parent.post_id, id) });
-  });
-
-  app.post('/timeline/comments/:id/reply', authMiddleware, (req, res) => {
-    const parent = db.prepare('SELECT * FROM timeline_comments WHERE id=?').get(toInt(req.params.id, 0));
-    if (!parent) return fail(res, 404, 'not found');
-    createComment(parent.post_id, req, res);
+    const row = db.prepare('SELECT * FROM timeline_comments WHERE id=? AND deleted=0').get(id);
+    if (!row) return fail(res, 404, 'comment not found');
+    if (row.user_id !== req.user.id) return fail(res, 403, 'not authorized to edit this comment');
+    const b = parseBody(req);
+    db.prepare('UPDATE timeline_comments SET text=? WHERE id=?').run(b.text || row.text, id);
+    ok(res, { data: commentJson(db.prepare('SELECT * FROM timeline_comments WHERE id=?').get(id), req.user.id) });
   });
 
   app.delete('/timeline/comments/:id', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
     const row = db.prepare('SELECT * FROM timeline_comments WHERE id=?').get(id);
-    if (!row) return fail(res, 404, 'not found');
-    if (row.user_id !== req.user.id) return fail(res, 403, 'not your comment');
+    if (!row) return fail(res, 404, 'comment not found');
+    if (row.user_id !== req.user.id) return fail(res, 403, 'not authorized to delete this comment');
     db.prepare('UPDATE timeline_comments SET deleted=1 WHERE id=?').run(id);
-    ok(res, { data: { id, deleted: true } });
+    ok(res, { success: true, data: { id, deleted: true } });
   });
 
-  app.post('/timeline/comments/:id/react', authMiddleware, (req, res) => {
+  // Comment reactions share timeline_reactions with post_id = -commentId.
+  app.post('/timeline/comments/:id/reaction', authMiddleware, (req, res) => {
+    const id = toInt(req.params.id, 0);
+    const row = db.prepare('SELECT * FROM timeline_comments WHERE id=? AND deleted=0').get(id);
+    if (!row) return fail(res, 404, 'comment not found');
     const b = parseBody(req);
-    const row = db.prepare('SELECT * FROM timeline_comments WHERE id=?').get(toInt(req.params.id, 0));
-    if (!row) return fail(res, 404, 'not found');
-    if (row.user_id !== req.user.id) {
-      notify(row.user_id, {
-        type: 'timeline_comment_reaction',
-        category: 'interaksi',
-        title: 'Reaksi komentar',
-        text: (author(req.user.id) || {}).name + ' menyukai komentarmu',
-        uid_sender: req.user.id,
-        associated_id: row.post_id,
-        comment_id: row.id,
-      });
+    const kind = b.kind || b.reaction || 'like';
+    const existing = db.prepare('SELECT id,kind FROM timeline_reactions WHERE post_id=? AND user_id=?').get(-id, req.user.id);
+    if (existing && existing.kind === kind) db.prepare('DELETE FROM timeline_reactions WHERE id=?').run(existing.id);
+    else if (existing) db.prepare('UPDATE timeline_reactions SET kind=? WHERE id=?').run(kind, existing.id);
+    else {
+      db.prepare('INSERT INTO timeline_reactions (post_id,user_id,kind) VALUES (?,?,?)').run(-id, req.user.id, kind);
+      if (row.user_id !== req.user.id) {
+        notify(row.user_id, {
+          type: 'timeline_comment_reaction',
+          category: 'interaksi',
+          title: 'Reaksi komentar',
+          text: (author(req.user.id) || {}).name + ' menyukai komentarmu',
+          uid_sender: req.user.id,
+          associated_id: row.post_id,
+          comment_id: row.id,
+        });
+      }
     }
-    ok(res, { data: { id: row.id, kind: b.kind || 'like' } });
+    ok(res, { data: commentJson(db.prepare('SELECT * FROM timeline_comments WHERE id=?').get(id), req.user.id) });
   });
 
   // -------------------------------------------------- timeline: saved
@@ -817,13 +848,13 @@ module.exports = function registerHomeRoutes(app, ctx) {
     const before = toInt(req.query.before_id, 0);
     const rows = db
       .prepare(
-        `SELECT p.id,p.user_id,p.text,p.media_json,p.poll_json,p.series_id,p.episode_id,p.privacy,p.share_of,p.share_count,p.pinned,p.created_at,p.updated_at
+        `SELECT p.${POST_COLUMNS.split(',').join(',p.')}
          FROM timeline_saves s JOIN timeline_posts p ON p.id=s.post_id
          WHERE s.user_id=? AND p.deleted=0 ${before ? 'AND p.id < ?' : ''} ORDER BY s.id DESC LIMIT ?`
       )
-      .all(...(before ? [req.user.id, before, limit] : [req.user.id, limit]));
-    const items = rows.map((r) => postJson(r, req.user.id));
-    ok(res, { data: page(items, { next_before_id: items.length ? items[items.length - 1].id : null, has_more: rows.length === limit }) });
+      .all(...(before ? [req.user.id, before, limit + 1] : [req.user.id, limit + 1]));
+    const items = rows.slice(0, limit).map((r) => postJson(r, req.user.id));
+    ok(res, { data: page(items, { next_before_id: items.length ? items[items.length - 1].id : null, has_more: rows.length > limit }) });
   });
 
   // ------------------------------------------- timeline: config, rules
@@ -833,7 +864,6 @@ module.exports = function registerHomeRoutes(app, ctx) {
     return u ? !!u.rules_accepted : false;
   }
 
-  // TimelineConfig (models/timeline.dart)
   app.get('/timeline/config', softAuth, (req, res) =>
     ok(res, {
       data: {
@@ -858,29 +888,31 @@ module.exports = function registerHomeRoutes(app, ctx) {
 
   // -------------------------------------------------- timeline: stories
   const STORY_COLUMNS = 'id,user_id,kind,media_url,thumb_url,caption,bg,created_at,expires_at';
-  const liveStories = `deleted=0 AND (expires_at IS NULL OR expires_at > ?)`;
+  const liveStories = 'deleted=0 AND (expires_at IS NULL OR expires_at > ?)';
 
-  app.get('/timeline/stories', softAuth, (req, res) => {
-    const viewer = req.user ? req.user.id : 0;
-    const ids = [viewer, ...friendIds(viewer)].filter(Boolean);
+  function myReel(viewer, ids, extra) {
     const rows = ids.length
       ? db
           .prepare(`SELECT ${STORY_COLUMNS} FROM timeline_stories WHERE ${liveStories} AND user_id IN (${ids.map(() => '?').join(',')}) ORDER BY id ASC`)
-          .all(nowIso(), ...ids)
+          .all(new Date().toISOString(), ...ids)
       : [];
-    // StoryReelData: items [{ story, author, friend }]
-    const items = rows.map((r) => ({ story: storyJson(r, viewer), author: author(r.user_id), friend: r.user_id !== viewer }));
+    return rows.map((r) => ({ story: storyJson(r, viewer), author: author(r.user_id), friend: r.user_id !== viewer, ...extra }));
+  }
+
+  app.get('/timeline/stories', softAuth, (req, res) => {
+    const viewer = req.user ? req.user.id : 0;
+    const items = myReel(viewer, [viewer, ...friendIds(viewer)].filter(Boolean), {});
     ok(res, { data: { items }, items });
   });
 
-  // StoryBar: me, config, users [{ author, count, unseen, latest_at, thumb, friend, close, processing }]
+  // StoryBar: me, config, users [{ author, count, unseen, latest_at, thumb, friend, close }]
   app.get('/timeline/stories/bar', softAuth, (req, res) => {
     const viewer = req.user ? req.user.id : 0;
     const ids = [viewer, ...friendIds(viewer)].filter(Boolean);
     const rows = ids.length
       ? db
           .prepare(`SELECT ${STORY_COLUMNS} FROM timeline_stories WHERE ${liveStories} AND user_id IN (${ids.map(() => '?').join(',')}) ORDER BY id ASC`)
-          .all(nowIso(), ...ids)
+          .all(new Date().toISOString(), ...ids)
       : [];
     const users = [];
     rows.forEach((r) => {
@@ -891,7 +923,7 @@ module.exports = function registerHomeRoutes(app, ctx) {
           count: 0,
           unseen: 0,
           processing: false,
-          latest_at: r.created_at,
+          latest_at: epochMs(r.created_at),
           thumb: null,
           friend: r.user_id !== viewer,
           close: !!db.prepare('SELECT 1 FROM timeline_close_friends WHERE user_id=? AND friend_id=?').get(viewer, r.user_id),
@@ -903,7 +935,7 @@ module.exports = function registerHomeRoutes(app, ctx) {
         ? !!db.prepare('SELECT 1 FROM timeline_story_views WHERE story_id=? AND user_id=?').get(r.id, viewer)
         : false;
       if (!seen) entry.unseen += 1;
-      entry.latest_at = r.created_at;
+      entry.latest_at = epochMs(r.created_at);
       entry.thumb = r.thumb_url || r.media_url || entry.thumb;
     });
     const me = users.find((u) => u.author && u.author.uid === viewer) || null;
@@ -932,21 +964,106 @@ module.exports = function registerHomeRoutes(app, ctx) {
   // StoryArchiveResult: items, next, next_before, next_before_id
   app.get('/timeline/stories/archive', authMiddleware, (req, res) => {
     const limit = limitOf(req.query.limit, 30);
+    const before = toInt(req.query.before || req.query.before_id, 0);
     const rows = db
-      .prepare(`SELECT ${STORY_COLUMNS} FROM timeline_stories WHERE user_id=? AND deleted=0 ORDER BY id DESC LIMIT ?`)
-      .all(req.user.id, limit);
-    const items = rows.map((r) => storyJson(r, req.user.id));
-    ok(res, { data: page(items, { next: null, next_before: null, next_before_id: items.length ? items[items.length - 1].id : null, has_more: rows.length === limit }) });
+      .prepare(`SELECT ${STORY_COLUMNS} FROM timeline_stories WHERE user_id=? AND deleted=0 ${before ? 'AND id < ?' : ''} ORDER BY id DESC LIMIT ?`)
+      .all(...(before ? [req.user.id, before, limit + 1] : [req.user.id, limit + 1]));
+    const items = rows.slice(0, limit).map((r) => storyJson(r, req.user.id));
+    ok(res, { data: page(items, { next: null, next_before: items.length ? items[items.length - 1].id : null, next_before_id: items.length ? items[items.length - 1].id : null, has_more: rows.length > limit }) });
+  });
+
+  app.post('/timeline/stories/seen', authMiddleware, (req, res) => {
+    const b = parseBody(req);
+    const ids = Array.isArray(b.ids) ? b.ids : b.story_id || b.id ? [b.story_id || b.id] : [];
+    const stmt = db.prepare('INSERT OR IGNORE INTO timeline_story_views (story_id,user_id) VALUES (?,?)');
+    ids.map((v) => toInt(v, 0)).filter(Boolean).forEach((id) => stmt.run(id, req.user.id));
+    ok(res, { success: true });
   });
 
   app.get('/timeline/stories/users/:id', softAuth, (req, res) => {
     const uid = toInt(req.params.id, 0);
     const viewer = req.user ? req.user.id : 0;
+    const items = myReel(viewer, uid ? [uid] : [], {});
+    ok(res, { data: { items, user: author(uid), owner_uid: uid }, items });
+  });
+
+  app.get('/timeline/stories/:id/viewers', authMiddleware, (req, res) => {
+    const id = toInt(req.params.id, 0);
+    const limit = limitOf(req.query.limit, 30, 100);
+    const offset = Math.max(toInt(req.query.offset, 0), 0);
+    const rows = db.prepare('SELECT * FROM timeline_story_views WHERE story_id=? ORDER BY id DESC LIMIT ? OFFSET ?').all(id, limit + 1, offset);
+    const items = rows.slice(0, limit).map((r) => ({ user: author(r.user_id), viewed_at: epochMs(r.created_at) }));
+    ok(res, { data: { items, total: items.length, has_more: rows.length > limit } });
+  });
+
+  // Story reply / respond / responses. A reply also answers a story prompt.
+  app.get('/timeline/stories/:id/responses', authMiddleware, (req, res) => {
+    const id = toInt(req.params.id, 0);
+    const limit = limitOf(req.query.limit, 30, 100);
+    const offset = Math.max(toInt(req.query.offset, 0), 0);
     const rows = db
-      .prepare(`SELECT ${STORY_COLUMNS} FROM timeline_stories WHERE user_id=? AND ${liveStories} ORDER BY id ASC`)
-      .all(uid, nowIso());
-    const items = rows.map((r) => ({ story: storyJson(r, viewer), author: author(uid), friend: uid !== viewer }));
-    ok(res, { data: { items, user: author(uid) }, items });
+      .prepare('SELECT * FROM timeline_story_responses WHERE story_id=? ORDER BY id DESC LIMIT ? OFFSET ?')
+      .all(id, limit + 1, offset);
+    const items = rows.slice(0, limit).map((r) => ({
+      story_id: r.story_id,
+      kind: r.kind,
+      text: r.text || '',
+      user: author(r.user_id),
+      created_at: epochMs(r.created_at),
+    }));
+    ok(res, { data: page(items, { total: items.length, has_more: rows.length > limit }) });
+  });
+
+  function storyOwner(id) {
+    const row = db.prepare('SELECT user_id FROM timeline_stories WHERE id=? AND deleted=0').get(id);
+    return row || null;
+  }
+
+  app.post('/timeline/stories/:id/reply', authMiddleware, (req, res) => {
+    const id = toInt(req.params.id, 0);
+    const owner = storyOwner(id);
+    if (!owner) return fail(res, 404, 'story not found');
+    const b = parseBody(req);
+    const text = b.text || '';
+    if (!text) return fail(res, 400, 'text required');
+    db.prepare('INSERT INTO timeline_story_responses (story_id,user_id,kind,text) VALUES (?,?,?,?)').run(id, req.user.id, 'reply', text);
+    if (owner.user_id !== req.user.id) {
+      notify(owner.user_id, {
+        type: 'story_reply',
+        category: 'interaksi',
+        title: 'Balasan story',
+        text: (author(req.user.id) || {}).name + ' membalas story-mu',
+        uid_sender: req.user.id,
+        associated_id: id,
+      });
+    }
+    ok(res, { data: { story_id: id, text, dm_sent: false } });
+  });
+
+  app.post('/timeline/stories/:id/respond', authMiddleware, (req, res) => {
+    const id = toInt(req.params.id, 0);
+    if (!storyOwner(id)) return fail(res, 404, 'story not found');
+    const b = parseBody(req);
+    const text = b.text || b.option || b.emoji || '';
+    db.prepare('INSERT INTO timeline_story_responses (story_id,user_id,kind,text) VALUES (?,?,?,?)').run(id, req.user.id, 'respond', text);
+    ok(res, { data: { story_id: id, text } });
+  });
+
+  app.post('/timeline/stories/:id/react', authMiddleware, (req, res) => {
+    const id = toInt(req.params.id, 0);
+    if (!storyOwner(id)) return fail(res, 404, 'story not found');
+    const b = parseBody(req);
+    const kind = b.kind || b.reaction || 'like';
+    const existing = db.prepare('SELECT id,kind FROM timeline_story_reactions WHERE story_id=? AND user_id=?').get(id, req.user.id);
+    if (existing && existing.kind === kind) db.prepare('DELETE FROM timeline_story_reactions WHERE id=?').run(existing.id);
+    else if (existing) db.prepare('UPDATE timeline_story_reactions SET kind=? WHERE id=?').run(kind, existing.id);
+    else db.prepare('INSERT INTO timeline_story_reactions (story_id,user_id,kind) VALUES (?,?,?)').run(id, req.user.id, kind);
+    ok(res, { data: storyJson(db.prepare(`SELECT ${STORY_COLUMNS} FROM timeline_stories WHERE id=?`).get(id), req.user.id) });
+  });
+
+  app.post('/timeline/stories/:id/report', authMiddleware, (req, res) => {
+    const b = parseBody(req);
+    ok(res, { data: { id: toInt(req.params.id, 0), reported: true, reason: b.reason || null } });
   });
 
   app.post('/timeline/stories', authMiddleware, (req, res) => {
@@ -955,63 +1072,56 @@ module.exports = function registerHomeRoutes(app, ctx) {
       .prepare('INSERT INTO timeline_stories (user_id,kind,media_url,thumb_url,caption,bg,expires_at) VALUES (?,?,?,?,?,?,?)')
       .run(
         req.user.id,
-        b.kind || (b.media_type === 'video' ? 'video' : 'photo'),
-        b.media_url || b.url || null,
+        b.kind || (b.video ? 'video' : 'photo'),
+        b.url || b.image || b.media_url || null,
         b.thumb_url || b.thumb || null,
-        b.caption || b.text || '',
+        b.text || b.caption || '',
         b.bg || null,
-        new Date(Date.now() + 24 * 3600 * 1000).toISOString()
+        new Date(msNow() + 24 * 3600 * 1000).toISOString()
       );
     ok(res, { data: storyJson(db.prepare(`SELECT ${STORY_COLUMNS} FROM timeline_stories WHERE id=?`).get(info.lastInsertRowid), req.user.id) });
   });
 
-  app.post('/timeline/stories/seen', authMiddleware, (req, res) => {
-    const b = parseBody(req);
-    const ids = Array.isArray(b.ids) ? b.ids : b.story_id || b.id ? [b.story_id || b.id] : [];
-    const stmt = db.prepare('INSERT OR IGNORE INTO timeline_story_views (story_id,user_id) VALUES (?,?)');
-    ids.map((v) => toInt(v, 0)).filter(Boolean).forEach((id) => stmt.run(id, req.user.id));
-    ok(res);
-  });
-
-  app.get('/timeline/stories/:id/viewers', authMiddleware, (req, res) => {
-    const id = toInt(req.params.id, 0);
-    const rows = db.prepare('SELECT * FROM timeline_story_views WHERE story_id=? ORDER BY id DESC LIMIT 100').all(id);
-    const items = rows.map((r) => ({ uid: r.user_id, user: author(r.user_id), created_at: r.created_at }));
-    ok(res, { data: { items, total: items.length, has_more: false }, items });
-  });
-
   app.get('/timeline/stories/:id', softAuth, (req, res) => {
     const row = db.prepare(`SELECT ${STORY_COLUMNS} FROM timeline_stories WHERE id=? AND deleted=0`).get(toInt(req.params.id, 0));
-    if (!row) return fail(res, 404, 'not found');
+    if (!row) return fail(res, 404, 'story not found');
     ok(res, { data: storyJson(row, req.user ? req.user.id : 0) });
   });
 
   app.delete('/timeline/stories/:id', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
     const row = db.prepare('SELECT * FROM timeline_stories WHERE id=?').get(id);
-    if (!row) return fail(res, 404, 'not found');
-    if (row.user_id !== req.user.id) return fail(res, 403, 'not your story');
+    if (!row) return fail(res, 404, 'story not found');
+    if (row.user_id !== req.user.id) return fail(res, 403, 'not authorized to delete this story');
     db.prepare('UPDATE timeline_stories SET deleted=1 WHERE id=?').run(id);
-    ok(res, { data: { id, deleted: true } });
+    ok(res, { success: true, data: { id, deleted: true } });
   });
 
   // ----------------------------------------------- timeline: highlights
-  // StoryHighlight: id, title, cover, count, updated_at
   function highlightJson(row) {
     return {
       id: row.id,
       title: row.title || 'Highlight',
       cover: row.cover || null,
-      count: 0,
-      updated_at: row.created_at,
+      count: db.prepare('SELECT COUNT(*) n FROM timeline_highlights h JOIN timeline_stories s ON s.user_id=h.user_id WHERE h.id=?').get(row.id).n,
+      updated_at: epochMs(row.created_at),
     };
   }
 
+  function highlightsFor(uid) {
+    return uid
+      ? db.prepare('SELECT * FROM timeline_highlights WHERE deleted=0 AND user_id=? ORDER BY id DESC').all(uid).map(highlightJson)
+      : [];
+  }
+
+  // StoryService.userHighlights -> timeline/users/{id}/highlights
+  app.get('/timeline/users/:id/highlights', softAuth, (req, res) => {
+    ok(res, { data: { items: highlightsFor(toInt(req.params.id, 0)) } });
+  });
+
   app.get('/timeline/highlights', softAuth, (req, res) => {
     const uid = toInt(req.query.user_id || req.query.uid, 0) || (req.user ? req.user.id : 0);
-    const rows = uid ? db.prepare('SELECT * FROM timeline_highlights WHERE deleted=0 AND user_id=? ORDER BY id DESC').all(uid) : [];
-    const items = rows.map(highlightJson);
-    ok(res, { data: { items }, items });
+    ok(res, { data: { items: highlightsFor(uid) } });
   });
 
   app.post('/timeline/highlights', authMiddleware, (req, res) => {
@@ -1024,31 +1134,40 @@ module.exports = function registerHomeRoutes(app, ctx) {
 
   app.get('/timeline/highlights/:id', softAuth, (req, res) => {
     const row = db.prepare('SELECT * FROM timeline_highlights WHERE id=? AND deleted=0').get(toInt(req.params.id, 0));
-    if (!row) return fail(res, 404, 'not found');
-    ok(res, { data: Object.assign(highlightJson(row), { items: [] }) });
+    if (!row) return fail(res, 404, 'highlight not found');
+    const stories = db
+      .prepare(`SELECT ${STORY_COLUMNS} FROM timeline_stories WHERE user_id=? AND deleted=0 ORDER BY id DESC`)
+      .all(row.user_id)
+      .map((r) => storyJson(r, req.user ? req.user.id : 0));
+    ok(res, { data: Object.assign(highlightJson(row), { items: stories }) });
   });
 
   app.delete('/timeline/highlights/:id', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
     const row = db.prepare('SELECT * FROM timeline_highlights WHERE id=?').get(id);
-    if (!row) return fail(res, 404, 'not found');
-    if (row.user_id !== req.user.id) return fail(res, 403, 'not your highlight');
+    if (!row) return fail(res, 404, 'highlight not found');
+    if (row.user_id !== req.user.id) return fail(res, 403, 'not authorized to delete this highlight');
     db.prepare('UPDATE timeline_highlights SET deleted=1 WHERE id=?').run(id);
-    ok(res, { data: { id, deleted: true } });
+    ok(res, { success: true, data: { id, deleted: true } });
   });
 
   // --------------------------------------------------- timeline: videos
+  // TimelineVideoState: id, status, url, thumb, duration_ms, error, chunk_size, max_size
   function videoJson(row) {
+    const ready = !!row.url;
     return {
       id: row.id,
       uid: row.user_id,
       author: author(row.user_id),
+      status: ready ? 'ready' : 'failed',
       url: row.url,
-      media_url: row.url,
       thumb: row.thumb || null,
       duration_ms: row.duration_ms || 0,
       caption: row.caption || '',
-      created_at: row.created_at,
+      error: ready ? null : 'video has no url',
+      chunk_size: 1024 * 1024,
+      max_size: 50 * 1024 * 1024,
+      created_at: epochMs(row.created_at),
     };
   }
 
@@ -1058,9 +1177,9 @@ module.exports = function registerHomeRoutes(app, ctx) {
     const uid = toInt(req.query.user_id || req.query.uid, 0);
     const rows = db
       .prepare(`SELECT * FROM timeline_videos WHERE deleted=0 ${uid ? 'AND user_id=?' : ''} ${before ? 'AND id < ?' : ''} ORDER BY id DESC LIMIT ?`)
-      .all(...[...(uid ? [uid] : []), ...(before ? [before] : []), limit]);
-    const items = rows.map(videoJson);
-    ok(res, { data: { items, next_before_id: items.length ? items[items.length - 1].id : null, has_more: rows.length === limit }, items });
+      .all(...[...(uid ? [uid] : []), ...(before ? [before] : []), limit + 1]);
+    const items = rows.slice(0, limit).map(videoJson);
+    ok(res, { data: { items, next_before_id: items.length ? items[items.length - 1].id : null, has_more: rows.length > limit } });
   });
 
   app.post('/timeline/videos', authMiddleware, (req, res) => {
@@ -1073,21 +1192,21 @@ module.exports = function registerHomeRoutes(app, ctx) {
 
   app.get('/timeline/videos/:id', softAuth, (req, res) => {
     const row = db.prepare('SELECT * FROM timeline_videos WHERE id=? AND deleted=0').get(toInt(req.params.id, 0));
-    if (!row) return fail(res, 404, 'not found');
+    if (!row) return fail(res, 404, 'video not found');
     ok(res, { data: videoJson(row) });
   });
 
   app.delete('/timeline/videos/:id', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
     const row = db.prepare('SELECT * FROM timeline_videos WHERE id=?').get(id);
-    if (!row) return fail(res, 404, 'not found');
-    if (row.user_id !== req.user.id) return fail(res, 403, 'not your video');
+    if (!row) return fail(res, 404, 'video not found');
+    if (row.user_id !== req.user.id) return fail(res, 403, 'not authorized to delete this video');
     db.prepare('UPDATE timeline_videos SET deleted=1 WHERE id=?').run(id);
-    ok(res, { data: { id, deleted: true } });
+    ok(res, { success: true, data: { id, deleted: true } });
   });
 
   // ---------------------------------------------------- timeline: music
-  // MusicTrack: id, source_id, title, artist, artwork, duration_ms, audio_url, status, ready...
+  // MusicTrack: id, source_id, title, artist, artwork, duration_ms, audio_url...
   function trackJson(r) {
     return {
       id: r.id,
@@ -1097,7 +1216,6 @@ module.exports = function registerHomeRoutes(app, ctx) {
       artwork: r.cover_url || null,
       duration_ms: r.duration_ms || 0,
       audio_url: r.audio_url || null,
-      stream_url: r.audio_url || null,
       preview: null,
       peaks: null,
       peaks_per_sec: null,
@@ -1117,26 +1235,26 @@ module.exports = function registerHomeRoutes(app, ctx) {
   }
 
   app.get('/timeline/music/tracks', softAuth, (req, res) => {
-    const items = findTracks(req.query.q || req.query.query || '', limitOf(req.query.limit, 30));
-    ok(res, { data: { items, has_more: false }, items });
+    const items = findTracks(req.query.q || '', limitOf(req.query.limit, 30));
+    ok(res, { data: { items, has_more: false } });
   });
 
   app.get('/timeline/music/search', softAuth, (req, res) => {
-    const items = findTracks(req.query.q || req.query.query || '', limitOf(req.query.limit, 30));
-    ok(res, { data: { items, has_more: false }, items });
+    const items = findTracks(req.query.q || '', limitOf(req.query.limit, 30));
+    ok(res, { data: { items, has_more: false } });
   });
 
   app.get('/timeline/music/tracks/:id', (req, res) => {
     const r = db.prepare('SELECT * FROM timeline_tracks WHERE id=?').get(toInt(req.params.id, 0));
-    if (!r) return fail(res, 404, 'not found');
+    if (!r) return fail(res, 404, 'track not found');
     ok(res, { data: trackJson(r) });
   });
 
   // --------------------------------------------- timeline: close friends
   app.get('/timeline/close-friends', authMiddleware, (req, res) => {
     const rows = db.prepare('SELECT * FROM timeline_close_friends WHERE user_id=? ORDER BY id DESC').all(req.user.id);
-    const items = rows.map((r) => ({ id: r.id, uid: r.friend_id, user: author(r.friend_id), created_at: r.created_at }));
-    ok(res, { data: { items }, items });
+    const items = rows.map((r) => ({ uid: r.friend_id, user: author(r.friend_id), created_at: epochMs(r.created_at) }));
+    ok(res, { data: { items } });
   });
 
   app.post('/timeline/close-friends', authMiddleware, (req, res) => {
@@ -1150,7 +1268,7 @@ module.exports = function registerHomeRoutes(app, ctx) {
   app.delete('/timeline/close-friends/:id', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
     db.prepare('DELETE FROM timeline_close_friends WHERE id=? AND user_id=?').run(id, req.user.id);
-    ok(res, { data: { id, deleted: true } });
+    ok(res, { success: true, data: { id, deleted: true } });
   });
 
   app.post('/timeline/reports', authMiddleware, (req, res) => {
