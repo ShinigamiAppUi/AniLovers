@@ -80,7 +80,6 @@ class RekomendasiViewModel(private val graph: AppGraph) : ViewModel() {
     }
 }
 
-@Composable
 /** The second bottom tab: recommendations, the weekly schedule and Nobar. */
 @Composable
 fun RekomendasiScreen(

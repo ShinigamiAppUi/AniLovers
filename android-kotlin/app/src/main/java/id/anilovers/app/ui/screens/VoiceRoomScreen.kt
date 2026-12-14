@@ -256,7 +256,7 @@ fun VoiceRoomScreen(onBack: () -> Unit) {
                             room = room,
                             busy = state.busyId == room.id,
                             onClick = {
-                                if (room.pin.isNullOrBlank()) viewModel.join(room) else pinRoom = room.id
+                                if (room.pinCode.isNullOrBlank()) viewModel.join(room) else pinRoom = room.id
                             },
                         )
                     }
@@ -307,7 +307,7 @@ fun VoiceRoomScreen(onBack: () -> Unit) {
                             room = room,
                             busy = state.busyId == room.id,
                             onClick = {
-                                if (room.pin.isNullOrBlank()) viewModel.join(room) else pinRoom = room.id
+                                if (room.pinCode.isNullOrBlank()) viewModel.join(room) else pinRoom = room.id
                             },
                         )
                     }
@@ -332,7 +332,7 @@ fun VoiceRoomScreen(onBack: () -> Unit) {
             onDismiss = { pinRoom = 0 },
             onConfirm = { code ->
                 pinRoom = 0
-                if (code == locked.pin) viewModel.join(locked) else viewModel.setPinError()
+                if (code == locked.pinCode) viewModel.join(locked) else viewModel.setPinError()
             },
         )
     }
@@ -382,7 +382,7 @@ private fun VoiceRoomCard(room: VoiceRoom, busy: Boolean, onClick: () -> Unit) {
             } else {
                 Avatar(name = owner.ifBlank { name }, url = room.owner?.photo, size = 58.dp)
             }
-            if (!room.pin.isNullOrBlank()) {
+            if (!room.pinCode.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
                         .size(22.dp)
@@ -686,7 +686,7 @@ private fun CreateRoomSheet(
                     .height(50.dp)
                     .clip(RoundedCornerShape(50))
                     .background(
-                        if (name.isBlank()) Color.White.copy(alpha = 0.12f)
+                        if (name.isBlank()) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.12f)))
                         else Brush.linearGradient(listOf(Color(0xFF8B7BFF), Color(0xFF6C4CE0))),
                     )
                     .clickable(enabled = name.isNotBlank()) {

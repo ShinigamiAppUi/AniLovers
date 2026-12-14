@@ -2,6 +2,11 @@ package id.anilovers.app.data.discover
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /** One row of GET genres. */
 @Serializable
@@ -125,11 +130,20 @@ data class VoiceRoom(
     val live: Boolean = false,
     @SerialName("owner_id") val ownerId: Int = 0,
     val owner: VoiceUser? = null,
-    /** Code of a room that needs a PIN to enter. Null when the room has none. */
-    val pin: String? = null,
+    /** Raw PIN payload of the room. The backend can store a string or an object. */
+    val pin: JsonElement? = null,
     val media: VoiceMedia? = null,
     val participants: List<VoiceUser> = emptyList(),
-)
+) {
+    /** The code, when the room has a PIN. */
+    val pinCode: String?
+        get() = when (val p = pin) {
+            null -> null
+            is JsonPrimitive -> p.contentOrNull
+            is JsonObject -> p["pin"]?.jsonPrimitive?.contentOrNull
+            else -> null
+        }
+}
 
 @Serializable
 data class VoiceRoomsData(

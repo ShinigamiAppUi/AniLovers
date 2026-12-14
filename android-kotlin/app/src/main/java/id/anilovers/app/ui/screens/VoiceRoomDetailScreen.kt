@@ -92,8 +92,8 @@ class VoiceRoomViewModel(private val graph: AppGraph, private val roomId: Int) :
         private set
 
     init {
-        refresh(join = true)
         viewModelScope.launch {
+            refresh(join = true)
             // A light poll keeps the member list and the chat close to live.
             while (true) {
                 delay(6000)
@@ -487,7 +487,7 @@ private fun VoiceRoomTopBar(room: VoiceRoom?, onBack: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!room?.pin.isNullOrBlank()) {
+                if (!room?.pinCode.isNullOrBlank()) {
                     Icon(
                         Icons.Filled.VpnKey,
                         contentDescription = null,
@@ -526,7 +526,7 @@ private fun VoiceRoomTopBar(room: VoiceRoom?, onBack: () -> Unit) {
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        text = if (room?.pin.isNullOrBlank()) "Publik" else "Pakai PIN",
+                        text = if (room?.pinCode.isNullOrBlank()) "Publik" else "Pakai PIN",
                         color = Color(0xFFC9C0FF),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.SemiBold,
