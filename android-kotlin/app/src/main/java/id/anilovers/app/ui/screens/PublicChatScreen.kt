@@ -138,23 +138,36 @@ fun PublicChatScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .imePadding(),
     ) {
-        DiscoverHeader(
+        DiscoverHero(
             title = "Obrolan Publik",
+            label = "3 CHANNEL",
+            subtitle = "Sapa yang lain di channel ${state.channel}",
+            icon = Icons.Filled.Send,
+            colors = listOf(Color(0xFF6C7BD8), Color(0xFF3E3A86)),
             onBack = onBack,
-            subtitle = "Channel ${state.channel}",
             trailing = {
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(10.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF4ED8A0)),
-                )
+                        .background(Color.Black.copy(alpha = 0.24f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF4ED8A0)),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(text = "LIVE", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                }
             },
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp)
                 .clip(RoundedCornerShape(50))
                 .background(Color.White.copy(alpha = 0.06f))
                 .padding(4.dp),

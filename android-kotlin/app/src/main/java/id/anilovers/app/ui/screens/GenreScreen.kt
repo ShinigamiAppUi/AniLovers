@@ -91,18 +91,13 @@ fun GenreScreen(onBack: () -> Unit, onOpenGenre: (String) -> Unit) {
     val state = viewModel.state
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DiscoverHeader(
+        DiscoverHero(
             title = "Semua genre",
+            label = "JELAJAHI KATALOG",
+            subtitle = if (state.loading) "Memuat genre..." else "${state.genres.size} genre siap dijelajahi",
+            icon = Icons.Filled.Category,
+            colors = listOf(Color(0xFF8B5CF6), Color(0xFF4C2E9E)),
             onBack = onBack,
-            trailing = {
-                if (!state.loading && state.error == null) {
-                    Text(
-                        text = "${state.genres.size} genre",
-                        color = TextMuted,
-                        fontSize = 11.sp,
-                    )
-                }
-            },
         )
         when {
             state.loading -> LoadingBox(Modifier.fillMaxSize())
@@ -119,7 +114,7 @@ fun GenreScreen(onBack: () -> Unit, onOpenGenre: (String) -> Unit) {
             )
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(state.genres.chunked(2)) { pair ->

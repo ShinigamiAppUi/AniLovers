@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,14 +14,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,9 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,8 +39,11 @@ import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
 
 /**
- * Welcome card shown after the tour. The backend only has username and
- * password login, so the card keeps those two fields.
+ * Welcome card shown after the tour.
+ *
+ * There is no Google login yet, so the card offers guest entry only. A guest
+ * gets a throwaway account from the backend, which keeps the chat, the voice
+ * rooms and the profile screens usable during testing.
  */
 @Composable
 fun LoginScreen(
@@ -78,7 +78,7 @@ fun LoginScreen(
                     modifier = Modifier
                         .size(74.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(Color(0xFF2B2350)),
+                        .background(Brush.linearGradient(listOf(Color(0xFF8B7BFF), Color(0xFF6A57F0)))),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -98,51 +98,47 @@ fun LoginScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Yuk Login dulu agar bisa menikmati berbagai fitur",
+                    text = "Yuk masuk dulu agar bisa menikmati berbagai fitur",
                     color = TextMuted,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(18.dp))
 
-                OutlinedTextField(
-                    value = state.username,
-                    onValueChange = viewModel::onUsernameChange,
-                    label = { Text("Username") },
-                    singleLine = true,
-                    enabled = !state.loading,
-                    shape = RoundedCornerShape(16.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = state.password,
-                    onValueChange = viewModel::onPasswordChange,
-                    label = { Text("Password") },
-                    singleLine = true,
-                    enabled = !state.loading,
-                    shape = RoundedCornerShape(16.dp),
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0xFFF7C948).copy(alpha = 0.16f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFF7C948)),
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = "Mode tamu · untuk uji coba",
+                        color = Color(0xFFF7C948),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Spacer(Modifier.height(18.dp))
 
                 if (state.error != null) {
-                    Spacer(Modifier.height(12.dp))
                     Text(
                         text = state.error,
                         color = Color(0xFFFF6B6B),
                         fontSize = 11.5.sp,
                         textAlign = TextAlign.Center,
                     )
+                    Spacer(Modifier.height(12.dp))
                 }
 
-                Spacer(Modifier.height(18.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -151,7 +147,7 @@ fun LoginScreen(
                         .background(
                             Brush.linearGradient(listOf(Color(0xFF8B7BFF), Color(0xFF6A57F0))),
                         )
-                        .clickable(enabled = !state.loading) { viewModel.submit() },
+                        .clickable(enabled = !state.loading) { viewModel.enterAsGuest() },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.loading) {
@@ -162,7 +158,7 @@ fun LoginScreen(
                         )
                     } else {
                         Text(
-                            text = "Masuk",
+                            text = "Masuk sebagai tamu",
                             color = Color.White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
@@ -170,9 +166,17 @@ fun LoginScreen(
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
                 Text(
-                    text = "Dengan login, kamu menyetujui Kebijakan Privasi kami",
+                    text = "Login Google belum tersedia. Tombol ini membuat akun tamu sementara.",
+                    color = TextMuted,
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.sp,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "Dengan masuk, kamu menyetujui Kebijakan Privasi kami",
                     color = TextMuted,
                     fontSize = 10.5.sp,
                     lineHeight = 15.sp,

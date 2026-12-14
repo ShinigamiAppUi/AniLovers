@@ -131,6 +131,26 @@ app.post('/auth/register', (req, res) => {
   }
 });
 
+// Guest entry for testing. It makes a throwaway account and returns a token,
+// so every screen that needs a login works without a form.
+app.post('/auth/guest', (req, res) => {
+  const tag = String(Math.floor(100000 + Math.random() * 900000));
+  const username = 'tamu_' + tag;
+  try {
+    const hash = bcrypt.hashSync('tamu-' + tag, 10);
+    const r = db.prepare("INSERT INTO users (username,email,password_hash,display_name,rank) VALUES (?,?,?,?,'F')")
+      .run(username, username + '@tamu.animelovers.id', hash, 'Tamu ' + tag);
+    const user = db.prepare('SELECT * FROM users WHERE id=?').get(r.lastInsertRowid);
+    ok(res, {
+      token: signToken(user),
+      guest: true,
+      user: { id: user.id, username: user.username, display_name: user.display_name, guest: true },
+    });
+  } catch (e) {
+    fail(res, 400, e.message);
+  }
+});
+
 // ---- users ----
 // Level and rank both come from the users row; see leveling.js.
 const { levelingOf } = require('./leveling');

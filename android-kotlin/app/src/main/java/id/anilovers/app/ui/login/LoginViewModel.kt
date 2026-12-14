@@ -32,6 +32,22 @@ class LoginViewModel(private val auth: AuthRepository) : ViewModel() {
         state = state.copy(password = value, error = null)
     }
 
+    /** Guest entry, used while Google login is not ready. */
+    fun enterAsGuest() {
+        if (state.loading) return
+        state = state.copy(loading = true, error = null)
+        viewModelScope.launch {
+            state = try {
+                auth.guest()
+                state.copy(loading = false, loggedIn = true)
+            } catch (e: ApiException) {
+                state.copy(loading = false, error = e.message)
+            } catch (e: Exception) {
+                state.copy(loading = false, error = "Tidak bisa terhubung ke server.")
+            }
+        }
+    }
+
     fun submit() {
         if (state.loading) return
         val username = state.username.trim()

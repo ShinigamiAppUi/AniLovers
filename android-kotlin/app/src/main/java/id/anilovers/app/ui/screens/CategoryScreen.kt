@@ -135,7 +135,14 @@ fun CategoryScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "header") {
-            CategoryHeader(title = title, subtitle = subtitle, onBack = onBack)
+            DiscoverHero(
+                title = title,
+                label = "KATEGORI",
+                subtitle = subtitle.ifBlank { "Semua judul di kategori ini" },
+                icon = Icons.Filled.Movie,
+                colors = genreGradient(title),
+                onBack = onBack,
+            )
         }
         item(key = "sort") {
             Row(
@@ -211,6 +218,7 @@ fun CategoryScreen(
     }
 }
 
+@Suppress("unused")
 @Composable
 private fun CategoryHeader(title: String, subtitle: String, onBack: () -> Unit) {
     val colors = genreGradient(title)

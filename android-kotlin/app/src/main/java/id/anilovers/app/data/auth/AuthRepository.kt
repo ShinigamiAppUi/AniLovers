@@ -23,6 +23,19 @@ class AuthRepository(
         return response.user
     }
 
+    /** Enters as a guest. The backend makes a throwaway account and returns a token. */
+    suspend fun guest(): AuthUser {
+        val response = api.postEmpty(
+            path = "auth/guest",
+            serializer = AuthResponse.serializer(),
+        )
+        if (!response.ok || response.token.isBlank()) {
+            throw ApiException(401, response.error ?: "Tidak bisa masuk sebagai tamu.")
+        }
+        store.save(response.token, response.user.id, response.user.name)
+        return response.user
+    }
+
     suspend fun register(username: String, password: String): AuthUser {
         val response = api.post(
             path = "auth/register",

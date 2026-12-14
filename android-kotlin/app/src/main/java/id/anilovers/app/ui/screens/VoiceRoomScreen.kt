@@ -146,7 +146,18 @@ fun VoiceRoomScreen(onBack: () -> Unit) {
     val community = state.rooms.filterNot { it.kind.equals("official", ignoreCase = true) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DiscoverHeader(title = "Voice Room", onBack = onBack)
+        DiscoverHero(
+            title = "Voice Room",
+            label = "NGOBROL BERSAMA",
+            subtitle = if (state.loading || state.error != null) {
+                "Pilih room, lalu duduk mendengarkan"
+            } else {
+                "${state.rooms.size} room · pilih lalu duduk mendengarkan"
+            },
+            icon = Icons.Filled.Headphones,
+            colors = listOf(Color(0xFF3FBFA0), Color(0xFF1F7F6B)),
+            onBack = onBack,
+        )
         when {
             state.loading -> LoadingBox(Modifier.fillMaxSize())
             state.error != null -> ErrorBox(
@@ -156,7 +167,7 @@ fun VoiceRoomScreen(onBack: () -> Unit) {
             )
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (state.message != null) {

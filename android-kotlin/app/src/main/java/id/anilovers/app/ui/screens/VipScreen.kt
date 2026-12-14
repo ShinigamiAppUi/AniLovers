@@ -174,9 +174,12 @@ fun VipScreen(onBack: () -> Unit) {
     val selected = state.products.firstOrNull { it.sku == state.selectedSku }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DiscoverHeader(
+        DiscoverHero(
             title = "Gabung VIP",
+            label = "KEANGGOTAAN",
             subtitle = if (state.name.isBlank()) "Pilih paket yang pas buatmu" else "Halo ${state.name}, pilih paket yang pas buatmu",
+            icon = Icons.Filled.WorkspacePremium,
+            colors = listOf(Color(0xFF4C8BF5), Color(0xFF2F4FB8)),
             onBack = onBack,
         )
         when {
@@ -195,7 +198,7 @@ fun VipScreen(onBack: () -> Unit) {
             else -> Column(modifier = Modifier.weight(1f)) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item(key = "hero") { VipHero(selected = selected) }

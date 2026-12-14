@@ -97,17 +97,28 @@ fun TrendingScreen(onBack: () -> Unit, onOpenSeries: (Int) -> Unit) {
     val state = viewModel.state
 
     Column(modifier = Modifier.fillMaxSize()) {
-        DiscoverHeader(
+        DiscoverHero(
             title = "Trending minggu ini",
-            label = "PALING BANYAK DITONTON · 7 HARI TERAKHIR",
+            label = "7 HARI TERAKHIR",
+            subtitle = "Series paling banyak ditonton minggu ini",
+            icon = Icons.Filled.LocalFireDepartment,
+            colors = listOf(Color(0xFFF4574F), Color(0xFFB03A48)),
             onBack = onBack,
             trailing = {
-                Icon(
-                    Icons.Filled.LocalFireDepartment,
-                    contentDescription = null,
-                    tint = Color(0xFFFF7A45),
-                    modifier = Modifier.size(26.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.24f))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        text = "HOT",
+                        color = Color(0xFFF7C948),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                    )
+                }
             },
         )
         when {
@@ -125,7 +136,7 @@ fun TrendingScreen(onBack: () -> Unit, onOpenSeries: (Int) -> Unit) {
             )
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 itemsIndexed(state.items, key = { _, item -> item.id }) { index, item ->
