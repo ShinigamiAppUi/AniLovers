@@ -2,6 +2,7 @@ package id.anilovers.app.data.history
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class HistoryDetails(
@@ -10,6 +11,10 @@ data class HistoryDetails(
     val cover: String? = null,
     @SerialName("lastEpsHistory") val lastEpsHistory: String = "",
     @SerialName("lastEpsId") val lastEpsId: String = "",
+    /** Seconds watched per episode id. Sent as a JSON object. */
+    @SerialName("durationWatch") val durationWatch: Map<String, JsonElement> = emptyMap(),
+    /** Full length in seconds per episode id. */
+    @SerialName("durationFull") val durationFull: Map<String, JsonElement> = emptyMap(),
 )
 
 @Serializable

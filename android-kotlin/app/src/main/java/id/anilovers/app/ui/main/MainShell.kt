@@ -46,6 +46,7 @@ import id.anilovers.app.ui.screens.PesanScreen
 import id.anilovers.app.ui.screens.ProfilScreen
 import id.anilovers.app.ui.screens.RekapScreen
 import id.anilovers.app.ui.screens.RekomendasiScreen
+import id.anilovers.app.ui.screens.SeriesDetailScreen
 import id.anilovers.app.ui.screens.TimelineScreen
 import id.anilovers.app.ui.screens.TontonScreen
 
@@ -68,6 +69,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf(0) }
     // Series id of the watch screen; 0 means the screen is closed.
     var watching by rememberSaveable { mutableStateOf(0) }
+    // Episode opened from the series page. 0 lets the player pick the first one.
+    var watchEpisode by rememberSaveable { mutableStateOf(0) }
+    // Series id of the detail page (poster, synopsis, episodes).
+    var detailSeries by rememberSaveable { mutableStateOf(0) }
     // Detail screen opened from a card or a small button. Empty means none.
     var route by rememberSaveable { mutableStateOf("") }
     var chatPeer by rememberSaveable { mutableStateOf(0) }
@@ -75,7 +80,25 @@ fun MainShell(onLoggedOut: () -> Unit) {
 
     GradientBackground {
         if (watching > 0) {
-            TontonScreen(seriesId = watching, onBack = { watching = 0 })
+            TontonScreen(
+                seriesId = watching,
+                startEpisodeId = watchEpisode,
+                onBack = {
+                    watching = 0
+                    watchEpisode = 0
+                },
+            )
+            return@GradientBackground
+        }
+        if (detailSeries > 0) {
+            SeriesDetailScreen(
+                seriesId = detailSeries,
+                onBack = { detailSeries = 0 },
+                onPlay = { episodeId ->
+                    watchEpisode = episodeId
+                    watching = detailSeries
+                },
+            )
             return@GradientBackground
         }
         if (chatPeer > 0) {
@@ -88,7 +111,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
         }
         when (route) {
             "anime-list" -> {
-                AnimeListScreen(onBack = { route = "" }, onOpenSeries = { watching = it })
+                AnimeListScreen(onBack = { route = "" }, onOpenSeries = { detailSeries = it })
                 return@GradientBackground
             }
             "pesan" -> {
@@ -128,7 +151,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 when (selected) {
                     0 -> BerandaScreen(
                         onOpenAnimeList = { route = "anime-list" },
-                        onOpenSeries = { watching = it },
+                        onOpenSeries = { detailSeries = it },
                     )
                     1 -> RekomendasiScreen()
                     2 -> TimelineScreen()

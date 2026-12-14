@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,7 +69,11 @@ data class TontonUiState(
     val selected: EpisodeItem? = null,
 )
 
-class TontonViewModel(private val graph: AppGraph, private val seriesId: Int) : ViewModel() {
+class TontonViewModel(
+    private val graph: AppGraph,
+    private val seriesId: Int,
+    private val startEpisodeId: Int = 0,
+) : ViewModel() {
 
     var state by mutableStateOf(TontonUiState())
         private set
@@ -100,8 +103,10 @@ class TontonViewModel(private val graph: AppGraph, private val seriesId: Int) : 
                 loading = false,
                 series = series,
                 episodes = episodes,
-                // Open the first episode that already has a stream link.
-                selected = episodes.firstOrNull { !it.videoUrl.isNullOrBlank() } ?: episodes.firstOrNull(),
+                // Open the episode the user tapped, else the first one with a stream link.
+                selected = episodes.firstOrNull { startEpisodeId > 0 && it.id == startEpisodeId }
+                    ?: episodes.firstOrNull { !it.videoUrl.isNullOrBlank() }
+                    ?: episodes.firstOrNull(),
             )
         }
     }
@@ -111,19 +116,19 @@ class TontonViewModel(private val graph: AppGraph, private val seriesId: Int) : 
     }
 
     companion object {
-        fun factory(graph: AppGraph, seriesId: Int) = viewModelFactory {
-            initializer { TontonViewModel(graph, seriesId) }
+        fun factory(graph: AppGraph, seriesId: Int, startEpisodeId: Int = 0) = viewModelFactory {
+            initializer { TontonViewModel(graph, seriesId, startEpisodeId) }
         }
     }
 }
 
 /** Series detail with the player and the episode list. */
 @Composable
-fun TontonScreen(seriesId: Int, onBack: () -> Unit) {
+fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: TontonViewModel = viewModel(
         key = "tonton-$seriesId",
-        factory = TontonViewModel.factory(app.graph, seriesId),
+        factory = TontonViewModel.factory(app.graph, seriesId, startEpisodeId),
     )
     val state = viewModel.state
 
@@ -183,14 +188,13 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 40.dp),
             ) {
-                item(key = "info") { SeriesInfo(state.series) }
                 item(key = "episodes-title") {
                     Text(
                         text = "Episode",
                         color = TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                        modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
                 if (state.episodes.isEmpty()) {
@@ -210,41 +214,6 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit) {
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SeriesInfo(series: SeriesItem?) {
-    if (series == null) return
-    Column {
-        Text(
-            text = series.title,
-            color = TextPrimary,
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Bold,
-            lineHeight = 23.sp,
-        )
-        val meta = listOfNotNull(
-            series.status?.takeIf { it.isNotBlank() },
-            series.type?.takeIf { it.isNotBlank() },
-            series.rating?.takeIf { it.isNotBlank() }?.let { "★ $it" },
-            series.studio?.takeIf { it.isNotBlank() },
-        ).joinToString(" · ")
-        if (meta.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(text = meta, color = TextMuted, fontSize = 11.sp)
-        }
-        if (!series.synopsis.isNullOrBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = series.synopsis,
-                color = Color.White.copy(alpha = 0.78f),
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                maxLines = 6,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
