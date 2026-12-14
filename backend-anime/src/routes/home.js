@@ -1019,6 +1019,29 @@ module.exports = function registerHomeRoutes(app, ctx) {
     return row || null;
   }
 
+  // Story replies also go to the owner as a DM. A non-friend reply opens a
+  // message request, same as POST messages in routes/chat.js.
+  function setDmThread(userId, peerId, status) {
+    const existing = db.prepare('SELECT id FROM dm_threads WHERE user_id=? AND peer_id=?').get(userId, peerId);
+    const now = new Date().toISOString();
+    if (existing) {
+      db.prepare('UPDATE dm_threads SET status=?, updated_at=? WHERE id=?').run(status, now, existing.id);
+      return;
+    }
+    db.prepare('INSERT INTO dm_threads (user_id,peer_id,status,created_at,updated_at) VALUES (?,?,?,?,?)')
+      .run(userId, peerId, status, now, now);
+  }
+
+  function sendStoryDm(fromId, toId, text) {
+    const info = db
+      .prepare('INSERT INTO dm_messages (sender_id,receiver_id,body,created_at) VALUES (?,?,?,?)')
+      .run(fromId, toId, text, new Date().toISOString());
+    const friends = friendIds(fromId).includes(toId);
+    setDmThread(toId, fromId, friends ? 'accepted' : 'request');
+    if (friends) setDmThread(fromId, toId, 'accepted');
+    return info.lastInsertRowid;
+  }
+
   app.post('/timeline/stories/:id/reply', authMiddleware, (req, res) => {
     const id = toInt(req.params.id, 0);
     const owner = storyOwner(id);
@@ -1027,7 +1050,9 @@ module.exports = function registerHomeRoutes(app, ctx) {
     const text = b.text || '';
     if (!text) return fail(res, 400, 'text required');
     db.prepare('INSERT INTO timeline_story_responses (story_id,user_id,kind,text) VALUES (?,?,?,?)').run(id, req.user.id, 'reply', text);
-    if (owner.user_id !== req.user.id) {
+    const own = owner.user_id === req.user.id;
+    const messageId = own ? null : sendStoryDm(req.user.id, owner.user_id, text);
+    if (!own) {
       notify(owner.user_id, {
         type: 'story_reply',
         category: 'interaksi',
@@ -1037,7 +1062,7 @@ module.exports = function registerHomeRoutes(app, ctx) {
         associated_id: id,
       });
     }
-    ok(res, { data: { story_id: id, text, dm_sent: false } });
+    ok(res, { data: { story_id: id, text, dm_sent: !own, message_id: messageId } });
   });
 
   app.post('/timeline/stories/:id/respond', authMiddleware, (req, res) => {

@@ -449,7 +449,7 @@ Waktu tetap epoch milidetik (int). Belum diuji lewat APK.
 ### Pembaruan 14 Desember 2026: timeline dan story
 
 Grup timeline dan story ada di `src/routes/home.js` (bagian `// timeline`).
-80/80 uji `fetch` di server lokal lolos. Path dan parameter diambil dari
+83/83 uji `fetch` di server lokal lolos. Path dan parameter diambil dari
 `config/api_config.dart` (`timelineFeedV2`, `timelinePostsV2`, `storyV2`, dan
 seterusnya).
 
@@ -518,9 +518,12 @@ nsfw, video`. Reaksi komentar disimpan di `timeline_reactions` dengan
 | GET | `timeline/highlights/{id}` | `data` StoryHighlight + `items` story |
 | DELETE | `timeline/highlights/{id}` | `success` |
 
-Balasan `reply` tidak mengirim DM; `dm_sent` selalu `false`. Balasan disimpan di
-tabel baru `timeline_story_responses`; reaksi story di tabel baru
-`timeline_story_reactions`.
+Balasan `reply` juga dikirim sebagai DM ke pemilik story (`dm_messages`).
+`dm_sent` bernilai `true` bila DM tersimpan, dan `message_id` berisi id DM itu.
+Balasan ke story sendiri tidak membuat DM (`dm_sent: false`, `message_id: null`).
+Penerima yang belum berteman mendapat thread berstatus `request`, sama seperti
+`POST messages`. Balasan disimpan di tabel baru `timeline_story_responses`;
+reaksi story di tabel baru `timeline_story_reactions`.
 
 **Video, musik, close friends:** `timeline/videos` (GET/POST), `timeline/videos/{id}`
 (GET/DELETE), `timeline/music/tracks`, `timeline/music/search`,
