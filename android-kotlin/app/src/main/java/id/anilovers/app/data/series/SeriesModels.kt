@@ -15,6 +15,11 @@ data class SeriesItem(
     val rating: String? = null,
     val studio: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    /** Filled by GET series, series/trending and series/movie. */
+    @SerialName("episode_count") val episodeCount: Int = 0,
+    /** People who watched in the last 7 days. */
+    val penonton: Int = 0,
+    @SerialName("penonton_hari_ini") val penontonHariIni: Int = 0,
 ) {
     /** Genres arrive as one comma separated string. */
     val genreList: List<String>

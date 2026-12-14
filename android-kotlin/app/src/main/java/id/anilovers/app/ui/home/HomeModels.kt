@@ -58,6 +58,8 @@ data class RoomCard(
     val people: String,
     val icon: ImageVector,
     val colors: List<Color>,
+    /** "voice" or "chat"; picks the page the tile opens. */
+    val kind: String = "",
 )
 
 /** The promo banner under the room tiles. */

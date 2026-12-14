@@ -283,17 +283,62 @@ app.get('/users/theme-preferences', authMiddleware, (req, res) => ok(res, { data
 app.put('/users/theme-preferences', authMiddleware, (req, res) => ok(res));
 
 // ---- series / episodes ----
+// Episode count and the number of people who watched in the last 7 days and
+// in the last day. The trending page and the category list show them.
+function withWatchStats(row) {
+  const now = Date.now();
+  const count = (since) => db.prepare(
+    'SELECT COUNT(DISTINCT user_id) AS n FROM watch_histories WHERE series_id=? AND updated>=?'
+  ).get(row.id, since).n;
+  return {
+    ...row,
+    episode_count: db.prepare('SELECT COUNT(*) AS n FROM episodes WHERE series_id=?').get(row.id).n,
+    penonton: count(now - 7 * 86400000),
+    penonton_hari_ini: count(now - 86400000),
+  };
+}
+
+// GET series?type=&genre=&sort=newest|rating|title|views
+// The category page uses the filters; the plain call returns every row.
+function seriesRows(query) {
+  const where = [];
+  const args = [];
+  const type = String(query.type || '').trim();
+  if (type) {
+    where.push('LOWER(type)=LOWER(?)');
+    args.push(type);
+  }
+  const genre = String(query.genre || '').trim();
+  if (genre) {
+    where.push('LOWER(genres) LIKE LOWER(?)');
+    args.push('%' + genre + '%');
+  }
+  const rows = db
+    .prepare('SELECT * FROM series' + (where.length ? ' WHERE ' + where.join(' AND ') : ''))
+    .all(...args)
+    .map(withWatchStats);
+  const sort = String(query.sort || '').trim();
+  if (sort === 'rating') rows.sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0));
+  else if (sort === 'title') rows.sort((a, b) => String(a.title).localeCompare(String(b.title)));
+  else if (sort === 'views') rows.sort((a, b) => b.penonton - a.penonton);
+  else rows.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  return rows;
+}
+
 app.get('/series', (req, res) => {
-  const rows = db.prepare('SELECT * FROM series').all();
+  const rows = seriesRows(req.query);
   ok(res, { data: rows, series: rows });
 });
 app.get('/series/ongoing', (req, res) => {
-  const rows = db.prepare("SELECT * FROM series WHERE status='ongoing'").all();
+  const rows = db.prepare("SELECT * FROM series WHERE status='ongoing'").all().map(withWatchStats);
   ok(res, { data: rows });
 });
-app.get('/series/trending', (req, res) => ok(res, { data: db.prepare('SELECT * FROM series').all() }));
+app.get('/series/trending', (req, res) => {
+  const rows = seriesRows({}).sort((a, b) => (b.penonton - a.penonton) || ((Number(b.rating) || 0) - (Number(a.rating) || 0)));
+  ok(res, { data: rows, series: rows });
+});
 app.get('/series/recommendation', (req, res) => ok(res, { data: db.prepare('SELECT * FROM series').all() }));
-app.get('/series/movie', (req, res) => ok(res, { data: db.prepare("SELECT * FROM series WHERE type='Movie'").all() }));
+app.get('/series/movie', (req, res) => ok(res, { data: seriesRows({ type: 'Movie' }) }));
 app.get('/series/:id', (req, res) => {
   const s = db.prepare('SELECT * FROM series WHERE id=?').get(req.params.id);
   if (!s) return fail(res, 404, 'not found');

@@ -38,17 +38,23 @@ import androidx.compose.ui.unit.dp
 import id.anilovers.app.ui.components.GradientBackground
 import id.anilovers.app.ui.screens.AnimeListScreen
 import id.anilovers.app.ui.screens.BerandaScreen
+import id.anilovers.app.ui.screens.CategoryScreen
 import id.anilovers.app.ui.screens.ChatThreadScreen
 import id.anilovers.app.ui.screens.CustomerServiceScreen
 import id.anilovers.app.ui.screens.FamilyScreen
+import id.anilovers.app.ui.screens.GenreScreen
 import id.anilovers.app.ui.screens.KoleksiScreen
 import id.anilovers.app.ui.screens.PesanScreen
 import id.anilovers.app.ui.screens.ProfilScreen
+import id.anilovers.app.ui.screens.PublicChatScreen
 import id.anilovers.app.ui.screens.RekapScreen
 import id.anilovers.app.ui.screens.RekomendasiScreen
 import id.anilovers.app.ui.screens.SeriesDetailScreen
 import id.anilovers.app.ui.screens.TimelineScreen
 import id.anilovers.app.ui.screens.TontonScreen
+import id.anilovers.app.ui.screens.TrendingScreen
+import id.anilovers.app.ui.screens.VipScreen
+import id.anilovers.app.ui.screens.VoiceRoomScreen
 
 private data class MainTab(val label: String, val icon: ImageVector)
 
@@ -77,6 +83,11 @@ fun MainShell(onLoggedOut: () -> Unit) {
     var route by rememberSaveable { mutableStateOf("") }
     var chatPeer by rememberSaveable { mutableStateOf(0) }
     var chatPeerName by rememberSaveable { mutableStateOf("") }
+    // Title, description and filters of the category page.
+    var categoryTitle by rememberSaveable { mutableStateOf("") }
+    var categorySubtitle by rememberSaveable { mutableStateOf("") }
+    var categoryGenre by rememberSaveable { mutableStateOf("") }
+    var categoryType by rememberSaveable { mutableStateOf("") }
 
     GradientBackground {
         if (watching > 0) {
@@ -112,6 +123,46 @@ fun MainShell(onLoggedOut: () -> Unit) {
         when (route) {
             "anime-list" -> {
                 AnimeListScreen(onBack = { route = "" }, onOpenSeries = { detailSeries = it })
+                return@GradientBackground
+            }
+            "trending" -> {
+                TrendingScreen(onBack = { route = "" }, onOpenSeries = { detailSeries = it })
+                return@GradientBackground
+            }
+            "genres" -> {
+                GenreScreen(
+                    onBack = { route = "" },
+                    onOpenGenre = { name ->
+                        categoryTitle = name
+                        categorySubtitle = "Semua series bergenre $name."
+                        categoryGenre = name
+                        categoryType = ""
+                        route = "category"
+                    },
+                )
+                return@GradientBackground
+            }
+            "category" -> {
+                CategoryScreen(
+                    title = categoryTitle.ifBlank { "Kategori" },
+                    subtitle = categorySubtitle,
+                    genre = categoryGenre.takeIf { it.isNotBlank() },
+                    type = categoryType.takeIf { it.isNotBlank() },
+                    onBack = { route = "" },
+                    onOpenSeries = { detailSeries = it },
+                )
+                return@GradientBackground
+            }
+            "vip" -> {
+                VipScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
+            "voice" -> {
+                VoiceRoomScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
+            "obrolan" -> {
+                PublicChatScreen(onBack = { route = "" })
                 return@GradientBackground
             }
             "pesan" -> {
@@ -152,6 +203,18 @@ fun MainShell(onLoggedOut: () -> Unit) {
                     0 -> BerandaScreen(
                         onOpenAnimeList = { route = "anime-list" },
                         onOpenSeries = { detailSeries = it },
+                        onOpenTrending = { route = "trending" },
+                        onOpenGenres = { route = "genres" },
+                        onOpenVip = { route = "vip" },
+                        onOpenVoice = { route = "voice" },
+                        onOpenPublicChat = { route = "obrolan" },
+                        onOpenCategory = { title, subtitle, genre, type ->
+                            categoryTitle = title
+                            categorySubtitle = subtitle
+                            categoryGenre = genre.orEmpty()
+                            categoryType = type.orEmpty()
+                            route = "category"
+                        },
                     )
                     1 -> RekomendasiScreen()
                     2 -> TimelineScreen()
@@ -168,7 +231,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 18.dp, bottom = 10.dp),
-                    onClick = { selected = 2 },
+                    onClick = { route = "obrolan" },
                 )
             }
         }

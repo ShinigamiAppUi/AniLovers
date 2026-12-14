@@ -1,0 +1,357 @@
+package id.anilovers.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import id.anilovers.app.AniLoversApp
+import id.anilovers.app.AppGraph
+import id.anilovers.app.data.discover.PublicChat
+import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.components.EmptyState
+import id.anilovers.app.ui.components.ErrorBox
+import id.anilovers.app.ui.components.LoadingBox
+import id.anilovers.app.ui.theme.TextMuted
+import id.anilovers.app.ui.theme.TextPrimary
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class PublicChatUiState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val channel: Int = 1,
+    val messages: List<PublicChat> = emptyList(),
+    val sending: Boolean = false,
+    val sendError: String? = null,
+)
+
+class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
+
+    var state by mutableStateOf(PublicChatUiState())
+        private set
+
+    init {
+        load(1)
+    }
+
+    fun load(channel: Int) {
+        state = state.copy(loading = true, error = null, channel = channel, sendError = null)
+        viewModelScope.launch {
+            state = try {
+                state.copy(loading = false, messages = graph.discoverRepository.publicChats(channel))
+            } catch (e: Exception) {
+                state.copy(loading = false, error = e.message ?: "Gagal memuat obrolan.")
+            }
+        }
+    }
+
+    fun send(text: String) {
+        val body = text.trim()
+        if (body.isBlank() || state.sending) return
+        val channel = state.channel
+        state = state.copy(sending = true, sendError = null)
+        viewModelScope.launch {
+            try {
+                val sent = graph.discoverRepository.sendPublicChat(channel, body)
+                state = state.copy(
+                    sending = false,
+                    messages = if (sent != null) state.messages + sent else state.messages,
+                )
+                if (sent == null) load(channel)
+            } catch (e: Exception) {
+                state = state.copy(sending = false, sendError = e.message ?: "Gagal mengirim pesan.")
+            }
+        }
+    }
+
+    companion object {
+        fun factory(graph: AppGraph) = viewModelFactory {
+            initializer { PublicChatViewModel(graph) }
+        }
+    }
+}
+
+@Composable
+fun PublicChatScreen(onBack: () -> Unit) {
+    val app = LocalContext.current.applicationContext as AniLoversApp
+    val viewModel: PublicChatViewModel = viewModel(factory = PublicChatViewModel.factory(app.graph))
+    val state = viewModel.state
+    var draft by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(state.messages.size) {
+        if (state.messages.isNotEmpty()) {
+            listState.scrollToItem(state.messages.size - 1)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
+    ) {
+        DiscoverHeader(
+            title = "Obrolan Publik",
+            onBack = onBack,
+            subtitle = "Channel ${state.channel}",
+            trailing = {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF4ED8A0)),
+                )
+            },
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.06f))
+                .padding(4.dp),
+        ) {
+            (1..3).forEach { channel ->
+                val selected = state.channel == channel
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (selected) Brush.linearGradient(listOf(Color(0xFF8B7BFF), Color(0xFF6C4CE0)))
+                            else SolidColor(Color.Transparent),
+                        )
+                        .clickable { if (!selected) viewModel.load(channel) }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Channel $channel",
+                        color = if (selected) Color.White else TextMuted,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(modifier = Modifier.weight(1f)) {
+            when {
+                state.loading -> LoadingBox(Modifier.fillMaxSize())
+                state.error != null -> ErrorBox(
+                    message = state.error!!,
+                    onRetry = { viewModel.load(state.channel) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                state.messages.isEmpty() -> EmptyState(
+                    icon = Icons.Filled.Send,
+                    title = "Belum ada pesan",
+                    subtitle = "Jadi yang pertama menyapa di channel ini.",
+                    modifier = Modifier.fillMaxSize(),
+                )
+                else -> LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(state.messages, key = { it.id }) { message ->
+                        ChatBubble(message)
+                    }
+                }
+            }
+        }
+        if (state.sendError != null) {
+            Text(
+                text = state.sendError!!,
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp),
+                    cursorBrush = SolidColor(Color(0xFF9FB4FF)),
+                    modifier = Modifier.fillMaxWidth(),
+                    decorationBox = { inner ->
+                        if (draft.isEmpty()) {
+                            Text(text = "Ketik pesan...", color = TextMuted, fontSize = 13.sp)
+                        }
+                        inner()
+                    },
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(Color(0xFF8B7BFF), Color(0xFF6C4CE0))))
+                    .clickable {
+                        if (draft.isNotBlank() && !state.sending) {
+                            viewModel.send(draft)
+                            draft = ""
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Send,
+                    contentDescription = "Kirim",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatBubble(message: PublicChat) {
+    val nameColor = remember(message.id) {
+        val palette = listOf(
+            Color(0xFFFF9ED2),
+            Color(0xFF9FB4FF),
+            Color(0xFF8CE1D0),
+            Color(0xFFF7C948),
+            Color(0xFFC9A7FF),
+        )
+        palette[(message.id and 0x7fffffff) % palette.size]
+    }
+    val time = remember(message.time) {
+        if (message.time <= 0L) "" else SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date(message.time))
+    }
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Avatar(name = message.nama.ifBlank { "?" }, url = message.profile, size = 36.dp)
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = message.nama.ifBlank { "Anonim" },
+                    color = nameColor,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (message.level > 0) {
+                    Spacer(Modifier.width(5.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    ) {
+                        Text(text = "Lv.${message.level}", color = TextMuted, fontSize = 8.5.sp)
+                    }
+                }
+                if (!message.rank.isNullOrBlank()) {
+                    Spacer(Modifier.width(5.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFFFF9ED2).copy(alpha = 0.18f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    ) {
+                        Text(text = message.rank!!, color = Color(0xFFFF9ED2), fontSize = 8.5.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .clip(RoundedCornerShape(4.dp, 14.dp, 14.dp, 14.dp))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = message.pesan.ifBlank { "(media)" },
+                        color = TextPrimary,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                    )
+                }
+                if (time.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(text = time, color = TextMuted, fontSize = 9.sp)
+                }
+            }
+            if (message.seriesId != null) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "dari series #${message.seriesId}",
+                    color = TextMuted,
+                    fontSize = 9.sp,
+                )
+            }
+        }
+    }
+}

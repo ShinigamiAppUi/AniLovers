@@ -336,6 +336,7 @@ private fun HomeRoom.toCard(index: Int) = RoomCard(
     people = people,
     icon = if (icon.equals("voice", ignoreCase = true)) Icons.Filled.Headphones else Icons.Filled.ChatBubble,
     colors = colors.toColors(roomPalette[index % roomPalette.size]),
+    kind = icon,
 )
 
 private fun HomePromo.toCard() = PromoCard(
@@ -356,6 +357,12 @@ private fun List<ChatMessage>.toChatLines(): List<HomeChat> = filter { it.pesan.
 fun BerandaScreen(
     onOpenAnimeList: () -> Unit = {},
     onOpenSeries: (Int) -> Unit = {},
+    onOpenTrending: () -> Unit = {},
+    onOpenGenres: () -> Unit = {},
+    onOpenVip: () -> Unit = {},
+    onOpenVoice: () -> Unit = {},
+    onOpenPublicChat: () -> Unit = {},
+    onOpenCategory: (String, String, String?, String?) -> Unit = { _, _, _, _ -> },
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: BerandaViewModel = viewModel(factory = BerandaViewModel.factory(app.graph))
@@ -384,7 +391,7 @@ fun BerandaScreen(
             item(key = "notice") { NoticeCard(notice) }
         }
         if (state.chat.isNotEmpty()) {
-            item(key = "ticker") { ChatTickerCard(state.chat) }
+            item(key = "ticker") { ChatTickerCard(state.chat, onOpenPublicChat) }
         }
         item(key = "stories") { StoryStrip(state.stories) }
         item(key = "history") { HistorySection(state.history) }
@@ -392,7 +399,7 @@ fun BerandaScreen(
             item(key = "leveling") { LevelingBanner(state.leveling) }
         }
         if (state.rooms.isNotEmpty()) {
-            item(key = "rooms") { RoomTiles(state.rooms) }
+            item(key = "rooms") { RoomTiles(state.rooms, onOpenVoice, onOpenPublicChat) }
         }
         state.promo?.let { promo ->
             item(key = "promo") { PromoBanner(promo) }
@@ -401,14 +408,35 @@ fun BerandaScreen(
         if (state.characters.isNotEmpty()) {
             item(key = "characters") { CharacterSection(state.characters) }
         }
-        item(key = "trending") { TrendingSection(state.trending, onOpenSeries) }
+        item(key = "trending") { TrendingSection(state.trending, onOpenSeries, onOpenTrending) }
         state.vip?.let { vip ->
-            item(key = "vip") { VipStrip(vip) }
+            item(key = "vip") { VipStrip(vip, onOpenVip) }
         }
         if (state.genres.isNotEmpty()) {
-            item(key = "genres") { GenreSection(state.genres) }
+            item(key = "genres") {
+                GenreSection(
+                    items = state.genres,
+                    onOpenGenre = { name ->
+                        onOpenCategory(name, "Semua series bergenre $name.", name, null)
+                    },
+                    onSeeAll = onOpenGenres,
+                )
+            }
         }
-        item(key = "movies") { MovieSection(state.movies, onOpenSeries) }
+        item(key = "movies") {
+            MovieSection(
+                items = state.movies,
+                onOpenSeries = onOpenSeries,
+                onSeeAll = {
+                    onOpenCategory(
+                        "Anime Movie",
+                        "Film anime layar lebar, dari klasik sampai rilis terbaru.",
+                        null,
+                        "Movie",
+                    )
+                },
+            )
+        }
         item(key = "recommendation") {
             RecommendationSection(state.history, state.recommended, onOpenSeries)
         }
@@ -528,10 +556,11 @@ private fun NoticeCard(text: String) {
 }
 
 @Composable
-private fun ChatTickerCard(messages: List<HomeChat>) {
+private fun ChatTickerCard(messages: List<HomeChat>, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { onClick() }
             .padding(horizontal = 16.dp)
             .height(52.dp)
             .clip(RoundedCornerShape(26.dp))
@@ -854,7 +883,11 @@ private fun PodiumItem(
 }
 
 @Composable
-private fun RoomTiles(rooms: List<RoomCard>) {
+private fun RoomTiles(
+    rooms: List<RoomCard>,
+    onOpenVoice: () -> Unit,
+    onOpenPublicChat: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -868,7 +901,11 @@ private fun RoomTiles(rooms: List<RoomCard>) {
                 people = room.people,
                 icon = room.icon,
                 colors = room.colors,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable {
+                        if (room.kind.equals("voice", ignoreCase = true)) onOpenVoice() else onOpenPublicChat()
+                    },
             )
         }
     }
@@ -1182,7 +1219,11 @@ private fun CharacterBubble(character: CharacterItem) {
 }
 
 @Composable
-private fun TrendingSection(items: List<HomeSeries>, onOpenSeries: (Int) -> Unit) {
+private fun TrendingSection(
+    items: List<HomeSeries>,
+    onOpenSeries: (Int) -> Unit,
+    onSeeAll: () -> Unit,
+) {
     Column {
         Text(
             text = "PALING BANYAK DITONTON · 7 HARI TERAKHIR",
@@ -1214,6 +1255,13 @@ private fun TrendingSection(items: List<HomeSeries>, onOpenSeries: (Int) -> Unit
                         .height(3.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color(0xFFFF4D5E)),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Lihat semua ›",
+                    color = TextMuted,
+                    fontSize = 10.5.sp,
+                    modifier = Modifier.clickable { onSeeAll() },
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -1292,10 +1340,11 @@ private fun TrendingCard(rank: Int, item: HomeSeries, onClick: () -> Unit) {
 }
 
 @Composable
-private fun VipStrip(vip: VipCard) {
+private fun VipStrip(vip: VipCard, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { onClick() }
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Color.White.copy(alpha = 0.06f))
@@ -1340,7 +1389,11 @@ private fun VipStrip(vip: VipCard) {
 }
 
 @Composable
-private fun GenreSection(items: List<GenreItem>) {
+private fun GenreSection(
+    items: List<GenreItem>,
+    onOpenGenre: (String) -> Unit,
+    onSeeAll: () -> Unit,
+) {
     Column {
         Row(
             modifier = Modifier
@@ -1361,6 +1414,12 @@ private fun GenreSection(items: List<GenreItem>) {
                     fontSize = 10.5.sp,
                 )
             }
+            Text(
+                text = "Lihat semua ›",
+                color = TextMuted,
+                fontSize = 10.5.sp,
+                modifier = Modifier.clickable { onSeeAll() },
+            )
         }
         Spacer(Modifier.height(12.dp))
         LazyRow(
@@ -1372,7 +1431,7 @@ private fun GenreSection(items: List<GenreItem>) {
                     modifier = Modifier.width(152.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    column.forEach { genre -> GenreTile(genre) }
+                    column.forEach { genre -> GenreTile(genre) { onOpenGenre(genre.label) } }
                 }
             }
         }
@@ -1380,10 +1439,11 @@ private fun GenreSection(items: List<GenreItem>) {
 }
 
 @Composable
-private fun GenreTile(genre: GenreItem) {
+private fun GenreTile(genre: GenreItem, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { onClick() }
             .height(54.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(Brush.linearGradient(genre.colors))
@@ -1409,12 +1469,29 @@ private fun GenreTile(genre: GenreItem) {
 }
 
 @Composable
-private fun MovieSection(items: List<HomeSeries>, onOpenSeries: (Int) -> Unit) {
+private fun MovieSection(
+    items: List<HomeSeries>,
+    onOpenSeries: (Int) -> Unit,
+    onSeeAll: () -> Unit,
+) {
     Column {
-        SectionTitle(
-            title = "Anime Movie",
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionTitle(
+                title = "Anime Movie",
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "Lihat semua ›",
+                color = TextMuted,
+                fontSize = 10.5.sp,
+                modifier = Modifier.clickable { onSeeAll() },
+            )
+        }
         Spacer(Modifier.height(10.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),

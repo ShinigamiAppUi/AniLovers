@@ -5,6 +5,7 @@ import android.content.Context
 import id.anilovers.app.core.net.ApiClient
 import id.anilovers.app.core.store.TokenStore
 import id.anilovers.app.data.auth.AuthRepository
+import id.anilovers.app.data.discover.DiscoverRepository
 import id.anilovers.app.data.family.FamilyRepository
 import id.anilovers.app.data.history.HistoryRepository
 import id.anilovers.app.data.home.HomeRepository
@@ -23,6 +24,7 @@ class AppGraph(context: Context) {
     val api = ApiClient(BuildConfig.API_BASE_URL)
     val authRepository = AuthRepository(api, tokenStore)
     val seriesRepository = SeriesRepository(api, tokenStore)
+    val discoverRepository = DiscoverRepository(api, tokenStore)
     val historyRepository = HistoryRepository(api, tokenStore)
     val pinRepository = PinRepository(api, tokenStore)
     val timelineRepository = TimelineRepository(api, tokenStore)
