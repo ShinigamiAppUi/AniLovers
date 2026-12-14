@@ -48,13 +48,15 @@ Gayanya diambil dari `itsmechinmoy/Dantotsu` (`res/layout/item_navbar.xml`):
 ke `main` yang mengubah `android-kotlin/`. Workflow memakai JDK 21, Gradle
 9.8.1, dan SDK platform 37.2. Hasilnya ada di artifact `app-debug`.
 
-Tanpa Android Studio, buat wrapper dulu:
+Tanpa Android Studio, pakai wrapper yang sudah ada di repo:
 
 ```bash
 cd android-kotlin
-gradle wrapper --gradle-version 9.8.1
 ./gradlew :app:assembleDebug
 ```
+
+Wrapper ini memakai Gradle 9.8.1 (`gradlew`, `gradlew.bat`, dan
+`gradle/wrapper/gradle-wrapper.jar`).
 
 ## Menyambung ke backend
 
