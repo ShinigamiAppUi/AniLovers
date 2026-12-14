@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
@@ -105,12 +106,12 @@ private val tourPages = listOf(
             "pamerkan gayamu di chat.",
     ),
     TourPage(
-        badge = "Cuma email & nama",
+        badge = "Tanpa daftar dulu",
         icon = Icons.Filled.Verified,
         colors = listOf(Color(0xFFF7C948), Color(0xFFE0A020)),
         title = "Selamat datang!",
-        body = "Masuk pakai akun Google. Kami cuma butuh email dan nama, tidak ada yang lain. " +
-            "Yuk mulai nonton.",
+        body = "Masuk sebagai tamu dan lihat sendiri semua fiturnya. Kamu bisa bikin akun " +
+            "nanti, saat login Google sudah siap.",
     ),
 )
 
@@ -773,13 +774,18 @@ private fun WelcomeArt() {
                     modifier = Modifier
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF4285F4)),
+                        .background(Color(0xFF8B7BFF)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("G", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Icon(
+                        Icons.Filled.Person,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp),
+                    )
                 }
                 Spacer(Modifier.width(10.dp))
-                Text("Lanjut dengan Google", color = Color(0xFF1F1F1F), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Masuk sebagai tamu", color = Color(0xFF1F1F1F), fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
