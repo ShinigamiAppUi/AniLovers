@@ -1,31 +1,27 @@
 package id.anilovers.app.ui.main
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,20 +30,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import id.anilovers.app.ui.components.GradientBackground
+import id.anilovers.app.ui.screens.AnimeListScreen
 import id.anilovers.app.ui.screens.BerandaScreen
+import id.anilovers.app.ui.screens.ChatThreadScreen
+import id.anilovers.app.ui.screens.CustomerServiceScreen
+import id.anilovers.app.ui.screens.FamilyScreen
 import id.anilovers.app.ui.screens.KoleksiScreen
+import id.anilovers.app.ui.screens.PesanScreen
 import id.anilovers.app.ui.screens.ProfilScreen
+import id.anilovers.app.ui.screens.RekapScreen
 import id.anilovers.app.ui.screens.RekomendasiScreen
 import id.anilovers.app.ui.screens.TimelineScreen
+import id.anilovers.app.ui.screens.TontonScreen
 
 private data class MainTab(val label: String, val icon: ImageVector)
 
+// Ikon tab mengikuti bar bawah aplikasi asli: beranda, film, timeline,
+// voice/video, profil.
 private val tabs = listOf(
     MainTab("Beranda", Icons.Filled.Home),
     MainTab("Rekomendasi", Icons.Filled.Movie),
@@ -56,16 +61,59 @@ private val tabs = listOf(
     MainTab("Profil", Icons.Filled.Person),
 )
 
-// Dantotsu colours: a grey pill, primary for the active label, outline for
-// idle icons, tertiary for the small indicator under the label.
-private val BarColor = Color(0xFF26262C)
-private val IdleIconColor = Color(0xFF8C8C96)
+private val BarColor = Color(0xFF171233)
 
 @Composable
 fun MainShell(onLoggedOut: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf(0) }
+    // Series id of the watch screen; 0 means the screen is closed.
+    var watching by rememberSaveable { mutableStateOf(0) }
+    // Detail screen opened from a card or a small button. Empty means none.
+    var route by rememberSaveable { mutableStateOf("") }
+    var chatPeer by rememberSaveable { mutableStateOf(0) }
+    var chatPeerName by rememberSaveable { mutableStateOf("") }
 
     GradientBackground {
+        if (watching > 0) {
+            TontonScreen(seriesId = watching, onBack = { watching = 0 })
+            return@GradientBackground
+        }
+        if (chatPeer > 0) {
+            ChatThreadScreen(
+                peerId = chatPeer,
+                peerName = chatPeerName,
+                onBack = { chatPeer = 0 },
+            )
+            return@GradientBackground
+        }
+        when (route) {
+            "anime-list" -> {
+                AnimeListScreen(onBack = { route = "" }, onOpenSeries = { watching = it })
+                return@GradientBackground
+            }
+            "pesan" -> {
+                PesanScreen(
+                    onBack = { route = "" },
+                    onOpenChat = { peer, name ->
+                        chatPeer = peer
+                        chatPeerName = name
+                    },
+                )
+                return@GradientBackground
+            }
+            "rekap" -> {
+                RekapScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
+            "cs" -> {
+                CustomerServiceScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
+            "family" -> {
+                FamilyScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
+        }
         Scaffold(
             containerColor = Color.Transparent,
             bottomBar = {
@@ -78,80 +126,108 @@ fun MainShell(onLoggedOut: () -> Unit) {
                     .padding(padding),
             ) {
                 when (selected) {
-                    0 -> BerandaScreen()
+                    0 -> BerandaScreen(
+                        onOpenAnimeList = { route = "anime-list" },
+                        onOpenSeries = { watching = it },
+                    )
                     1 -> RekomendasiScreen()
                     2 -> TimelineScreen()
                     3 -> KoleksiScreen()
-                    else -> ProfilScreen(onLoggedOut = onLoggedOut)
+                    else -> ProfilScreen(
+                        onLoggedOut = onLoggedOut,
+                        onOpenPesan = { route = "pesan" },
+                        onOpenRekap = { route = "rekap" },
+                        onOpenFamily = { route = "family" },
+                        onOpenSupport = { route = "cs" },
+                    )
                 }
+                ChatBubbleButton(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = 10.dp),
+                    onClick = { selected = 2 },
+                )
             }
         }
     }
 }
 
-/**
- * Floating pill like Dantotsu's `item_navbar.xml`: centred, rounded, raised,
- * and the selected tab shows its label instead of the icon.
- */
+@Composable
+private fun ChatBubbleButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .size(56.dp)
+            .shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(CircleShape)
+            .background(
+                Brush.linearGradient(listOf(Color(0xFF8B7BFF), Color(0xFF6C4CE0))),
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.ChatBubble,
+            contentDescription = "Obrolan",
+            tint = Color.White,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/** Floating dark bar with the five main destinations. */
 @Composable
 private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 28.dp),
-        contentAlignment = Alignment.Center,
+            .padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(40.dp),
-            color = BarColor,
-            shadowElevation = 8.dp,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(68.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(BarColor)
+                .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(26.dp))
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                modifier = Modifier
-                    .height(56.dp)
-                    .padding(horizontal = 6.dp)
-                    .animateContentSize(animationSpec = tween(durationMillis = 300)),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                tabs.forEachIndexed { index, tab ->
-                    val active = index == selected
-                    Column(
+            tabs.forEachIndexed { index, tab ->
+                val active = index == selected
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(40.dp))
-                            .clickable { onSelect(index) }
-                            .padding(horizontal = if (active) 14.dp else 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .then(
+                                if (active) {
+                                    Modifier.background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFF7B61FF), Color(0xFF5B3FE0)),
+                                        ),
+                                    )
+                                } else {
+                                    Modifier.clickable { onSelect(index) }
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (active) {
-                            Text(
-                                text = tab.label.uppercase(),
-                                color = MaterialTheme.colorScheme.primary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp,
-                                maxLines = 1,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = 3.dp)
-                                    .width(16.dp)
-                                    .height(3.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(MaterialTheme.colorScheme.tertiary),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = IdleIconColor,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            tint = if (active) Color.White else Color.White.copy(alpha = 0.45f),
+                            modifier = Modifier.size(24.dp),
+                        )
                     }
                 }
             }
         }
     }
 }
+

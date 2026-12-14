@@ -44,5 +44,11 @@ class AuthRepository(
         return response.data ?: response.user
     }
 
+    /** Reads the leveling profile (level, exp, rank). Empty when there is no token. */
+    suspend fun leveling(): LevelingInfo {
+        val token = store.currentToken() ?: return LevelingInfo()
+        return api.get("users/leveling/profile", token, LevelingResponse.serializer()).data
+    }
+
     suspend fun logout() = store.clear()
 }

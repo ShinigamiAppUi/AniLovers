@@ -11,6 +11,8 @@ data class AuthUser(
     val bio: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
     val vip: Boolean = false,
+    val level: Int? = null,
+    val rank: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
 ) {
     val name: String
@@ -28,6 +30,24 @@ data class AuthResponse(
     val ok: Boolean = false,
     val token: String = "",
     val user: AuthUser = AuthUser(),
+    val error: String? = null,
+)
+
+/** Shape of GET users/leveling/profile. */
+@Serializable
+data class LevelingInfo(
+    val level: Int? = null,
+    val exp: Int? = null,
+    val rank: String? = null,
+    @SerialName("exp_per_level") val expPerLevel: Int? = null,
+    @SerialName("level_min_exp") val levelMinExp: Int? = null,
+    @SerialName("next_level_exp") val nextLevelExp: Int? = null,
+)
+
+@Serializable
+data class LevelingResponse(
+    val ok: Boolean = false,
+    val data: LevelingInfo = LevelingInfo(),
     val error: String? = null,
 )
 

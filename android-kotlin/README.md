@@ -63,7 +63,8 @@ Wrapper ini memakai Gradle 9.8.1 (`gradlew`, `gradlew.bat`, dan
 `API_BASE_URL` ada di `app/build.gradle.kts`:
 
 - Emulator: `http://10.0.2.2:3044/api/v1/` (sudah diisi)
-- HP di jaringan yang sama: ganti ke `http://<ip-komputer>:3044/api/v1/`
+- HP di jaringan yang sama: build dengan
+  `./gradlew :app:assembleDebug -PapiBaseUrl=http://<ip-komputer>:3044/api/v1/`
 
 Jalankan backend dulu:
 

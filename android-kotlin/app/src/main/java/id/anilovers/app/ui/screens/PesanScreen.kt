@@ -1,0 +1,442 @@
+package id.anilovers.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import id.anilovers.app.AniLoversApp
+import id.anilovers.app.AppGraph
+import id.anilovers.app.data.messages.DmMessage
+import id.anilovers.app.data.messages.MessageThread
+import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.components.CircleIcon
+import id.anilovers.app.ui.components.EmptyState
+import id.anilovers.app.ui.components.ErrorBox
+import id.anilovers.app.ui.components.LoadingBox
+import id.anilovers.app.ui.components.formatRelative
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class PesanUiState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val umum: List<MessageThread> = emptyList(),
+    val permintaan: List<MessageThread> = emptyList(),
+)
+
+class PesanViewModel(private val graph: AppGraph) : ViewModel() {
+
+    var state by mutableStateOf(PesanUiState())
+        private set
+
+    init {
+        load()
+    }
+
+    fun load() {
+        state = state.copy(loading = true, error = null)
+        viewModelScope.launch {
+            state = try {
+                PesanUiState(
+                    loading = false,
+                    umum = graph.messageRepository.threads("inbox"),
+                    permintaan = graph.messageRepository.threads("requests"),
+                )
+            } catch (e: Exception) {
+                PesanUiState(loading = false, error = e.message ?: "Gagal memuat pesan.")
+            }
+        }
+    }
+
+    companion object {
+        fun factory(graph: AppGraph) = viewModelFactory {
+            initializer { PesanViewModel(graph) }
+        }
+    }
+}
+
+@Composable
+fun PesanScreen(onBack: () -> Unit, onOpenChat: (Int, String) -> Unit) {
+    val app = LocalContext.current.applicationContext as AniLoversApp
+    val viewModel: PesanViewModel = viewModel(factory = PesanViewModel.factory(app.graph))
+    val state = viewModel.state
+    var tab by rememberSaveable { mutableStateOf(0) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircleIcon(Icons.Filled.ArrowBack, "Kembali", onClick = onBack)
+            Spacer(Modifier.width(10.dp))
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.ChatBubbleOutline, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "Pesan",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            CircleIcon(Icons.Filled.Refresh, "Muat ulang", onClick = viewModel::load)
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(Color.White.copy(alpha = 0.06f))
+                .padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(if (tab == 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f) else Color.Transparent)
+                    .clickable { tab = 0 },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Umum " + state.umum.size,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(if (tab == 1) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f) else Color.Transparent)
+                    .clickable { tab = 1 },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Permintaan",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        val rows = if (tab == 0) state.umum else state.permintaan
+        when {
+            state.loading -> LoadingBox(Modifier.fillMaxSize())
+            state.error != null -> ErrorBox(
+                message = state.error!!,
+                onRetry = viewModel::load,
+                modifier = Modifier.fillMaxSize(),
+            )
+            rows.isEmpty() -> EmptyState(
+                icon = Icons.Filled.ChatBubbleOutline,
+                title = if (tab == 0) "Belum ada pesan" else "Belum ada permintaan",
+                subtitle = if (tab == 0)
+                    "Pesan masuk dari teman akan muncul di sini."
+                else
+                    "Pesan dari orang yang belum berteman muncul di sini.",
+                modifier = Modifier.fillMaxSize(),
+            )
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(rows) { thread ->
+                    ThreadRow(thread, onClick = { onOpenChat(thread.friendUid, thread.friendName) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThreadRow(thread: MessageThread, onClick: () -> Unit) {
+    val stamp = if (thread.lastTime > 0) {
+        SimpleDateFormat("dd/MM/yy", Locale("id", "ID")).format(Date(thread.lastTime))
+    } else {
+        ""
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .clickable { onClick() }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(name = thread.friendName, url = thread.friendPhoto, size = 52.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = thread.friendName.ifBlank { "Pengguna" },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = thread.lastMessage.ifBlank { "Media" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = stamp,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!thread.isRead) {
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ chat thread
+
+data class ChatUiState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val messages: List<DmMessage> = emptyList(),
+    val myUid: Int = 0,
+    val sending: Boolean = false,
+)
+
+class ChatViewModel(private val graph: AppGraph, private val peerId: Int) : ViewModel() {
+
+    var state by mutableStateOf(ChatUiState())
+        private set
+
+    init {
+        load()
+    }
+
+    fun load() {
+        viewModelScope.launch {
+            val myUid = graph.tokenStore.currentUid() ?: 0
+            state = try {
+                ChatUiState(
+                    loading = false,
+                    messages = graph.messageRepository.conversation(peerId),
+                    myUid = myUid,
+                )
+            } catch (e: Exception) {
+                ChatUiState(
+                    loading = false,
+                    error = e.message ?: "Gagal memuat percakapan.",
+                    myUid = myUid,
+                )
+            }
+        }
+    }
+
+    fun send(text: String, onSent: () -> Unit) {
+        if (text.isBlank()) return
+        state = state.copy(sending = true)
+        viewModelScope.launch {
+            try {
+                graph.messageRepository.send(peerId, text.trim())
+                onSent()
+                load()
+            } catch (e: Exception) {
+                state = state.copy(sending = false, error = e.message ?: "Pesan gagal dikirim.")
+            }
+        }
+    }
+
+    companion object {
+        fun factory(graph: AppGraph, peerId: Int) = viewModelFactory {
+            initializer { ChatViewModel(graph, peerId) }
+        }
+    }
+}
+
+@Composable
+fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
+    val app = LocalContext.current.applicationContext as AniLoversApp
+    val viewModel: ChatViewModel = viewModel(
+        key = "chat-$peerId",
+        factory = ChatViewModel.factory(app.graph, peerId),
+    )
+    val state = viewModel.state
+    var draft by rememberSaveable { mutableStateOf("") }
+    val myId = state.myUid
+
+    Column(modifier = Modifier.fillMaxSize().imePadding()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircleIcon(Icons.Filled.ArrowBack, "Kembali", onClick = onBack)
+            Spacer(Modifier.width(10.dp))
+            Avatar(name = peerName, size = 40.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = peerName.ifBlank { "Pengguna" },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+
+        when {
+            state.loading -> LoadingBox(Modifier.weight(1f))
+            state.error != null && state.messages.isEmpty() -> ErrorBox(
+                message = state.error!!,
+                onRetry = viewModel::load,
+                modifier = Modifier.weight(1f),
+            )
+            state.messages.isEmpty() -> EmptyState(
+                icon = Icons.Filled.ChatBubbleOutline,
+                title = "Belum ada pesan",
+                subtitle = "Kirim pesan pertama di bawah.",
+                modifier = Modifier.weight(1f),
+            )
+            else -> LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(state.messages) { message ->
+                    val mine = myId != 0 && message.senderUid == myId
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth(0.78f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (mine) MaterialTheme.colorScheme.primary
+                                    else Color.White.copy(alpha = 0.08f),
+                                )
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                text = message.message.ifBlank { "Media" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = formatRelative(message.createdAt),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.6f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Tulis pesan") },
+                maxLines = 4,
+            )
+            Spacer(Modifier.width(8.dp))
+            IconButton(
+                onClick = { viewModel.send(draft) { draft = "" } },
+                enabled = draft.isNotBlank() && !state.sending,
+            ) {
+                Icon(Icons.Filled.Send, contentDescription = "Kirim", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}

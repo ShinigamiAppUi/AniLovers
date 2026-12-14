@@ -96,7 +96,7 @@ module.exports = function registerChatRoutes(app, ctx) {
       avatar_frame: null,
       family: null,
       level: (u && u.level) || 1,
-      rank: null,
+      rank: require('../leveling').levelingOf(u).rank,
       roles: u && u.role && u.role !== 'user' ? [u.role] : [],
       reply_to_id: row.parent_id || 0,
       reply_to_name: parent ? nameOf(userRow(parent.user_id)) : null,

@@ -57,6 +57,10 @@ module.exports = function registerVoiceRoutes(app, ctx) {
 
   function participantJson(m) {
     const u = userJson(m.user_id) || {};
+    // Level and rank come from the same users row, never from a guess.
+    const leveling = require('../leveling').levelingOf(
+      db.prepare('SELECT level, exp, rank FROM users WHERE id=?').get(m.user_id)
+    );
     return {
       uid: m.user_id,
       user_id: m.user_id,
@@ -76,9 +80,9 @@ module.exports = function registerVoiceRoutes(app, ctx) {
       muted_until: m.muted_until || null,
       muted_reason: m.muted_reason || null,
       speaking: false,
-      level: 1,
+      level: leveling.level,
       vip: false,
-      rank: null,
+      rank: leveling.rank,
     };
   }
 

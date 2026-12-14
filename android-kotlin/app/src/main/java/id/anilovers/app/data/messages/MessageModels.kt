@@ -1,0 +1,50 @@
+package id.anilovers.app.data.messages
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** One row of GET messages: the last message of one conversation. */
+@Serializable
+data class MessageThread(
+    @SerialName("friend_uid") val friendUid: Int = 0,
+    @SerialName("friend_name") val friendName: String = "",
+    @SerialName("friend_photo") val friendPhoto: String? = null,
+    @SerialName("last_message") val lastMessage: String = "",
+    @SerialName("last_time") val lastTime: Long = 0,
+    @SerialName("is_read") val isRead: Boolean = true,
+    @SerialName("is_request") val isRequest: Boolean = false,
+)
+
+@Serializable
+data class ThreadListResponse(
+    val ok: Boolean = false,
+    val data: List<MessageThread> = emptyList(),
+)
+
+/** One private message. */
+@Serializable
+data class DmMessage(
+    val id: Int = 0,
+    @SerialName("sender_uid") val senderUid: Int = 0,
+    @SerialName("receiver_uid") val receiverUid: Int = 0,
+    val message: String = "",
+    val media: String? = null,
+    @SerialName("created_at") val createdAt: Long = 0,
+)
+
+@Serializable
+data class ConversationResponse(
+    val ok: Boolean = false,
+    val data: List<DmMessage> = emptyList(),
+)
+
+@Serializable
+data class SendMessageRequest(
+    @SerialName("receiver_uid") val receiverUid: Int,
+    val message: String,
+)
+
+@Serializable
+data class SendMessageResponse(
+    val ok: Boolean = false,
+)

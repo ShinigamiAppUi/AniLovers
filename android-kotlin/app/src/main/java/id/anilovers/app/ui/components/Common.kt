@@ -42,15 +42,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Full-screen gradient like the app background. */
+/** Full-screen gradient with faint stars, like the app background. */
 @Composable
 fun GradientBackground(content: @Composable BoxScope.() -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(NightTop, NightMid, Color(0xFF0E0B14)))),
-        content = content,
-    )
+    ) {
+        StarField(Modifier.fillMaxSize())
+        content()
+    }
 }
 
 @Composable

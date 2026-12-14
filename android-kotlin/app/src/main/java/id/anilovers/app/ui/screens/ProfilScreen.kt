@@ -20,10 +20,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,7 +53,13 @@ import id.anilovers.app.ui.theme.BrandTeal
 import kotlinx.coroutines.launch
 
 @Composable
-fun ProfilScreen(onLoggedOut: () -> Unit) {
+fun ProfilScreen(
+    onLoggedOut: () -> Unit,
+    onOpenPesan: () -> Unit = {},
+    onOpenRekap: () -> Unit = {},
+    onOpenFamily: () -> Unit = {},
+    onOpenSupport: () -> Unit = {},
+) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf<AuthUser?>(null) }
@@ -79,22 +84,21 @@ fun ProfilScreen(onLoggedOut: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White.copy(alpha = 0.06f))
-                .padding(12.dp),
+                .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PillChip(
-                text = "Lihat Profile",
-                leading = { Icon(Icons.Filled.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
+            Text(
+                text = "Profil",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.weight(1f))
             PillChip(
-                text = "Edit",
-                leading = { Icon(Icons.Filled.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
+                text = "Rekap",
+                leading = { Icon(Icons.Filled.BarChart, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
+                onClick = onOpenRekap,
             )
-            Spacer(Modifier.width(8.dp))
-            CircleIcon(Icons.Filled.Settings, "Pengaturan")
         }
 
         Spacer(Modifier.height(20.dp))
@@ -117,7 +121,10 @@ fun ProfilScreen(onLoggedOut: () -> Unit) {
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "F RANK",
+                        text = listOfNotNull(
+                            user?.level?.let { "Lv.$it" },
+                            user?.rank?.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ").ifBlank { "-" },
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                     )
@@ -169,7 +176,6 @@ fun ProfilScreen(onLoggedOut: () -> Unit) {
                     color = Color.White.copy(alpha = 0.85f),
                 )
             }
-            PillChip(text = "Beli", selected = false, contentColor = Color.White)
         }
 
         Spacer(Modifier.height(24.dp))
@@ -186,30 +192,11 @@ fun ProfilScreen(onLoggedOut: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SocialCard(
-                title = "Teman",
-                subtitle = "Daftar teman & permintaan",
-                icon = Icons.Filled.People,
-                tint = BrandTeal,
-                modifier = Modifier.weight(1f),
-            )
-            SocialCard(
                 title = "Family",
                 subtitle = "Marga, level & anggota",
                 icon = Icons.Filled.Groups,
                 tint = BrandPurple,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SocialCard(
-                title = "Pasangan",
-                subtitle = "Kartu pasangan & chat",
-                icon = Icons.Filled.Favorite,
-                tint = BrandPink,
+                onClick = onOpenFamily,
                 modifier = Modifier.weight(1f),
             )
             SocialCard(
@@ -217,8 +204,35 @@ fun ProfilScreen(onLoggedOut: () -> Unit) {
                 subtitle = "Obrolan pribadi dengan teman",
                 icon = Icons.Filled.ChatBubble,
                 tint = Color(0xFF3E7BFA),
+                onClick = onOpenPesan,
                 modifier = Modifier.weight(1f),
             )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White.copy(alpha = 0.06f))
+                .clickable { onOpenSupport() }
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.SupportAgent, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Customer Service",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Buat tiket bantuan untuk masalah aplikasi",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         Spacer(Modifier.height(24.dp))
@@ -255,12 +269,14 @@ private fun SocialCard(
     subtitle: String,
     icon: ImageVector,
     tint: Color,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
             .background(Color.White.copy(alpha = 0.06f))
+            .clickable { onClick() }
             .padding(14.dp),
     ) {
         Box(

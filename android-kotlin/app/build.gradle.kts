@@ -23,8 +23,11 @@ android {
         versionName = "0.2.0"
 
         // Base URL of backend-anime. 10.0.2.2 is the host machine from the
-        // Android emulator. Change this for a phone on the same network.
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:3044/api/v1/\"")
+        // Android emulator. For a phone on the same network, build with
+        // -PapiBaseUrl=http://<ip-komputer>:3044/api/v1/
+        val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?)
+            ?: "http://10.0.2.2:3044/api/v1/"
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     buildTypes {
@@ -73,6 +76,11 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+
+    // Player for the watch screen (stream links from the backend).
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
+    implementation("androidx.media3:media3-ui:1.4.1")
 
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")

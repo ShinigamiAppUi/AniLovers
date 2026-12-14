@@ -26,7 +26,18 @@ CREATE TABLE IF NOT EXISTS series (
   cover_url TEXT,
   status TEXT,
   type TEXT,
+  genres TEXT,
+  rating TEXT,
+  studio TEXT,
   created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS ai_characters (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  avatar_url TEXT,
+  tagline TEXT,
+  sort INTEGER DEFAULT 0,
+  active INTEGER DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS episodes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -676,6 +687,34 @@ if (!userColumns.includes('vip_until')) {
 if (!userColumns.includes('role')) {
   db.exec("ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'user'");
 }
+// Leveling: the home header reads level and rank from /users/leveling/profile.
+if (!userColumns.includes('level')) {
+  db.exec('ALTER TABLE users ADD COLUMN level INTEGER DEFAULT 1');
+}
+if (!userColumns.includes('exp')) {
+  db.exec('ALTER TABLE users ADD COLUMN exp INTEGER DEFAULT 0');
+}
+// Rank is the stored server field the app reads (`rank`); it is never
+// calculated from the level. New accounts start at F.
+if (!userColumns.includes('rank')) {
+  db.exec("ALTER TABLE users ADD COLUMN rank TEXT DEFAULT 'F'");
+}
+db.exec("UPDATE users SET rank='F' WHERE rank IS NULL OR TRIM(rank)=''");
+const seriesColumns = db.prepare('PRAGMA table_info(series)').all().map((c) => c.name);
+if (!seriesColumns.includes('genres')) {
+  db.exec('ALTER TABLE series ADD COLUMN genres TEXT');
+}
+if (!seriesColumns.includes('rating')) {
+  db.exec('ALTER TABLE series ADD COLUMN rating TEXT');
+}
+if (!seriesColumns.includes('studio')) {
+  db.exec('ALTER TABLE series ADD COLUMN studio TEXT');
+}
+// Some stream hosts (animein included) only answer with a Referer header.
+const episodeColumns = db.prepare('PRAGMA table_info(episodes)').all().map((c) => c.name);
+if (!episodeColumns.includes('referer')) {
+  db.exec('ALTER TABLE episodes ADD COLUMN referer TEXT');
+}
 // Timeline posts keep their tagged users as a JSON list of uids.
 const postColumns = db.prepare('PRAGMA table_info(timeline_posts)').all().map((c) => c.name);
 if (!postColumns.includes('tagged_json')) {
@@ -684,5 +723,15 @@ if (!postColumns.includes('tagged_json')) {
 // moderation_service.dart treats admin/owner/moderator/mod as moderator roles,
 // and the seed account "admin" is the moderator in this backend.
 db.exec("UPDATE users SET role='admin' WHERE username='admin' AND (role IS NULL OR role='' OR role='user')");
+// Beranda cards (notice, quick chips, room tiles, promo, VIP strip) are server
+// content. One row per slot, so they change without a new app build.
+db.exec(`
+CREATE TABLE IF NOT EXISTS home_cards (
+  slot TEXT PRIMARY KEY,
+  data_json TEXT NOT NULL,
+  sort INTEGER DEFAULT 0,
+  active INTEGER DEFAULT 1,
+  updated_at TEXT
+)`);
 
 module.exports = db;

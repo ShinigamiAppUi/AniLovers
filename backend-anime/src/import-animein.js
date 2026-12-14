@@ -3,6 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const db = require('./db');
 
+// Imports the JSON written by scripts/fetch_animein.py (or any list with the
+// same shape) into series + episodes. Video links are kept in episodes.video_url
+// so the app can play them.
 function loadInput(file) {
   const raw = fs.readFileSync(file, 'utf8');
   const parsed = JSON.parse(raw);
@@ -16,30 +19,35 @@ function loadInput(file) {
 function upsertSeries(item) {
   const title = item.title || item.name || 'Untitled';
   const synopsis = item.synopsis || item.description || item.summary || '';
-  const coverUrl = item.cover_url || item.coverUrl || item.image || item.thumbnail || '';
+  const coverUrl = item.cover_url || item.coverUrl || item.image_cover || item.image_poster || item.image || '';
   const status = item.status || 'ongoing';
   const type = item.type || 'TV';
+  const genres = item.genres || item.genre || '';
+  const rating = String(item.rating || item.score || '');
+  const studio = item.studio || '';
 
   const existing = db.prepare('SELECT id FROM series WHERE title=?').get(title);
   let seriesId;
   if (existing) {
-    db.prepare('UPDATE series SET synopsis=?, cover_url=?, status=?, type=? WHERE id=?')
-      .run(synopsis, coverUrl, status, type, existing.id);
+    db.prepare('UPDATE series SET synopsis=?, cover_url=?, status=?, type=?, genres=?, rating=?, studio=? WHERE id=?')
+      .run(synopsis, coverUrl, status, type, genres, rating, studio, existing.id);
     seriesId = existing.id;
     db.prepare('DELETE FROM episodes WHERE series_id=?').run(seriesId);
   } else {
-    const r = db.prepare('INSERT INTO series (title, synopsis, cover_url, status, type) VALUES (?,?,?,?,?)')
-      .run(title, synopsis, coverUrl, status, type);
+    const r = db.prepare('INSERT INTO series (title, synopsis, cover_url, status, type, genres, rating, studio) VALUES (?,?,?,?,?,?,?,?)')
+      .run(title, synopsis, coverUrl, status, type, genres, rating, studio);
     seriesId = r.lastInsertRowid;
   }
 
   const episodes = Array.isArray(item.episodes) ? item.episodes : [];
-  const insEp = db.prepare('INSERT INTO episodes (series_id, number, title, video_url) VALUES (?,?,?,?)');
+  const insEp = db.prepare('INSERT INTO episodes (series_id, number, title, video_url, referer) VALUES (?,?,?,?,?)');
   for (const ep of episodes) {
     const number = Number(ep.number || ep.index || ep.episode || 0) || 0;
     const epTitle = ep.title || ep.name || ('Episode ' + number);
     const videoUrl = ep.video_url || ep.videoUrl || ep.url || ep.stream || '';
-    insEp.run(seriesId, number, epTitle, videoUrl);
+    // Some hosts only answer when the Referer header is set.
+    const referer = ep.referer || ep.referrer || '';
+    insEp.run(seriesId, number, epTitle, videoUrl, referer);
   }
   return { seriesId, title, episodes: episodes.length };
 }

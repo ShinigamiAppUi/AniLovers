@@ -17,6 +17,8 @@
 const APP_VERSION = '1.3.3';
 const RULES_VERSION = 1;
 
+const { levelingOf } = require('../leveling');
+
 module.exports = function registerHomeRoutes(app, ctx) {
   const { db, ok, fail, parseBody, authMiddleware } = ctx;
 
@@ -49,7 +51,7 @@ module.exports = function registerHomeRoutes(app, ctx) {
       photo: u.avatar_url || null,
       vip: !!u.vip,
       level: u.level || 1,
-      rank: null,
+      rank: levelingOf(u).rank,
       roles: role !== 'user' ? [role] : [],
       avatar_frame: null,
       family: null,

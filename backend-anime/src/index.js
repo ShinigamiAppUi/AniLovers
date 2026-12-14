@@ -122,7 +122,7 @@ app.post('/auth/register', (req, res) => {
   if (!username) return fail(res, 400, 'username required');
   try {
     const hash = bcrypt.hashSync(password || 'password123', 10);
-    const r = db.prepare('INSERT INTO users (username,email,password_hash,display_name) VALUES (?,?,?,?)')
+    const r = db.prepare("INSERT INTO users (username,email,password_hash,display_name,rank) VALUES (?,?,?,?,'F')")
       .run(username, email || (username + '@animelovers.id'), hash, username);
     const user = db.prepare('SELECT * FROM users WHERE id=?').get(r.lastInsertRowid);
     ok(res, { token: signToken(user), user: { id: user.id, username: user.username } });
@@ -132,10 +132,18 @@ app.post('/auth/register', (req, res) => {
 });
 
 // ---- users ----
+// Level and rank both come from the users row; see leveling.js.
+const { levelingOf } = require('./leveling');
+
+function levelingFor(userId) {
+  return levelingOf(db.prepare('SELECT level, exp, rank FROM users WHERE id=?').get(userId));
+}
+
 app.get('/users/profile', authMiddleware, (req, res) => {
-  const user = db.prepare('SELECT id,username,display_name,bio,avatar_url,vip,created_at FROM users WHERE id=?').get(req.user.id);
+  const user = db.prepare('SELECT id,username,display_name,bio,avatar_url,vip,level,exp,rank,created_at FROM users WHERE id=?').get(req.user.id);
   if (!user) return fail(res, 404, 'not found');
-  ok(res, { data: user, user });
+  const rank = levelingOf(user).rank;
+  ok(res, { data: { ...user, rank }, user: { ...user, rank } });
 });
 app.put('/users/profile', authMiddleware, (req, res) => {
   const b = parseBody(req);
@@ -147,18 +155,129 @@ app.put('/users/profile', authMiddleware, (req, res) => {
 app.get('/users/me/permissions', authMiddleware, (req, res) => ok(res, { data: { permissions: ['user'] } }));
 app.get('/users/settings', authMiddleware, (req, res) => ok(res, { data: {} }));
 app.put('/users/settings', authMiddleware, (req, res) => ok(res));
-app.get('/users/leveling/profile', authMiddleware, (req, res) => ok(res, { data: { level: 1, exp: 0 } }));
+app.get('/users/leveling/profile', authMiddleware, (req, res) => ok(res, { data: levelingFor(req.user.id) }));
 app.get('/users/leveling/quests', authMiddleware, (req, res) => ok(res, { data: [] }));
 app.post('/users/leveling/quests/progress', authMiddleware, (req, res) => ok(res));
-app.get('/users/leveling/leaderboard', (req, res) => ok(res, { data: [] }));
-app.get('/users/leveling/exp', authMiddleware, (req, res) => ok(res, { data: { exp: 0 } }));
+app.get('/users/leveling/leaderboard', (req, res) => {
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 50);
+  const rows = db.prepare('SELECT id, username, display_name, avatar_url, level, exp, rank FROM users ORDER BY exp DESC, level DESC, id ASC LIMIT ?').all(limit);
+  const data = rows.map((u, index) => ({
+    position: index + 1,
+    uid: u.id,
+    name: u.display_name || u.username,
+    photo: u.avatar_url || null,
+    level: Math.max(Number(u.level) || 1, 1),
+    exp: Number(u.exp) || 0,
+    total_exp: Number(u.exp) || 0,
+    rank: levelingOf(u).rank,
+  }));
+  ok(res, { data, items: data });
+});
+app.get('/users/leveling/exp', authMiddleware, (req, res) => ok(res, { data: { exp: levelingFor(req.user.id).exp } }));
+
+// Genre list for the home screen. Genres are stored comma separated on series.
+app.get('/genres', (req, res) => {
+  const rows = db.prepare("SELECT genres FROM series WHERE genres IS NOT NULL AND genres != ''").all();
+  const counts = new Map();
+  rows.forEach((row) => {
+    String(row.genres).split(',').forEach((raw) => {
+      const name = raw.trim();
+      if (name) counts.set(name, (counts.get(name) || 0) + 1);
+    });
+  });
+  const data = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name, count], index) => ({ id: index + 1, name, series_count: count }));
+  ok(res, { data, items: data });
+});
+
+// Karakter.AI list.
+app.get('/characters', (req, res) => {
+  const rows = db.prepare('SELECT id, name, avatar_url, tagline FROM ai_characters WHERE active=1 ORDER BY sort ASC, id ASC').all();
+  const data = rows.map((r) => ({ id: r.id, name: r.name, avatar_url: r.avatar_url || null, tagline: r.tagline || '' }));
+  ok(res, { data, items: data });
+});
+// Beranda cards the app used to hardcode: notice, quick chips, room tiles,
+// promo banner and the VIP strip. One row per slot in `home_cards`.
+app.get('/home/cards', (req, res) => {
+  const data = {};
+  db.prepare('SELECT slot, data_json FROM home_cards WHERE active=1 ORDER BY sort ASC, slot ASC').all()
+    .forEach((row) => {
+      try {
+        data[row.slot] = JSON.parse(row.data_json);
+      } catch (e) {
+        // A broken row must not take the whole endpoint down.
+      }
+    });
+  ok(res, { data });
+});
 app.get('/users/leveling/checkin', authMiddleware, (req, res) => ok(res, { data: { checked: true } }));
-app.get('/users/leveling/rank', authMiddleware, (req, res) => ok(res, { data: { rank: 'Bronze' } }));
+app.get('/users/leveling/rank', authMiddleware, (req, res) => {
+  const info = levelingFor(req.user.id);
+  ok(res, { data: { rank: info.rank, level: info.level } });
+});
 app.get('/users/leveling/ledger', authMiddleware, (req, res) => ok(res, { data: [] }));
 app.get('/users/series-subscriptions', authMiddleware, (req, res) => ok(res, { data: [] }));
 app.get('/users/social-media', authMiddleware, (req, res) => ok(res, { data: {} }));
 app.get('/users/bg-komentar', authMiddleware, (req, res) => ok(res, { data: {} }));
-app.get('/users/recap', authMiddleware, (req, res) => ok(res, { data: {} }));
+// Rekap Aktivitas: watch history, genre and activity counts for one period.
+app.get('/users/recap', authMiddleware, (req, res) => {
+  const QUIET = 0;
+  const period = String(req.query.period || 'week') === 'month' ? 'month' : 'week';
+  const days = period === 'month' ? 30 : 7;
+  const now = Date.now();
+  const since = now - days * 86400000;
+  const me = req.user.id;
+  const info = levelingFor(me);
+  const user = db.prepare('SELECT * FROM users WHERE id=?').get(me) || {};
+
+  const rows = db.prepare('SELECT * FROM watch_histories WHERE user_id=? AND updated>=? ORDER BY updated DESC').all(me, since);
+  const genreCount = {};
+  const top = [];
+  rows.forEach((row) => {
+    const s = db.prepare('SELECT genres FROM series WHERE id=?').get(row.series_id);
+    String((s && s.genres) || '').split(',').map((g) => g.trim()).filter(Boolean).forEach((g) => {
+      genreCount[g] = (genreCount[g] || 0) + 1;
+    });
+    top.push({
+      series_id: row.series_id,
+      title: row.judul || '',
+      cover: row.cover || null,
+      episodes: 1,
+    });
+  });
+
+  const count = (sql) => db.prepare(sql).get(me).n;
+  const iso = (t) => new Date(t).toISOString().slice(0, 10);
+
+  return ok(res, {
+    data: {
+      period,
+      days,
+      start: iso(since),
+      end: iso(now),
+      name: user.display_name || user.username || '',
+      avatar_url: user.avatar_url || null,
+      level: info.level,
+      rank: info.rank,
+      episode_count: rows.length,
+      series_count: rows.length,
+      top_series: top.slice(0, 5),
+      genres: Object.entries(genreCount)
+        .map(([name, n]) => ({ name, count: n }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 5),
+      activity: {
+        exp: info.exp,
+        comments: count('SELECT COUNT(*) AS n FROM comments WHERE user_id=?'),
+        loves: count('SELECT COUNT(*) AS n FROM timeline_reactions WHERE user_id=?'),
+        chats: count('SELECT COUNT(*) AS n FROM dm_messages WHERE sender_id=?'),
+        voice: QUIET,
+        games: QUIET,
+      },
+    },
+  });
+});
 app.get('/users/recommendations', authMiddleware, (req, res) => ok(res, { data: [] }));
 app.get('/users/theme-preferences', authMiddleware, (req, res) => ok(res, { data: {} }));
 app.put('/users/theme-preferences', authMiddleware, (req, res) => ok(res));

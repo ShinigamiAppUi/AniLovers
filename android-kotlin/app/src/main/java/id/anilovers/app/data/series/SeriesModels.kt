@@ -11,7 +11,39 @@ data class SeriesItem(
     @SerialName("cover_url") val coverUrl: String? = null,
     val status: String? = null,
     val type: String? = null,
+    val genres: String? = null,
+    val rating: String? = null,
+    val studio: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+) {
+    /** Genres arrive as one comma separated string. */
+    val genreList: List<String>
+        get() = genres.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+@Serializable
+data class EpisodeItem(
+    val id: Int = 0,
+    @SerialName("series_id") val seriesId: Int = 0,
+    val number: Int = 0,
+    val title: String? = null,
+    @SerialName("video_url") val videoUrl: String? = null,
+    /** Sent as the Referer header; some stream hosts require it. */
+    val referer: String? = null,
+)
+
+@Serializable
+data class SeriesItemResponse(
+    val ok: Boolean = false,
+    val data: SeriesItem? = null,
+    val series: SeriesItem? = null,
+)
+
+@Serializable
+data class EpisodeListResponse(
+    val ok: Boolean = false,
+    val data: List<EpisodeItem> = emptyList(),
+    val episodes: List<EpisodeItem> = emptyList(),
 )
 
 @Serializable
