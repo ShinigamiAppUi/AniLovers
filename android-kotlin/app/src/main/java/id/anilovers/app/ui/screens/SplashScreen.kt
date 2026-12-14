@@ -20,15 +20,16 @@ import androidx.compose.ui.unit.dp
 import id.anilovers.app.AniLoversApp
 import kotlinx.coroutines.delay
 
-/** Reads the stored token, then reports whether the user is logged in. */
+/** Reads the stored token and the first-run flag, then reports both. */
 @Composable
-fun SplashScreen(onReady: (loggedIn: Boolean) -> Unit) {
+fun SplashScreen(onReady: (loggedIn: Boolean, onboardingSeen: Boolean) -> Unit) {
     val app = LocalContext.current.applicationContext as AniLoversApp
 
     LaunchedEffect(Unit) {
         val token = app.graph.tokenStore.currentToken()
+        val onboardingSeen = app.graph.tokenStore.onboardingSeen()
         delay(400)
-        onReady(!token.isNullOrBlank())
+        onReady(!token.isNullOrBlank(), onboardingSeen)
     }
 
     Box(

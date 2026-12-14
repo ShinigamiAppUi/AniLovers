@@ -1,6 +1,7 @@
 package id.anilovers.app.core.store
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -17,6 +18,7 @@ class TokenStore(private val context: Context) {
     private val tokenKey = stringPreferencesKey("token")
     private val uidKey = intPreferencesKey("uid")
     private val nameKey = stringPreferencesKey("name")
+    private val onboardingKey = booleanPreferencesKey("onboarding_seen")
 
     val token: Flow<String?> = context.sessionDataStore.data.map { it[tokenKey] }
     val userName: Flow<String?> = context.sessionDataStore.data.map { it[nameKey] }
@@ -32,6 +34,13 @@ class TokenStore(private val context: Context) {
     suspend fun currentToken(): String? = context.sessionDataStore.data.first()[tokenKey]
 
     suspend fun currentUid(): Int? = context.sessionDataStore.data.first()[uidKey]
+
+    /** True after the disclaimer and the tour are done. */
+    suspend fun onboardingSeen(): Boolean = context.sessionDataStore.data.first()[onboardingKey] ?: false
+
+    suspend fun setOnboardingSeen() {
+        context.sessionDataStore.edit { it[onboardingKey] = true }
+    }
 
     suspend fun clear() {
         context.sessionDataStore.edit { it.clear() }
