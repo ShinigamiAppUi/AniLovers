@@ -8,6 +8,14 @@ const { signToken, authMiddleware } = require('./auth');
 const { decryptOpenSslSalted, encryptOpenSslSalted, HANDSHAKE_PASSWORD } = require('./crypto');
 const { createSession, getSession, encrypt: encryptSession, decrypt: decryptSession } = require('./sessionCrypto');
 
+// Status for an unknown encryption session. Default 428: services/api_client.dart
+// only re-handshakes on 428 with a plain body, while 401 makes the app log out.
+// Set ENC_SESSION_UNKNOWN_STATUS=401 if you want the logout behavior.
+const ENC_SESSION_UNKNOWN_STATUS = (() => {
+  const raw = parseInt(process.env.ENC_SESSION_UNKNOWN_STATUS || '', 10);
+  return Number.isFinite(raw) && raw >= 400 && raw <= 599 ? raw : 428;
+})();
+
 const app = express();
 app.get('/health', (req, res) => res.json({ ok: true, service: 'anime-lovers-backend' }));
 app.use(cors());
@@ -26,6 +34,12 @@ app.use((req, res, next) => {
   const sessionId = req.headers['x-enc-session'];
   if (encVer === '3' && sessionId) {
     const sess = getSession(sessionId);
+    if (!sess) {
+      // Unknown encryption session (e.g. backend restarted). The app only
+      // re-handshakes when it sees HTTP 428 with a plain (not encrypted) body,
+      // see services/api_client.dart. A 401 would log the user out instead.
+      return res.status(ENC_SESSION_UNKNOWN_STATUS).json({ ok: false, plainResponse: true, error: 'enc_session_unknown' });
+    }
     if (sess) {
       req.encSession = sess.id;
       if (typeof req.body === 'string' && req.body.trim()) {
@@ -141,7 +155,6 @@ app.get('/users/leveling/exp', authMiddleware, (req, res) => ok(res, { data: { e
 app.get('/users/leveling/checkin', authMiddleware, (req, res) => ok(res, { data: { checked: true } }));
 app.get('/users/leveling/rank', authMiddleware, (req, res) => ok(res, { data: { rank: 'Bronze' } }));
 app.get('/users/leveling/ledger', authMiddleware, (req, res) => ok(res, { data: [] }));
-app.get('/users/search-history', authMiddleware, (req, res) => ok(res, { data: [] }));
 app.get('/users/series-subscriptions', authMiddleware, (req, res) => ok(res, { data: [] }));
 app.get('/users/social-media', authMiddleware, (req, res) => ok(res, { data: {} }));
 app.get('/users/bg-komentar', authMiddleware, (req, res) => ok(res, { data: {} }));
@@ -194,43 +207,33 @@ app.post('/komentar', authMiddleware, (req, res) => {
   ok(res);
 });
 app.get('/komentar/:id/balasan', (req, res) => ok(res, { data: [] }));
-app.get('/timeline/comments', (req, res) => ok(res, { data: [] }));
-app.post('/timeline/comments', authMiddleware, (req, res) => ok(res));
 app.get('/comments', (req, res) => ok(res, { data: [] }));
 
-// ---- friends ----
-app.get('/friends', authMiddleware, (req, res) => {
-  const rows = db.prepare('SELECT * FROM friends WHERE user_id=? OR friend_id=?').all(req.user.id, req.user.id);
-  ok(res, { data: rows });
-});
-app.get('/friends/pending', authMiddleware, (req, res) => ok(res, { data: [] }));
-app.get('/friends/sent', authMiddleware, (req, res) => ok(res, { data: [] }));
-app.post('/friends/request', authMiddleware, (req, res) => {
-  const b = parseBody(req);
-  db.prepare('INSERT INTO friends (user_id,friend_id,status) VALUES (?,?,?)').run(req.user.id, b.friend_id || b.userId, 'pending');
-  ok(res);
-});
-app.post('/friends/accept', authMiddleware, (req, res) => ok(res));
-app.post('/friends/decline', authMiddleware, (req, res) => ok(res));
-app.post('/friends/reject', authMiddleware, (req, res) => ok(res));
+// ---- home screen groups: app-config, notifications, home-banners, timeline, search ----
+require('./routes/home')(app, { db, ok, list, fail, parseBody, authMiddleware });
 
-// ---- chat ----
-app.get('/chat', (req, res) => ok(res, { data: [] }));
-app.get('/public-chats', (req, res) => {
-  const rows = db.prepare('SELECT * FROM chat_messages WHERE room=? ORDER BY id DESC LIMIT 50').all('public');
-  ok(res, { data: rows, items: rows });
-});
-app.get('/public-chats/ticker', (req, res) => ok(res, { data: [] }));
-app.post('/chat', authMiddleware, (req, res) => {
-  const b = parseBody(req);
-  db.prepare('INSERT INTO chat_messages (room,user_id,body) VALUES (?,?,?)').run(b.room || 'public', req.user.id, b.body || b.message || '');
-  ok(res);
-});
-app.post('/public-chats', authMiddleware, (req, res) => {
-  const b = parseBody(req);
-  db.prepare('INSERT INTO chat_messages (room,user_id,body) VALUES (?,?,?)').run('public', req.user.id, b.body || b.message || '');
-  ok(res);
-});
+// ---- library groups: histories, pins, blocks ----
+require('./routes/histories')(app, { db, ok, fail, parseBody, authMiddleware });
+require('./routes/pins')(app, { db, ok, fail, parseBody, authMiddleware });
+require('./routes/blocks')(app, { db, ok, fail, parseBody, authMiddleware });
+
+// ---- payment, calls, voice ----
+require('./routes/payment')(app, { db, ok, fail, parseBody, authMiddleware });
+require('./routes/calls')(app, { db, ok, fail, parseBody, authMiddleware });
+require('./routes/voice')(app, { db, ok, fail, parseBody, authMiddleware });
+
+// ---- chat, friends ----
+require('./routes/chat')(app, { db, ok, fail, parseBody, authMiddleware });
+require('./routes/friends')(app, { db, ok, fail, parseBody, authMiddleware });
+
+// ---- families, cs, moderation, sticker-packs ----
+require('./routes/families')(app, { db, ok, fail, parseBody, authMiddleware });
+require('./routes/cs')(app, { db, ok, fail, parseBody, authMiddleware });
+require('./routes/moderation')(app, { db, ok, fail, parseBody, authMiddleware });
+require('./routes/sticker-packs')(app, { db, ok, fail, authMiddleware });
+
+// ---- uploads: upload/image, upload/audio (+ /uploads static files) ----
+require('./routes/upload')(app, { ok, fail, parseBody, authMiddleware });
 
 // ---- honest 404 for everything else ----
 app.all('*', (req, res) => {

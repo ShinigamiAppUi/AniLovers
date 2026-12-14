@@ -4,5 +4,6 @@ node_modules/
 *.db-wal
 *.log
 backend-anime/data/*.fetched.json
+backend-anime/uploads/
 flutter-app/native/
 android-app/resources/classes.dex

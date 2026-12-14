@@ -1,7 +1,7 @@
 const db = require('./db');
 const bcrypt = require('bcryptjs');
 
-db.exec('DELETE FROM users; DELETE FROM series; DELETE FROM episodes; DELETE FROM comments; DELETE FROM chat_messages;');
+db.exec('DELETE FROM users; DELETE FROM series; DELETE FROM episodes; DELETE FROM comments; DELETE FROM public_chats;');
 
 const hash = bcrypt.hashSync('password123', 10);
 const insUser = db.prepare('INSERT INTO users (username,email,password_hash,display_name,vip) VALUES (?,?,?,?,?)');
@@ -17,7 +17,7 @@ insEp.run(s1, 1, 'Episode 1', '');
 insEp.run(s1, 2, 'Episode 2', '');
 insEp.run(s2, 1, 'Movie', '');
 
-const insChat = db.prepare('INSERT INTO chat_messages (room,user_id,body) VALUES (?,?,?)');
-insChat.run('public', 1, 'Halo dari backend baru!');
+const insChat = db.prepare("INSERT INTO public_chats (user_id,channel,body,created_at) VALUES (?,?,?,?)");
+insChat.run(1, '1', 'Halo dari backend baru!', new Date().toISOString());
 
 console.log('Seeded anime-lovers backend.');

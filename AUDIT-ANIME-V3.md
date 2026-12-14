@@ -1,0 +1,453 @@
+# Audit: File Drive vs `flutter-app/` di Repo
+
+Tanggal: 13 Desember 2026
+Sumber: `https://drive.google.com/file/d/1iKzQbO1jUPvoju0MQKoETIbIYmqBNTxQ`
+
+## 1. Identitas file yang diaudit
+
+File Drive itu XAPK (zip, 44.383.890 byte), bukan APK tunggal:
+
+| Item | Nilai |
+|---|---|
+| Package | `com.aniverseid.animelovers` |
+| Nama / versi | Anime Lovers V3 / 1.3.3 (versionCode 61) |
+| minSdk / targetSdk | 24 / 36 |
+| Split | base, `config.arm64_v8a`, `config.en`, `config.mdpi`, `config.zh` |
+| `libapp.so` | 16.516.016 byte (arm64-v8a) |
+| `libflutter.so` | 11.317.744 byte |
+
+Ini aplikasi Flutter. Kode Dart-nya sudah di-AOT jadi `libapp.so`, jadi tidak ada source
+Dart asli di dalam file.
+
+## 2. Hasil banding dengan repo
+
+Semua perbandingan di bawah ini dijalankan langsung: file Drive diunduh, diekstrak, lalu
+dibandingkan byte-per-byte dan string-per-string dengan `flutter-app/`.
+
+### Sama
+
+- `manifest.json` identik (hanya `total_size` yang tidak ikut disalin ke repo).
+- 41 file di `assets/flutter_assets/` punya MD5 yang sama persis dengan salinan repo.
+  Termasuk font, gambar, shader, `AssetManifest.bin`, `FontManifest.json`, `NOTICES.Z`.
+- Repo hanya menambah 2 file di luar isi aset: `icon.png` dan `manifest.json` (level XAPK).
+- 345 library Dart yang direferensikan `libapp.so` (`package:animelovers/...`) semuanya
+  punya file di `flutter-app/src`. Tidak ada satu pun yang hilang.
+- 306 string literal di `flutter-app/src/config/api_config.dart` semuanya ada di
+  `libapp.so`. Tidak ada endpoint karangan.
+- Header protokol sama: `Authorization`, `Bearer `, `X-Enc-Ver`, `X-Enc-Session`.
+
+### Beda / kurang
+
+| Temuan | Dampak |
+|---|---|
+| Endpoint `music/crescendo-encrypted` ada di `libapp.so` tapi tidak ada di dump repo | 1 endpoint terlewat |
+| Referensi aset `assets/images/hewo.png` tidak muncul di dump | file asetnya tetap ada di repo, jadi aman |
+| 8 file repo (`chat_media`, `moderation_service`, `story_composer_page`, dll.) tidak muncul sebagai URL library terpisah | kodenya tetap ada di binary, bukan karangan |
+
+### Kesimpulan yang penting
+
+Repo **bukan** aplikasi yang bisa di-build. `flutter-app/src/` adalah pseudo-assembly hasil
+blutter (satu file per library, isinya instruksi ARM), bukan kode Dart. Jadi:
+
+- Isi aplikasi (aset, manifest, daftar library, nama kelas/fungsi, string) = **persis**.
+- Source code yang bisa `flutter build apk` = **tidak ada**. Membangun ulang aplikasi
+  berarti menulis ulang semua layar, model, dan service.
+- Base URL **hardcoded** `https://api.animeverse.id` di `ApiConfig::v2`, tanpa setting
+  override. Jadi backend sendiri tidak bisa dipakai hanya dengan ubah konfigurasi.
+
+## 3. Backend sendiri vs kebutuhan aplikasi
+
+Aplikasi memanggil **148 path** (`/api/v1/...`). Saat audit, `backend-anime` punya **45 route**.
+**112 path aplikasi belum punya route.** Dari 45 route itu, **25 masih stub** yang
+mengembalikan `{ data: [] }` atau `ok(res)` kosong. Lihat bagian pembaruan di bawah:
+65 route baru sudah ditambahkan untuk 5 grup.
+
+Grup yang belum ada sama sekali:
+
+- `payment/iap/verify`, `payment/products`, `payment/request`, `payment/invoice/`
+- `calls/*`, `voice/*` (room, stage, mute, ban, poll, games)
+- `families/*`, `cs/*` (ticket, inbox)
+- `moderation/*` (ban, mute, unban, users)
+- `timeline/*` (post, story, highlight, close-friends, video, music, report, rules)
+- `pins/*`, `pin-categories/*`, `sticker-packs/*`, `avatar-frames/*`, `vip-gifts/*`
+- `blocks/*`, `giveaways/*` (sebagian), `theme-preferences/purchases`
+- `upload/image`, `upload/audio`, `notifications`, `home-banners/*`
+- `app-config`, `client-config`, `ads/events`, `badges`, `histories/*`, `webapps/*`
+
+### Pembaruan 13 Desember 2026: 5 grup pertama sudah dibuat
+
+`backend-anime/src/routes/home.js` menambah **65 route** untuk grup yang dipakai layar utama.
+Semua route di bawah ini sudah dites dengan `curl` di server lokal (bukan lewat aplikasi):
+
+- **app-config**: `GET /app-config`, `GET /app-config/:key`, `GET /client-config`
+- **notifications**: `GET /notifications` (filter kategori, `unread_count`),
+  `POST /notifications/read`, `POST /notifications/:id/read`. Notifikasi baru dibuat otomatis
+  saat ada komentar, reaksi, share, dan postingan teman.
+- **home-banners**: `GET /home-banners`, `GET /home-banners/:id`, `POST /home-banners/:id/event`
+  (impresi/klik dicatat).
+- **timeline**: feed, post (buat/lihat/ubah/hapus), komentar dan balasan, reaksi, simpan,
+  share, poll dan voting, laporan, pin, daftar tersimpan, config dan aturan, story
+  (buat/bar/arsip/lihat/penonton), highlight, video, musik, close-friends, postingan per user.
+- **search**: `GET /search` (paging, `meta.total_items`), `GET /search/users`,
+  serta `GET`/`POST /users/search-history` (tambah, hapus, kosongkan).
+
+Tabel baru di `src/db.js`: `notifications`, `home_banners`, `home_banner_events`,
+`timeline_posts`, `timeline_comments`, `timeline_reactions`, `timeline_poll_votes`,
+`timeline_saves`, `timeline_stories`, `timeline_story_views`, `timeline_highlights`,
+`timeline_videos`, `timeline_tracks`, `timeline_close_friends`, `search_history`,
+plus kolom `users.rules_accepted`.
+
+### Revisi: bentuk balasan dicocokkan ke kode aplikasi
+
+Pemeriksaan ulang menemukan 4 hal yang tidak cocok dengan yang dibaca aplikasi,
+dan semuanya sudah diperbaiki:
+
+1. **`app-config` dan `client-config` dipanggil dengan POST** (body `{token}`), bukan
+   hanya GET. Bentuk `data` keduanya berbeda:
+   - `app-config` → **List**. `AppConfigService.fetchV2` bertipe `Future<List>`, hanya
+     memeriksa `data is List`, lalu mengembalikan list itu apa adanya. Di
+     `pages/splashscreen.dart` snapshot-nya `AsyncSnapshot<List<dynamic>>` dan tidak
+     ada satu pun akses ke elemennya (isi list tidak dibaca). Jadi `data: [ {...config} ]`
+     sudah cukup, bukan map key/value.
+   - `client-config` → **Map**. `fetchVersionConfig` dan `WatchService.iklanEpisode`
+     menolak kalau `data` bukan Map. Map ini yang dibaca splashcreen: `maintenance`,
+     `maintenanceMessage`, `administrator`, `banned`, dan map bersarang `appConfig`
+     (berisi `reviewMode`, `seriesColor`, `homeStory`, `recapBanner`, `voiceChatCards`,
+     `calls`) yang disimpan ke SharedPreferences kunci `appConfig`.
+   Sebelumnya kedua route membalas List; `client-config` sudah dibetulkan jadi Map.
+2. **Timeline, story, komentar, dan daftar tersimpan** membaca `data` sebagai **Map**
+   (`items`, `next_before_id`, `has_more`, `has_more_before`), bukan List.
+   Sudah diubah sesuai `TimelineFeedPage`, `TimelineCommentsPage`,
+   `TimelineReactorsPage`, `StoryReelData`, `StoryBar`, dan `StoryArchiveResult`.
+3. **Riwayat pencarian** memakai tiga panggilan: `POST {q}` untuk tambah,
+   `DELETE /users/search-history/{q}` untuk hapus satu, dan
+   `DELETE /users/search-history` untuk kosongkan. Ketiganya sudah ada.
+4. **Field model** disesuaikan: author memakai `photo` (bukan `avatar_url`),
+   reaksi berbentuk `{counts,total,top}`, poll memakai `total`, story memakai
+   `url`/`thumb_url`/`seen`/`view_count`, music track memakai `artwork`/`audio_url`.
+
+### Perbaikan review: `appConfig` bersarang, `minSdkForBlur`, `upload/*`
+
+Pemeriksaan ulang `splashscreen.dart` menemukan dua kekurangan yang sudah dibetulkan:
+
+1. `_applyConfig` membaca `config['appConfig']` (Map) lalu menyimpannya sebagai JSON ke
+   SharedPreferences kunci `appConfig`. Layar splash membaca `administrator`, `banned`,
+   `maintenance`, dan `maintenanceMessage` **dari map itu**, bukan dari `data` paling luar.
+   Jadi `app-config` (elemen List) harus punya `appConfig: {...}` bersarang. Tanpa itu layar
+   blokir dan perawatan tidak pernah muncul. Sudah ditambahkan, termasuk di `client-config`.
+   Nilainya string dan dibandingkan dengan `"true"`, jadi `"false"` = mati.
+2. `utils/glass_config.dart` membaca `client-config` → `data['minSdkForBlur']` sebagai `int?`
+   (default 32). Sudah ditambahkan sebagai angka 32.
+
+### Upload: `upload/image` dan `upload/audio`
+
+Kontrak dari aplikasi:
+
+- `POST upload/image?purpose=...` → multipart, satu bagian bernama `image`,
+  header `Authorization: Bearer`. Balasan dibaca `data['url']` sebagai String tidak kosong;
+  kalau bukan, hasilnya `null`.
+- `POST upload/audio?purpose=...` → multipart, satu bagian bernama `audio`. Balasan dibaca
+  `data['url']`; kalau bukan String tidak kosong, app melempar
+  `ApiException("Gagal mengunggah pesan suara.")`.
+
+Karena itu kedua route membalas `data: { url: "<url absolut>" }` (plus `path`, `filename`,
+`size`, `mime`, `purpose`, `created_at`). File disimpan di `backend-anime/uploads/images`
+dan `uploads/audio`, lalu disajikan di `/uploads/...`. Batas ukuran lewat env
+`UPLOAD_MAX_IMAGE_MB` (default 8) dan `UPLOAD_MAX_AUDIO_MB` (default 20); file lebih besar
+dapat 413. Token wajib: tanpa token hasilnya 401. Selain multipart, route juga menerima
+body JSON base64 (`{"image":"data:image/png;base64,..."}`) dan body biner mentah.
+
+### Histories, pins, blocks: bentuk balasan dari kode aplikasi
+
+Tiga grup ini sekarang ada di `src/routes/histories.js`, `src/routes/pins.js`, dan
+`src/routes/blocks.js`.
+
+- **histories**
+  - `POST histories?light=1` (body `series_id`, `judul`, `cover`, `url`, `lastEpsHistory`,
+    `lastEpsId`, `episodes`, `durationWatch`, `durationFull`) → balasan Map dengan
+    `success: true`; `addV2` hanya membaca bool itu.
+  - `GET histories?page=&limit=` → `data` **Map**: kunci = id seri, nilai =
+    `{ details: {...}, updated: <ms> }`. `listFromRaw` melewati entri yang
+    `details['judul']`-nya kosong, lalu membaca `lastEpsId`, `cover`, `lastEpsHistory`,
+    `durationWatch`, `durationFull`, dan mengurutkan dengan `updated`.
+  - `POST histories/import` (body List) → `success: true`.
+  - `DELETE histories/{id}` → `success: true`. Aplikasi mengirim `Riwayat.id`, yaitu
+    `details['id']` dari balasan list. Backend mengisi `details['id']` dengan **id seri**
+    (string), jadi selalu ada dan unik per pengguna. Penghapusan mencari kolom berurutan:
+    `series_id`, lalu id baris, lalu `last_eps_id`. Tiap langkah hanya mengenai satu baris
+    dan hanya milik pengguna itu, sehingga id yang kebetulan sama dengan kolom lain tidak
+    menghapus seri lain.
+- **pins**
+  - `GET pins` → `data` harus **List**; kalau bukan, app melempar
+    `pins v2 response invalid`.
+  - `POST pins` (body `{type, series_id}`) → Map dengan `success: true` dan `data`
+    berisi pin (id, type, series_id, series, title, cover, created_at).
+  - `DELETE pins/{id}` → `success: true`.
+  - `GET/POST/PUT/DELETE pin-categories` untuk daftar, buat, ganti nama, hapus.
+- **blocks**
+  - `GET blocks` → `data` **Map** dengan `items` (List). Tiap item masuk
+    `TimelineBlockedUser.fromJson`, jadi wajib berisi `uid` (int), `name` (String),
+    `photo` (String), `created_at` (int).
+  - `POST blocks` (body `{uid}`), `DELETE blocks/{uid}`.
+
+Tabel baru: `watch_histories`, `pins`, `pin_categories`, `user_blocks`.
+
+### Sesi enkripsi tidak dikenal: balas 428, bukan 401
+
+`services/api_client.dart` hanya mengulang handshake saat balasan berstatus
+**HTTP 428** (`cmp x0, #0x1ac`) dan body-nya bukan blob terenkripsi. Status 401
+(0x191) dipakai aplikasi untuk token login yang sudah tidak berlaku, dan app akan
+meminta pengguna masuk lagi. Jadi backend sekarang membalas:
+
+```
+HTTP/1.1 428
+{ "ok": false, "plainResponse": true, "error": "enc_session_unknown" }
+```
+
+Status itu bisa diganti lewat env `ENC_SESSION_UNKNOWN_STATUS` (default `428`),
+misalnya `ENC_SESSION_UNKNOWN_STATUS=401 npm start` kalau ingin app meminta login.
+
+Catatan: jalur ini belum dites dengan APK asli. Nama field sudah dicek ke
+pseudo-assembly `flutter-app/src`, tetapi kecocokan runtime belum dibuktikan.
+
+Grup yang masih belum ada: `families/*`, `cs/*`,
+`moderation/*`, `sticker-packs/*`, `avatar-frames/*`, `vip-gifts/*`, `giveaways/*`,
+`badges`, `ads/events`, `webapps/*`.
+
+### Pembaruan 13 Desember 2026: payment, calls, voice
+
+Tiga grup baru masuk lewat `src/routes/payment.js`, `src/routes/calls.js`, dan
+`src/routes/voice.js`. Semua route sudah dites dengan `curl` di server lokal
+(bukan lewat APK).
+
+**payment** (sumber: `services/payment_service.dart`, `services/iap_service.dart`)
+
+| Route | Balasan yang dibaca app |
+|---|---|
+| `GET /payment/products` | Map, `data` harus Map; berisi `products`/`items`/`prices` |
+| `POST /payment/request` (body `product`, `method: "QRIS2"`) | `data` Map invoice gaya Tripay (lihat di bawah) |
+| `GET /payment/invoice/{id}` | `data` Map bentuk yang sama (`checkInvoice` mengembalikan null kalau bukan Map) |
+| `POST /payment/iap/verify` (body `purchase_token`) | `data` Map: `verified`, `status`, `credited`, `days`, `vip_until` |
+| `GET /payment/invoices` | riwayat invoice milik user |
+
+Bentuk invoice yang benar-benar dibaca `qris_page.dart` (dicek ulang 13 Desember
+2026): `invoice_ref` (cadangan `merchant_ref`), `status`, `amount`,
+`order_items[]` dengan `sku` (cadangan `name`), `customer_name`,
+`customer_email`, `expired_time` (unix **detik**), dan `qr_url`. Status harus
+`PAID` / `UNPAID`; nilai lain (`EXPIRED`, `FAILED`, `REFUND`) hanya untuk
+menghentikan polling. Backend sekarang mengirim semua kunci itu, plus
+`status_code` berisi status mentah.
+
+`payment/invoice/{id}/paid` hanya alat uji: menandai lunas supaya polling di
+`qris_page.dart` berhenti. Produk default: `vip_1m`, `vip_3m`, `vip_12m`.
+Verifikasi IAP bersifat idempoten: token yang sama tidak menambah hari dua kali.
+
+**calls** (sumber: `services/call/call_api.dart`)
+
+`CallApi::_run` mengambil `data` lalu membaca satu kunci Map. Semua route di
+bawah ini membalas Map dengan `data` Map berisi kunci itu:
+
+- `calls/device` (POST/DELETE, body `device_id`, `fcm_token`, `platform`, ...)
+- `calls/settings` (GET/POST/PUT, body `accept_calls`) → `accept_calls`,
+  `has_device`, `ring_seconds`
+- `calls/blocks` (GET) → `data.items` tiap item `{peer, created_at}`;
+  `POST calls/blocks` (body `uid`), `DELETE calls/blocks/{id}`
+- `calls/seen` (POST)
+- `calls/active` → `data.call` (null kalau tidak ada panggilan) + `data.join`
+- `calls` (GET riwayat) → `data.items`, `next_before_id`, `unseen_missed`
+- `calls` (POST mulai, body `callee_uid`, `kind`, `device_id`) → `data.call` + `data.join`
+- `calls/{id}` dan `calls/{id}/accept|decline|ringing|hangup|token|report` →
+  `data.call` (+ `data.join` untuk accept/hangup/token)
+
+Kunci objek panggilan yang dibaca `call_models.dart`: `id`, `kind`, `status`,
+`end_reason`, `role` (`caller`/`callee`), `caller_uid`, `callee_uid`, `peer`,
+`created_at`, `ring_expires_at`, `ringing_at`, `accepted_at`, `connected_at`,
+`ended_at`, `duration`, `accepted_device`, `server_time`. Semua waktu berupa
+detik-epoch **milidetik** (int), `duration` dalam detik. `peer` berisi `uid`,
+`name`, `photo`, `avatar_frame`. `join` berisi `url`, `token`, `room`,
+`identity`, `expires_in`; app menganggap join tidak valid kalau `url` atau
+`token` kosong. Status yang dikenal app: `ringing`, `accepted`, `ended`,
+`canceled` (satu L), `missed`, `declined`.
+
+Backend **tidak** menjalankan SFU/WebRTC, jadi audio/video belum tersambung
+walau state, room, dan token tersedia. Zona waktu `server_time`/`*_at` memakai
+milidetik; angka ini belum diuji di perangkat.
+
+**voice** (sumber: `services/voice_service.dart`, `voice_home_store.dart`, `onu_service.dart`)
+
+- `GET /voice/channels` → `data` Map berisi `channels` (List), `rules_version`,
+  `rules_accepted`, `voice_banned`, `ban_reason`, `ban_expires_at`
+- `GET /voice/rooms`, `GET /voice/rooms/{id}`, `GET/POST/DELETE /voice/channels/{id}`
+- `GET /voice/home-stages` → `data.stages`; `GET /voice/games` → `data.games`
+- `GET /voice/mutes` → `data.mutes`; `GET /voice/bans` → `data.bans`
+- `POST /voice/rules/accept` → `rules_accepted`
+- `POST /voice/leave-all`, `POST /voice/reports`, `POST /voice/stages/{id}/remind`
+- Aksi per ruang: `voice/channels/{id}/token|video-token|games|game-token|stage|
+  stage/end|moderate|hand|invite|party|party/control|pin|media|media/current|
+  media/show|media/{mid}|poll|polls|chat|chat/{mid}`
+- `voice/polls/{id}/vote|hide|close`
+
+Backend menyimpan ruangan, anggota, chat, pin, poll, media panggung, mute, ban, dan
+laporan. Realtime audio tetap butuh server signaling/SFU terpisah,
+jadi belum ada suara di aplikasi.
+
+### Protokol: cocok
+
+| Kebutuhan aplikasi | Status di backend |
+|---|---|
+| `POST /api/v1/auth/handshake` terenkripsi | ada, OpenSSL `Salted__` AES-256-CBC |
+| Balasan berisi `session_id`, `server_public_key` (32 byte), `expires_in` | sesuai |
+| Body request terenkripsi + header `X-Enc-Ver: 3`, `X-Enc-Session` | ditangani middleware |
+| Balasan terenkripsi | `res.json` dienkripsi saat sesi ditemukan |
+| `Authorization: Bearer <token>` | sesuai |
+| Envelope `ok` / `plainResponse` / `data` / `error` | sesuai |
+| Prefix `/api/v1/...` dan `/api/...` | di-strip ke root |
+
+### Risiko yang perlu diperbaiki
+
+1. **Sesi hanya di memori.** Setelah backend restart, sesi lama tidak dikenal. Middleware
+   diam-diam membiarkan body terenkripsi, lalu membalas JSON polos, padahal aplikasi
+   menunggu balasan terenkripsi. Harus balas 401 supaya aplikasi renew handshake.
+2. **`/assets/rank_frames/manifest.json`** dipanggil langsung ke `api.animeverse.id`
+   (`frame_asset_store.dart`), bukan lewat `ApiConfig`. Backend harus menyediakan path ini.
+3. **404 untuk 112 path** berarti layar terkait akan error atau kosong.
+4. **HTTP polos diblokir.** Tidak ada `usesCleartextTraffic` di manifest, dan targetSdk 36
+   memblokir cleartext secara default. Backend harus HTTPS.
+5. **Base URL hardcoded.** Pilihan realistis:
+   - patch string di `libapp.so` (panjang sama: `https://api.animeverse.id` = 25 byte),
+     lalu repack APK; atau
+   - arahkan domain `api.animeverse.id` ke server sendiri (DNS/hosts + sertifikat TLS);
+   - membangun ulang aplikasi dari pseudo-assembly = pekerjaan besar.
+
+### Pembaruan 13 Desember 2026: families, cs, moderation, sticker-packs
+
+Empat grup route baru ditambahkan. Pemeriksaan ulang dengan mata segar
+(65/65 uji `fetch` di server lokal lolos) menemukan route dan kunci yang belum
+cocok, lalu semuanya dibetulkan:
+
+| Berkas | Route | Bentuk balasan |
+|---|---|---|
+| `routes/families.js` | `GET families` (sort/page/q), `GET families/me`, `GET families/config`, `GET families/check?tag=&name=`, `GET families/:id`, `GET families/:id/members`, `GET families/:id/requests`, `GET families/:id/activity`, `POST families/:id/join`, `DELETE families/:id/join`, `POST families/:id/requests/:rid/accept|reject`, `POST families/:id/members/:uid/kick`, `POST families/:id/members/:uid/role`, `POST families/:id/transfer`, `POST families/:id/disband`, `PUT families/:id`, `POST families/leave`, `POST families/purchases`, `GET families/purchases/:id`, `POST families/purchases/:id/finalize` | `data` Map; daftar di `data.items` + `has_more`; kartu berisi `id, name, tag, description, color, emblem, exp, level, min_level, member_count, max_members, join_mode, owner_uid, created_at, week_exp`; detail menambah `owner` (person), `level_min_exp`, `next_level_exp`, `max_vices`, `effect_name`, `week_rank`, `total_rank`, `my_role`, `my_status`, `can_join`, `join_block`, `pending_count`, `tag_change_next` |
+| `routes/cs.js` | `cs/tickets` (GET list, POST buat), `cs/tickets/:id`, `cs/tickets/:id/messages` (GET/POST), `cs/tickets/:id/read`, `cs/tickets/:id/close`, `cs/inbox`, `cs/inbox/:id`, `cs/inbox/:id/status`, `cs/inbox/:id/reply`, `cs/categories`, `cs/users/:id`, `cs/users/:id/messages`, `cs/users/:id/thread` | `data` **List** untuk tickets/inbox/categories/messages, `data` Map untuk detail; `meta.total_items` ikut dikirim |
+| `routes/moderation.js` | `GET moderation/me`, `GET moderation/users/:id`, `POST moderation/ban`, `POST moderation/unban`, `POST moderation/mute`, `DELETE moderation/mute/:uid` | `data` Map: `uid`, `role`, `banned`, `is_banned`, `banned_until`, `can_ban`, `can_mute`, `muted_until`, `mute_reason`, `name_history[{old_name,new_name,vip,changed_at}]` |
+| `routes/sticker-packs.js` | `GET sticker-packs`, `GET sticker-packs/:id/items` | `data` **List** pack (id, name, thumbnail_url, created_by_uid, created_by_name, is_active, sticker_count, created_at); item sticker (id, image_url, name, tags, created_by_uid, created_by_name, is_active, created_at) |
+
+Catatan:
+
+- Tabel baru: `families`, `family_members`, `family_requests`, `family_logs`,
+  `family_purchases`, `cs_tickets`, `cs_ticket_messages`, `cs_inbox`,
+  `cs_inbox_messages`, `cs_categories`, `moderation_bans`, `moderation_mutes`,
+  `name_history`, `sticker_packs`, `stickers`.
+- Kolom `role` ditambahkan ke `users` lewat migrasi; akun `admin` otomatis berperan
+  `admin` (peran moderator: `admin`, `owner`, `moderator`, `mod`).
+- Status tiket dan inbox memakai `open`/`closed` (aplikasi membandingkan `"closed"`).
+- **Route diambil dari `ApiConfig` + potongan path di `family_service.dart`**, bukan
+  dari tebakan: `familyV2()` dipanggil dengan akhiran `/join`, `/members`,
+  `/members/{uid}/kick`, `/members/{uid}/role`, `/requests`,
+  `/requests/{rid}/accept|reject`, `/activity`, `/transfer`, `/disband`.
+  Sebelumnya route ini digabung jadi `POST/PUT/DELETE families/:id` dengan body,
+  sehingga panggilan aplikasi akan 404.
+- `GET families/config` sekarang memakai kunci `FamilyConfig` sebenarnya:
+  `enabled`, `badge_enabled`, `price`, `daily_cap`, `name_max`, `tag_max`,
+  `desc_max`, `tag_cooldown_days`, `leave_cooldown_hours`, `colors`, `emblems`,
+  dan `levels[]` (`level`, `min_exp`, `max_members`, `max_vices`, `effect`,
+  `effect_name`). Kunci lama (`create_cost`, `max_name_len`, dan sejenisnya) dibuang
+  karena tidak dibaca aplikasi.
+- `FamilyDetail` dan `FamilyCard` dibaca dari satu Map datar, jadi detail memuat
+  kunci kartu juga. `min_level`, `owner_uid`, dan `week_exp` sebelumnya tidak ada.
+- `POST families/purchases/:id/finalize` (body `name`, `tag`) adalah jalur
+  pembuatan keluarga yang dipakai aplikasi setelah QRIS. Ini menggantikan route uji
+  `POST families/purchases/:id/paid`; route uji itu dihapus.
+- Inbox CS tidak butuh route pembuatan thread sendiri: `cs_service.dart` hanya punya
+  `GET cs/inbox` (`csInboxV2`), `GET cs/inbox/{id}` (`csInboxV2ById`),
+  `PUT cs/inbox/{id}/status`, dan `POST cs/inbox/{id}/reply`. Tiket CS dibuat lewat
+  `POST cs/tickets` (`csTicketsV2`).
+- `GET cs/users/{id}/thread` mengembalikan `data` **Map** berisi `items` dan
+  `meta.total_items`, karena `userThread` membaca `data.items` dan
+  `data.meta.total_items`, lalu membalik urutannya.
+- `routes/sticker-packs.js` tidak lagi melayani `GET sticker-packs/:id`; aplikasi
+  hanya memanggil daftar pack dan `sticker-packs/{id}/items`.
+- Kunci alias yang tidak dibaca model mana pun dibuang (`ticket_id`, `code`,
+  `category_id`, `title`, `last_reply`, `sender_name`, `body`, `sticker_id`,
+  `pack_id`, `url`, `emblem_url`, dan sejenisnya).
+- Belum divalidasi ke APK; nama kunci tetap berasal dari pseudo-assembly.
+
+### Pembaruan 14 Desember 2026: chat dan friends
+
+Dua grup route baru: `src/routes/chat.js` (chat publik + DM) dan
+`src/routes/friends.js` (daftar teman dan permintaan teman). 81/81 uji `fetch`
+di server lokal lolos. Stub lama di `src/index.js` (`/chat`, `/public-chats`,
+`/friends/*`) dihapus, begitu juga tabel `chat_messages` yang tidak dibaca lagi.
+
+**Chat publik (`chat_service.dart`, layar `pages/home/global_chat_page.dart`):**
+
+| Metode | Path | Balasan yang dibaca aplikasi |
+|---|---|---|
+| GET | `public-chats?limit=&channel=&since_id=&before_id=` | `data` List + `meta.timestamp`, `meta.extra.deleted[{id, role}]`, `meta.extra.media_enabled`, `meta.extra.video_note_enabled` |
+| GET | `public-chats/ticker` | `data` List |
+| POST | `public-chats` | `success` |
+| DELETE | `public-chats/{id}` | `success`, `data.soft`, `data.deleted_by_role` |
+| POST | `public-chats/{id}/report` | `success` |
+
+Body kirim: `chat`, `media`, `media_nsfw`, `voice_url`, `voice_ms`, `voice_wave`,
+`video_note_id`, `parent_id`, `series_id`, `episode_id`, `tag`, `channel`.
+Kunci pesan: `id, uid, nama, pesan, time, media, media_nsfw, profile,
+avatar_frame, family, level, rank, roles, reply_to_id, reply_to_name,
+reply_to_text, voice_url, voice_ms, voice_wave, video_note, tag, series_id,
+episode_id, is_deleted, deleted_by_role`.
+`channel` berupa angka `1`, `2`, atau `3` (nilai lain dianggap `1`), bukan
+`umum`. Pesan yang dihapus tidak ikut di `data`; id dan peran penghapusnya
+dikirim lewat `meta.extra.deleted` sebagai `{id, role}`.
+
+**DM (`message_service.dart`, layar `dm_page.dart` dan `chat_list_page.dart`):**
+
+| Metode | Path | Balasan |
+|---|---|---|
+| GET | `messages/{uid}?page=&limit=` | `data` List + `meta.total_items` (halaman mulai dari 1) |
+| POST | `messages` | `success`, `data.id` |
+| PUT | `messages/{uid}/read` | `success` |
+| GET | `messages?box=inbox\|requests` | `data` List percakapan |
+| DELETE | `messages/{id}` | `success` |
+| POST | `messages/{id}/view-once` | `success`, `data.url` |
+| PUT | `messages/{id}/accept` | `success` |
+| DELETE | `messages/{id}/request` | `success` |
+
+Body kirim: `receiver_uid`, `message`, `media`, `voice_url`, `voice_ms`,
+`voice_wave`, `video_note_id`, `view_once_url`, `reply_to_id`.
+Kunci pesan: `id, sender_uid, receiver_uid, message, media, voice_url,
+voice_ms, voice_wave, video_note_id, video_note_thumb, view_once{opened,
+opened_at}, is_read, created_at, sent_by_name, reply_to_id, reply_to`.
+Kunci percakapan: `friend_uid, friend_name, friend_photo, last_message,
+last_media, last_time, is_read, is_request`.
+
+Pesan dari orang yang belum berteman masuk sebagai permintaan (`dm_threads`
+berstatus `request`); `PUT messages/{id}/accept` atau
+`DELETE messages/{id}/request` menutupnya.
+
+**Friends (`friendship_service.dart`, layar `friends_page.dart`):**
+
+| Metode | Path | Balasan |
+|---|---|---|
+| GET | `friends` | `data` List teman |
+| GET | `friends/pending` | `data` List permintaan masuk |
+| GET | `friends/sent` | `data` List permintaan terkirim |
+| POST | `friends/request` | `success` (body `addressee_uid`) |
+| PUT | `friends/request/{id}` | `success` (body `action`: `accept` / `reject`) |
+| DELETE | `friends/{id}` | `success` |
+| GET | `users/{uid}/friends?page=&limit=` | `data` List + `meta.total, total_pages, last_page, has_more` |
+
+Satu item teman: `id` (id persahabatan, dipakai `DELETE friends/{id}`), `uid`
+(lawan bicara), `status` (`pending` / `accepted`), `created_at`, dan
+`user {uid, name, photo, level, vip, avatar_frame}`.
+Teks galat yang dicocokkan aplikasi: `already friends`,
+`friend request already pending`, `cannot send friend request to yourself`,
+`friend request not found`, `request is not pending`,
+`friendship not found`, dan `not authorized ...`.
+
+Waktu tetap epoch milidetik (int). Belum diuji lewat APK.
+
+## 4. Yang tidak bisa diverifikasi di sini
+
+- Aplikasi tidak dijalankan, tidak di-build ulang, dan tidak dites di perangkat.
+- Backend tidak dijalankan pada audit ini (belum `npm install`).
+- Kecocokan kripto handshake hanya dinilai dari kode, bukan dari trafik aplikasi asli.
