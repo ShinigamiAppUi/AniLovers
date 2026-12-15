@@ -214,7 +214,40 @@ func withCommon(next http.Handler) http.Handler {
 }
 
 func (s *Server) Handle(pattern string, h http.HandlerFunc) {
-	s.mux.HandleFunc(pattern, h)
+	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		if !validRequest(w, r) {
+			return
+		}
+		h(w, r)
+	})
+}
+
+// validRequest applies small, endpoint-independent input checks.
+func validRequest(w http.ResponseWriter, r *http.Request) bool {
+	if len(r.URL.RawQuery) > 2048 {
+		writeJSON(w, http.StatusBadRequest, Row{"ok": false, "plainResponse": true, "error": "query too long"})
+		return false
+	}
+	numericKeys := map[string]bool{
+		"id": true, "uid": true, "user_id": true, "series_id": true,
+		"episode_id": true, "parent_id": true, "target_id": true,
+		"before": true, "after": true, "limit": true, "offset": true, "page": true,
+	}
+	for key, vals := range r.URL.Query() {
+		if !numericKeys[key] {
+			continue
+		}
+		for _, v := range vals {
+			if v == "" {
+				continue
+			}
+			if _, err := strconv.Atoi(v); err != nil {
+				writeJSON(w, http.StatusBadRequest, Row{"ok": false, "plainResponse": true, "error": "invalid " + key})
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func writeJSON(w http.ResponseWriter, status int, data Row) {
