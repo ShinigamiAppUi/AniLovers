@@ -160,12 +160,20 @@ func main() {
 		})
 	})
 
+	s.cleanupRefreshTokens()
+
 	port := env("PORT", "3002")
 	handler := withRateLimit(withCommon(withEnc(s, s.mux)))
 	log.Printf("anime-lovers backend (go) on %s", port)
 	certFile := env("TLS_CERT_FILE", "")
 	keyFile := env("TLS_KEY_FILE", "")
 	if certFile != "" && keyFile != "" {
+		if _, err := os.Stat(certFile); err != nil {
+			log.Fatalf("TLS cert not found: %v", err)
+		}
+		if _, err := os.Stat(keyFile); err != nil {
+			log.Fatalf("TLS key not found: %v", err)
+		}
 		log.Printf("TLS enabled (cert=%s)", certFile)
 		if err := http.ListenAndServeTLS(":"+port, certFile, keyFile, handler); err != nil {
 			log.Fatal(err)
@@ -293,7 +301,7 @@ func (s *Server) body(r *http.Request) Row {
 	if r.Body == nil {
 		return Row{}
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 10<<20))
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		return Row{}
 	}
@@ -303,6 +311,11 @@ func (s *Server) body(r *http.Request) Row {
 	}
 	var m Row
 	if err := json.Unmarshal([]byte(trim), &m); err == nil && m != nil {
+		for _, v := range m {
+			if s, ok := v.(string); ok && len(s) > 4096 {
+				return Row{}
+			}
+		}
 		return m
 	}
 	// A quoted JSON string, e.g. from a plain text body.
@@ -595,6 +608,10 @@ func (s *Server) revokeRefreshToken(raw string) {
 		return
 	}
 	_, _ = s.exec("UPDATE refresh_tokens SET revoked=1 WHERE token_hash=?", sha256Hex(raw))
+}
+
+func (s *Server) cleanupRefreshTokens() {
+	_, _ = s.exec("DELETE FROM refresh_tokens WHERE expires_at < ? OR revoked=1", nowIso())
 }
 
 // optionalUser returns the user id when a valid token is sent, else 0.

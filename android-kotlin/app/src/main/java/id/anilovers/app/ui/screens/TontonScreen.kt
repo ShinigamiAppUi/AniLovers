@@ -516,8 +516,11 @@ private suspend fun fetchSkipIntro(title: String, episode: Int, duration: Double
     }
 }
 
+private val malIdCache = mutableMapOf<String, Int?>()
+
 private suspend fun resolveMalId(title: String): Int? = withContext(Dispatchers.IO) {
-    try {
+    malIdCache[title]?.let { return@withContext it }
+    val result = try {
         val client = OkHttpClient()
         val encoded = java.net.URLEncoder.encode(title, "UTF-8")
         val request = Request.Builder()
@@ -534,6 +537,8 @@ private suspend fun resolveMalId(title: String): Int? = withContext(Dispatchers.
     } catch (e: Exception) {
         null
     }
+    malIdCache[title] = result
+    result
 }
 
 @Composable
