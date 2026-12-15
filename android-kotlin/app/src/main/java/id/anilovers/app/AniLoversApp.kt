@@ -7,6 +7,7 @@ import id.anilovers.app.core.store.TokenStore
 import id.anilovers.app.data.auth.AuthRepository
 import id.anilovers.app.data.discover.DiscoverRepository
 import id.anilovers.app.data.family.FamilyRepository
+import id.anilovers.app.data.friends.FriendsRepository
 import id.anilovers.app.data.history.HistoryRepository
 import id.anilovers.app.data.home.HomeRepository
 import id.anilovers.app.data.messages.MessageRepository
@@ -33,6 +34,7 @@ class AppGraph(context: Context) {
     val recapRepository = RecapRepository(api, tokenStore)
     val supportRepository = SupportRepository(api, tokenStore)
     val familyRepository = FamilyRepository(api, tokenStore)
+    val friendsRepository = FriendsRepository(api, tokenStore)
 }
 
 class AniLoversApp : Application() {

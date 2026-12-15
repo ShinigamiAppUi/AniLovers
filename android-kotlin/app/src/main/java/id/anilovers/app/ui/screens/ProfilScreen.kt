@@ -97,6 +97,7 @@ fun ProfilScreen(
     onOpenSupport: () -> Unit = {},
     onOpenVip: () -> Unit = {},
     onOpenLevel: () -> Unit = {},
+    onOpenFriends: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val scope = rememberCoroutineScope()
@@ -322,14 +323,7 @@ fun ProfilScreen(
         SectionLabel("Sosial")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MenuCard(
-                MenuEntry("Teman", "Daftar teman & permintaan pertemanan", Icons.Filled.Groups, BrandTeal) {
-                    comingSoon = MenuEntry(
-                        "Teman",
-                        "Daftar teman dan permintaan pertemanan belum tersambung di aplikasi ini.",
-                        Icons.Filled.Groups,
-                        BrandTeal,
-                    ) {}
-                },
+                MenuEntry("Teman", "Daftar teman & permintaan pertemanan", Icons.Filled.Groups, BrandTeal, onOpenFriends),
                 modifier = Modifier.weight(1f),
             )
             MenuCard(
