@@ -27,7 +27,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,11 +48,15 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.media3.common.MediaItem
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.PlayerView
+import `is`.xyz.mpv.MPV
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.series.EpisodeItem
@@ -165,7 +171,7 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
             )
         }
 
-        PlayerArea(episode = state.selected)
+        PlayerArea(episode = state.selected, seriesTitle = state.series?.title)
 
         when {
             state.loading -> Box(
@@ -219,7 +225,7 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
 }
 
 @Composable
-private fun PlayerArea(episode: EpisodeItem?) {
+private fun PlayerArea(episode: EpisodeItem?, seriesTitle: String?) {
     val url = episode?.videoUrl?.takeIf { it.isNotBlank() }
     Box(
         modifier = Modifier
@@ -238,46 +244,219 @@ private fun PlayerArea(episode: EpisodeItem?) {
             VideoPlayer(
                 url = url,
                 referer = episode?.referer,
+                seriesTitle = seriesTitle,
+                episodeNumber = episode?.number ?: 0,
                 modifier = Modifier.fillMaxSize(),
             )
         }
     }
 }
 
-/** Sends User-Agent and, when the host needs it, the Referer header. */
+/** Plays one stream with MPV (libmpv), not Media3. */
 @Composable
-private fun VideoPlayer(url: String, referer: String?, modifier: Modifier = Modifier) {
+private fun VideoPlayer(
+    url: String,
+    referer: String?,
+    seriesTitle: String?,
+    episodeNumber: Int,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
-    val player = remember(url, referer) {
-        val headers = buildMap {
-            put("User-Agent", "Mozilla/5.0 (Linux; Android 13)")
-            referer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
+    val scope = rememberCoroutineScope()
+    val mpv = remember { MPV(context, context.filesDir.path, context.cacheDir.path) }
+    var surface by remember { mutableStateOf<Surface?>(null) }
+    var initialized by remember { mutableStateOf(false) }
+    var timePos by remember { mutableStateOf<Double?>(null) }
+    var duration by remember { mutableStateOf<Double?>(null) }
+    var skipIntro by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+
+    // Initialize MPV once.
+    DisposableEffect(mpv) {
+        mpv.nativeCreate(context)
+        mpv.setOptionString("config", "yes")
+        mpv.setOptionString("config-dir", context.filesDir.path)
+        mpv.setOptionString("gpu-shader-cache-dir", context.cacheDir.path)
+        mpv.setOptionString("icc-cache-dir", context.cacheDir.path)
+        mpv.setOptionString("hwdec", "auto")
+        mpv.setOptionString("osc", "yes")
+        mpv.setOptionString("force-window", "no")
+        mpv.setOptionString("idle", "once")
+        mpv.setOptionString("user-agent", "Mozilla/5.0 (Linux; Android 13)")
+        if (!referer.isNullOrBlank()) {
+            mpv.setOptionString("referrer", referer)
         }
-        val dataSource = DefaultHttpDataSource.Factory()
-            .setDefaultRequestProperties(headers)
-            .setAllowCrossProtocolRedirects(true)
-        // DefaultMediaSourceFactory picks HLS or progressive MP4 from the URL.
-        val mediaSource = DefaultMediaSourceFactory(dataSource)
-            .createMediaSource(MediaItem.fromUri(url))
-        ExoPlayer.Builder(context).build().apply {
-            setMediaSource(mediaSource)
-            prepare()
-            playWhenReady = true
+        mpv.nativeInit()
+        initialized = true
+        onDispose {
+            runCatching { mpv.detachSurface() }
+            runCatching { mpv.nativeDestroy() }
         }
     }
-    DisposableEffect(player) {
-        onDispose { player.release() }
-    }
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            PlayerView(ctx).apply {
-                this.player = player
-                useController = true
+
+    // Observe playback progress.
+    LaunchedEffect(initialized) {
+        if (!initialized) return@LaunchedEffect
+        runCatching { mpv.observeProperty("time-pos", 4) }
+        runCatching { mpv.observeProperty("duration", 4) }
+        launch {
+            mpv.eventPropertyFlow.collect { name ->
+                when (name) {
+                    "time-pos" -> mpv.getPropertyDouble("time-pos")?.let { timePos = it }
+                    "duration" -> mpv.getPropertyDouble("duration")?.let { if (it > 0.0) duration = it }
+                }
             }
-        },
-        update = { view -> view.player = player },
-    )
+        }
+    }
+
+    // Attach surface and load the stream.
+    LaunchedEffect(initialized, surface, url) {
+        if (!initialized || surface == null) return@LaunchedEffect
+        runCatching { mpv.attachSurface(surface!!) }
+        runCatching { mpv.setOptionString("force-window", "yes") }
+        if (!referer.isNullOrBlank()) {
+            runCatching { mpv.setPropertyString("referrer", referer) }
+            runCatching { mpv.setPropertyString("http-header-fields", "Referer: $referer") }
+        }
+        runCatching { mpv.command("loadfile", url) }
+    }
+
+    // Fetch AniSkip skip intervals once we know the duration.
+    LaunchedEffect(duration, seriesTitle, episodeNumber) {
+        val d = duration
+        if (d == null || d <= 0.0 || seriesTitle.isNullOrBlank()) return@LaunchedEffect
+        val interval = withContext(Dispatchers.IO) {
+            fetchSkipIntro(seriesTitle, episodeNumber, d)
+        }
+        skipIntro = interval
+    }
+
+    Box(modifier = modifier) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                SurfaceView(ctx).apply {
+                    holder.addCallback(object : SurfaceHolder.Callback {
+                        override fun surfaceCreated(holder: SurfaceHolder) {
+                            surface = holder.surface
+                        }
+
+                        override fun surfaceChanged(
+                            holder: SurfaceHolder,
+                            format: Int,
+                            width: Int,
+                            height: Int,
+                        ) {
+                            if (initialized) {
+                                runCatching {
+                                    mpv.setPropertyString("android-surface-size", "${width}x$height")
+                                }
+                            }
+                        }
+
+                        override fun surfaceDestroyed(holder: SurfaceHolder) {
+                            surface = null
+                            if (initialized) runCatching { mpv.detachSurface() }
+                        }
+                    })
+                }
+            },
+        )
+
+        val isLoading = timePos == null || (timePos == 0.0 && (duration == null || duration == 0.0))
+        if (isLoading) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(color = BrandPurple)
+            }
+        }
+
+        val interval = skipIntro
+        val pos = timePos
+        if (interval != null && pos != null && pos in interval.first..interval.second) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(BrandPurple)
+                        .clickable {
+                            scope.launch {
+                                runCatching { mpv.setPropertyDouble("time-pos", interval.second) }
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = "Lewati Intro",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Fetches an intro interval from AniSkip, using Jikan to resolve the MAL id. */
+private suspend fun fetchSkipIntro(title: String, episode: Int, duration: Double): Pair<Double, Double>? {
+    return try {
+        val malId = resolveMalId(title) ?: return null
+        val client = OkHttpClient()
+        val url =
+            "https://api.aniskip.com/v2/skip-times/$malId/$episode" +
+                "?types[]=op&types[]=mixed-op&types[]=ed&types[]=mixed-ed&types[]=recap" +
+                "&episodeLength=${duration.toInt()}"
+        val request = Request.Builder().url(url).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            val body = response.body.string()
+            val json = org.json.JSONObject(body)
+            if (!json.optBoolean("found", false)) return null
+            val results = json.optJSONArray("results") ?: return null
+            var intro: Pair<Double, Double>? = null
+            for (i in 0 until results.length()) {
+                val item = results.getJSONObject(i)
+                val type = item.optString("skipType")
+                if (type != "op" && type != "mixed-op") continue
+                val interval = item.getJSONObject("interval")
+                val start = interval.getDouble("startTime")
+                val end = interval.getDouble("endTime")
+                if (end > start) {
+                    intro = start to end
+                    break
+                }
+            }
+            intro
+        }
+    } catch (e: Exception) {
+        null
+    }
+}
+
+private suspend fun resolveMalId(title: String): Int? = withContext(Dispatchers.IO) {
+    try {
+        val client = OkHttpClient()
+        val encoded = java.net.URLEncoder.encode(title, "UTF-8")
+        val request = Request.Builder()
+            .url("https://api.jikan.moe/v4/anime?q=$encoded&limit=1")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@withContext null
+            val body = response.body.string()
+            val json = org.json.JSONObject(body)
+            val data = json.optJSONArray("data") ?: return@withContext null
+            if (data.length() == 0) return@withContext null
+            data.getJSONObject(0).optInt("mal_id").takeIf { it > 0 }
+        }
+    } catch (e: Exception) {
+        null
+    }
 }
 
 @Composable
