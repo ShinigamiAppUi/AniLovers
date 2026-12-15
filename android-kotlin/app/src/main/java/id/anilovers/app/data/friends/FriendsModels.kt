@@ -24,6 +24,23 @@ data class FriendItem(
     val user: FriendUser = FriendUser(),
 )
 
+/** One row of GET search/users, used to send a new friend request. */
+@Serializable
+data class FriendSearchResult(
+    val uid: Int = 0,
+    val name: String = "",
+    val photo: String? = null,
+    val level: Int = 0,
+    val vip: Boolean = false,
+    val rank: String? = null,
+)
+
+@Serializable
+data class FriendSearchResponse(
+    val ok: Boolean = false,
+    val data: List<FriendSearchResult> = emptyList(),
+)
+
 @Serializable
 data class FriendsListResponse(
     val ok: Boolean = false,

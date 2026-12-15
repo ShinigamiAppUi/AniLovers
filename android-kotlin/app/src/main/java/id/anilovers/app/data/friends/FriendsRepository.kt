@@ -20,6 +20,16 @@ class FriendsRepository(
     suspend fun sent(): List<FriendItem> =
         api.get("friends/sent", store.currentToken(), FriendsListResponse.serializer()).data
 
+    /** Finds users by name or username, to send a new friend request. */
+    suspend fun search(query: String): List<FriendSearchResult> {
+        val q = java.net.URLEncoder.encode(query.trim(), "UTF-8")
+        return api.get(
+            "search/users?q=$q",
+            store.currentToken(),
+            FriendSearchResponse.serializer(),
+        ).data
+    }
+
     suspend fun sendRequest(uid: Int) {
         api.post(
             "friends/request",
