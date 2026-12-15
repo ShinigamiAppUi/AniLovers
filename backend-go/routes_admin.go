@@ -1,0 +1,254 @@
+package main
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Moderation routes (moderation.js) and sticker packs (sticker-packs.js).
+func registerModeration(s *Server) {
+	modRoles := map[string]bool{"admin": true, "owner": true, "moderator": true, "mod": true}
+	roleOf := func(u Row) string {
+		role := "user"
+		if u != nil {
+			role = strings.ToLower(toStr(u["role"]))
+			if role == "" {
+				role = "user"
+			}
+		}
+		if !modRoles[role] {
+			return "user"
+		}
+		return role
+	}
+	userRow := func(uid int) Row {
+		row, _ := s.queryOne("SELECT * FROM users WHERE id=?", uid)
+		return row
+	}
+	isModerator := func(uid int) bool {
+		return modRoles[roleOf(userRow(uid))]
+	}
+	activeBan := func(uid int) Row {
+		row, found := s.queryOne("SELECT * FROM moderation_bans WHERE target_uid=? ORDER BY id DESC LIMIT 1", uid)
+		if !found {
+			return nil
+		}
+		if truthy(row["expires_at"]) && msOf(row["expires_at"]) < time.Now().UnixMilli() {
+			return nil
+		}
+		return row
+	}
+	activeMute := func(uid int) Row {
+		row, found := s.queryOne("SELECT * FROM moderation_mutes WHERE target_uid=? ORDER BY id DESC LIMIT 1", uid)
+		if !found {
+			return nil
+		}
+		if truthy(row["expires_at"]) && msOf(row["expires_at"]) < time.Now().UnixMilli() {
+			return nil
+		}
+		return row
+	}
+	nameHistory := func(uid int) []Row {
+		rows, _ := s.query("SELECT * FROM name_history WHERE user_id=? ORDER BY id DESC LIMIT 50", uid)
+		out := []Row{}
+		for _, r := range rows {
+			out = append(out, Row{
+				"old_name": r["old_name"], "new_name": r["new_name"],
+				"vip": false, "changed_at": msOf(r["changed_at"]),
+			})
+		}
+		return out
+	}
+	var statusJSON func(uid int) any
+	statusJSON = func(uid int) any {
+		u := userRow(uid)
+		if u == nil {
+			return nil
+		}
+		ban := activeBan(uid)
+		mute := activeMute(uid)
+		banned := ban != nil
+		var bannedUntil any = 0
+		if banned {
+			bannedUntil = msOf(ban["expires_at"])
+		}
+		mutedUntil := any(0)
+		var muteReason any
+		if mute != nil {
+			mutedUntil = msOf(mute["expires_at"])
+			if truthy(mute["reason"]) {
+				muteReason = mute["reason"]
+			}
+		}
+		return Row{
+			"uid": u["id"], "role": roleOf(u), "banned": banned, "is_banned": banned,
+			"banned_until": bannedUntil, "can_ban": !isModerator(uid), "can_mute": !isModerator(uid),
+			"muted_until": mutedUntil, "mute_reason": muteReason, "name_history": nameHistory(uid),
+		}
+	}
+
+	s.Handle("GET /moderation/me", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		data := statusJSON(currentUser(r).ID)
+		if data == nil {
+			s.fail(w, http.StatusNotFound, "user not found")
+			return
+		}
+		s.ok(w, Row{"success": true, "data": data})
+	}))
+	s.Handle("GET /moderation/users/{id}", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		data := statusJSON(toInt(r.PathValue("id"), 0))
+		if data == nil {
+			s.fail(w, http.StatusNotFound, "user not found")
+			return
+		}
+		s.ok(w, Row{"success": true, "data": data})
+	}))
+	s.Handle("POST /moderation/ban", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		me := currentUser(r).ID
+		if !isModerator(me) {
+			s.fail(w, http.StatusForbidden, "moderator only")
+			return
+		}
+		b := s.body(r)
+		uid := toInt(b["uid"], 0)
+		if uid == 0 {
+			s.fail(w, http.StatusBadRequest, "uid required")
+			return
+		}
+		if userRow(uid) == nil {
+			s.fail(w, http.StatusNotFound, "user not found")
+			return
+		}
+		if isModerator(uid) {
+			s.fail(w, http.StatusForbidden, "cannot ban a moderator")
+			return
+		}
+		_, _ = s.exec("INSERT INTO moderation_bans (user_id,target_uid,reason,expires_at,created_at) VALUES (?,?,?,?,?)",
+			me, uid, nullable(b["reason"]), nil, nowIso())
+		s.ok(w, Row{"success": true, "data": statusJSON(uid)})
+	}))
+	s.Handle("POST /moderation/unban", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		me := currentUser(r).ID
+		if !isModerator(me) {
+			s.fail(w, http.StatusForbidden, "moderator only")
+			return
+		}
+		uid := toInt(s.body(r)["uid"], 0)
+		if uid == 0 {
+			s.fail(w, http.StatusBadRequest, "uid required")
+			return
+		}
+		_, _ = s.exec("DELETE FROM moderation_bans WHERE target_uid=?", uid)
+		s.ok(w, Row{"success": true, "data": statusJSON(uid)})
+	}))
+	s.Handle("POST /moderation/mute", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		me := currentUser(r).ID
+		if !isModerator(me) {
+			s.fail(w, http.StatusForbidden, "moderator only")
+			return
+		}
+		b := s.body(r)
+		uid := toInt(b["uid"], 0)
+		if uid == 0 {
+			s.fail(w, http.StatusBadRequest, "uid required")
+			return
+		}
+		if userRow(uid) == nil {
+			s.fail(w, http.StatusNotFound, "user not found")
+			return
+		}
+		minutes := toInt(b["minutes"], 60)
+		expiresAt := time.Now().Add(time.Duration(minutes) * time.Minute).UTC().Format("2006-01-02T15:04:05.000Z")
+		_, _ = s.exec("INSERT INTO moderation_mutes (user_id,target_uid,minutes,reason,expires_at,created_at) VALUES (?,?,?,?,?,?)",
+			me, uid, minutes, nullable(b["reason"]), expiresAt, nowIso())
+		s.ok(w, Row{"success": true, "data": statusJSON(uid)})
+	}))
+	s.Handle("DELETE /moderation/mute/{uid}", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		me := currentUser(r).ID
+		if !isModerator(me) {
+			s.fail(w, http.StatusForbidden, "moderator only")
+			return
+		}
+		uid := toInt(r.PathValue("uid"), 0)
+		if uid == 0 {
+			s.fail(w, http.StatusBadRequest, "uid required")
+			return
+		}
+		_, _ = s.exec("DELETE FROM moderation_mutes WHERE target_uid=?", uid)
+		s.ok(w, Row{"success": true, "data": statusJSON(uid)})
+	}))
+}
+
+func registerStickerPacks(s *Server) {
+	// Seed two demo packs once, same as the Node module.
+	if row, _ := s.queryOne("SELECT COUNT(*) AS n FROM sticker_packs"); toInt(row["n"], 0) == 0 {
+		packs := []Row{
+			{"name": "Anime Dasar", "by": "Anime Lovers"},
+			{"name": "Reaksi Lucu", "by": "Anime Lovers"},
+		}
+		for _, p := range packs {
+			name := toStr(p["name"])
+			by := toStr(p["by"])
+			thumb := "https://placehold.co/256x256/png?text=" + url.QueryEscape(name)
+			res, _ := s.exec(`INSERT INTO sticker_packs
+				(name,thumbnail_url,created_by_uid,created_by_name,is_active,created_at) VALUES (?,?,?,?,1,?)`,
+				name, thumb, nil, by, nowIso())
+			packID, _ := res.LastInsertId()
+			for i := 1; i <= 4; i++ {
+				label := name + " " + toStr(i)
+				imageURL := "https://placehold.co/256x256/png?text=" + url.QueryEscape(label)
+				_, _ = s.exec(`INSERT INTO stickers
+					(pack_id,image_url,name,tags,created_by_uid,created_by_name,is_active,created_at) VALUES (?,?,?,?,?,?,1,?)`,
+					packID, imageURL, label, "anime,lucu", nil, by, nowIso())
+			}
+		}
+	}
+
+	packJSON := func(row Row) Row {
+		count, _ := s.queryOne("SELECT COUNT(*) AS n FROM stickers WHERE pack_id=? AND is_active=1", row["id"])
+		return Row{
+			"id": row["id"], "name": row["name"], "thumbnail_url": row["thumbnail_url"],
+			"created_by_uid": row["created_by_uid"], "created_by_name": row["created_by_name"],
+			"is_active": truthy(row["is_active"]), "sticker_count": toInt(count["n"], 0),
+			"created_at": msOf(row["created_at"]),
+		}
+	}
+	stickerJSON := func(row Row) Row {
+		tags := []string{}
+		if truthy(row["tags"]) {
+			for _, t := range strings.Split(toStr(row["tags"]), ",") {
+				if tt := strings.TrimSpace(t); tt != "" {
+					tags = append(tags, tt)
+				}
+			}
+		}
+		return Row{
+			"id": row["id"], "image_url": row["image_url"], "name": row["name"],
+			"tags": tags, "created_by_uid": row["created_by_uid"], "created_by_name": row["created_by_name"],
+			"is_active": truthy(row["is_active"]), "created_at": msOf(row["created_at"]),
+		}
+	}
+	s.Handle("GET /sticker-packs", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		rows, _ := s.query("SELECT * FROM sticker_packs WHERE is_active=1 ORDER BY id ASC")
+		items := []Row{}
+		for _, row := range rows {
+			items = append(items, packJSON(row))
+		}
+		s.ok(w, Row{"success": true, "data": items})
+	}))
+	s.Handle("GET /sticker-packs/{id}/items", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		pack, found := s.queryOne("SELECT * FROM sticker_packs WHERE id=?", r.PathValue("id"))
+		if !found {
+			s.fail(w, http.StatusNotFound, "pack not found")
+			return
+		}
+		rows, _ := s.query("SELECT * FROM stickers WHERE pack_id=? AND is_active=1 ORDER BY id ASC", pack["id"])
+		items := []Row{}
+		for _, row := range rows {
+			items = append(items, stickerJSON(row))
+		}
+		s.ok(w, Row{"success": true, "data": items})
+	}))
+}

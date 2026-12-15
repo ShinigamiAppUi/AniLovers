@@ -1,0 +1,15 @@
+{
+  "series": [
+    {
+      "title": "Sample Anime",
+      "synopsis": "Sample imported from Animein-shaped JSON.",
+      "cover_url": "",
+      "status": "ongoing",
+      "type": "TV",
+      "episodes": [
+        { "number": 1, "title": "Episode 1", "video_url": "" },
+        { "number": 2, "title": "Episode 2", "video_url": "" }
+      ]
+    }
+  ]
+}

@@ -5,16 +5,17 @@
 Added later from provided XAPK (`com.aniverseid.animelovers`, version 1.3.3).
 
 - Recovered source: `flutter-app/` (blutter pseudo-assembly + assets + manifest). This is not clean Dart source; it is reverse-engineered pseudo-code.
-- Backend replacement: `backend-anime/` (Node + Express + SQLite), endpoints recovered from the app. Runs on port 3002.
+- Backend: `backend-go/` (Go + SQLite), ports every endpoint recovered from the app. Runs on port 3002. (`backend-anime/` is the old Node version, kept for reference.)
 
 ### Backend (anime)
 ```bash
-cd backend-anime
-npm install
-npm run seed
-npm start
-# API on http://localhost:3002 (also /api/v1/...)
+cd backend-go
+go run . seed                                     # seed users, series, cards, stories
+go run . import --file data/animein.fetched.json  # import scraped catalog
+go run . fetch --limit 10                         # fetch Animein data to data/animein.fetched.json
+go run .                                          # serve on http://localhost:3002 (also /api/v1/...)
 ```
+The database defaults to `backend-go/anime.db` (override with `DB_PATH`). Uploads go to `backend-go/uploads` (override with `UPLOAD_DIR`).
 
 
 This project contains the dissected source code of the Android app **Wibuku** (package `wibuku.app.wibuku`, version 1.4.9, versionCode 87) extracted from the provided XAPK, plus a newly built backend API that replaces the original backend.

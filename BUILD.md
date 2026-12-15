@@ -25,27 +25,21 @@ The API listens on `http://localhost:3001`.
 ## Backend: Anime Lovers
 
 ```bash
-cd backend-anime
-npm install
-npm run seed
-npm start
+cd backend-go
+go run . seed
+ngo run .
 ```
 
 The API listens on `http://localhost:3002`. It also accepts `/api/v1/...`.
+The database defaults to `backend-go/anime.db` (override with `DB_PATH`).
 
-Optional data import:
-
-```bash
-cd backend-anime
-npm run import:animein -- --file data/animein.sample.json
-```
-
-Fetch real Animein data (requires Python 3 and `pip install cloudscraper`):
+Optional data fetch and import (all in Go, no Node or Python needed):
 
 ```bash
-cd backend-anime
-python3 scripts/fetch_animein.py --limit 10
-npm run import:animein -- --file data/animein.fetched.json
+cd backend-go
+go run . fetch --limit 10                         # writes data/animein.fetched.json
+go run . import --file data/animein.fetched.json
+go run . import --file data/animein.sample.json   # small sample
 ```
 
 ## Wibuku Android app
