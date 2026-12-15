@@ -27,13 +27,30 @@ func registerCore(s *Server) {
 			ident = b["email"]
 		}
 		identStr := toStr(ident)
+		password := toStr(b["password"])
+		if identStr == "" || password == "" {
+			s.fail(w, http.StatusBadRequest, "username/email and password required")
+			return
+		}
+		if len(identStr) > 255 || len(password) > 255 {
+			s.fail(w, http.StatusBadRequest, "input too long")
+			return
+		}
 		user, found := s.queryOne("SELECT * FROM users WHERE username=? OR email=?", identStr, identStr)
-		if !found || !checkPassword(toStr(user["password_hash"]), toStr(b["password"])) {
+		if !found || !checkPassword(toStr(user["password_hash"]), password) {
 			s.fail(w, http.StatusUnauthorized, "invalid credentials")
 			return
 		}
+		uid := toInt(user["id"], 0)
+		access := s.signToken(uid, toStr(user["username"]), 15*time.Minute)
+		refresh, err := s.issueRefreshToken(uid)
+		if err != nil {
+			s.fail(w, http.StatusInternalServerError, "token issue failed")
+			return
+		}
 		s.ok(w, Row{
-			"token": s.signToken(toInt(user["id"], 0), toStr(user["username"])),
+			"token":         access,
+			"refresh_token": refresh,
 			"user": Row{
 				"id": user["id"], "username": user["username"],
 				"display_name": user["display_name"], "vip": truthy(user["vip"]),
@@ -48,13 +65,25 @@ func registerCore(s *Server) {
 			s.fail(w, http.StatusBadRequest, "username required")
 			return
 		}
+		if len(username) > 50 {
+			s.fail(w, http.StatusBadRequest, "username too long")
+			return
+		}
 		email := toStr(b["email"])
 		if email == "" {
 			email = username + "@animelovers.id"
 		}
+		if len(email) > 255 {
+			s.fail(w, http.StatusBadRequest, "email too long")
+			return
+		}
 		password := toStr(b["password"])
 		if password == "" {
 			password = "password123"
+		}
+		if len(password) > 255 {
+			s.fail(w, http.StatusBadRequest, "password too long")
+			return
 		}
 		res, err := s.exec(
 			"INSERT INTO users (username,email,password_hash,display_name,rank) VALUES (?,?,?,?,'F')",
@@ -66,8 +95,12 @@ func registerCore(s *Server) {
 		}
 		id, _ := res.LastInsertId()
 		user, _ := s.queryOne("SELECT * FROM users WHERE id=?", id)
+		uid := int(id)
+		access := s.signToken(uid, toStr(user["username"]), 15*time.Minute)
+		refresh, _ := s.issueRefreshToken(uid)
 		s.ok(w, Row{
-			"token": s.signToken(int(id), toStr(user["username"])),
+			"token":         access,
+			"refresh_token": refresh,
 			"user":  Row{"id": user["id"], "username": user["username"]},
 		})
 	})
@@ -90,8 +123,12 @@ func registerCore(s *Server) {
 			}
 			id, _ := res.LastInsertId()
 			user, _ := s.queryOne("SELECT * FROM users WHERE id=?", id)
+			uid := int(id)
+			access := s.signToken(uid, toStr(user["username"]), 15*time.Minute)
+			refresh, _ := s.issueRefreshToken(uid)
 			s.ok(w, Row{
-				"token": s.signToken(int(id), toStr(user["username"])),
+				"token":         access,
+				"refresh_token": refresh,
 				"guest": true,
 				"user": Row{
 					"id": user["id"], "username": user["username"],
@@ -100,6 +137,51 @@ func registerCore(s *Server) {
 			})
 			return
 		}
+	})
+
+	// ---- refresh token ----
+
+	s.Handle("POST /auth/refresh", func(w http.ResponseWriter, r *http.Request) {
+		b := s.body(r)
+		rt := toStr(b["refresh_token"])
+		if rt == "" {
+			rt = toStr(b["refreshToken"])
+		}
+		uid, ok := s.verifyRefreshToken(rt)
+		if !ok {
+			s.fail(w, http.StatusUnauthorized, "invalid refresh token")
+			return
+		}
+		s.revokeRefreshToken(rt)
+		user, found := s.queryOne("SELECT * FROM users WHERE id=?", uid)
+		if !found {
+			s.fail(w, http.StatusNotFound, "not found")
+			return
+		}
+		access := s.signToken(uid, toStr(user["username"]), 15*time.Minute)
+		refresh, err := s.issueRefreshToken(uid)
+		if err != nil {
+			s.fail(w, http.StatusInternalServerError, "token issue failed")
+			return
+		}
+		s.ok(w, Row{
+			"token":         access,
+			"refresh_token": refresh,
+			"user": Row{
+				"id": user["id"], "username": user["username"],
+				"display_name": user["display_name"], "vip": truthy(user["vip"]),
+			},
+		})
+	})
+
+	s.Handle("POST /auth/logout", func(w http.ResponseWriter, r *http.Request) {
+		b := s.body(r)
+		rt := toStr(b["refresh_token"])
+		if rt == "" {
+			rt = toStr(b["refreshToken"])
+		}
+		s.revokeRefreshToken(rt)
+		s.ok(w, Row{})
 	})
 
 	// ---- leveling helpers ----
@@ -126,6 +208,18 @@ func registerCore(s *Server) {
 
 	s.Handle("PUT /users/profile", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		b := s.body(r)
+		if v := toStr(b["display_name"]); v != "" && len(v) > 100 {
+			s.fail(w, http.StatusBadRequest, "display_name too long")
+			return
+		}
+		if v := toStr(b["bio"]); len(v) > 500 {
+			s.fail(w, http.StatusBadRequest, "bio too long")
+			return
+		}
+		if v := toStr(b["avatar_url"]); v != "" && len(v) > 500 {
+			s.fail(w, http.StatusBadRequest, "avatar_url too long")
+			return
+		}
 		me := currentUser(r).ID
 		if _, err := s.exec(
 			"UPDATE users SET display_name=COALESCE(?,display_name), bio=COALESCE(?,bio), avatar_url=COALESCE(?,avatar_url) WHERE id=?",
@@ -541,6 +635,10 @@ func registerCore(s *Server) {
 		body := toStr(b["body"])
 		if body == "" {
 			body = toStr(b["comment"])
+		}
+		if len(body) > 2000 {
+			s.fail(w, http.StatusBadRequest, "comment too long")
+			return
 		}
 		var targetID any
 		if v, ok := b["target_id"]; ok && v != nil {

@@ -6,6 +6,8 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/hex"
+	"sync"
 	"database/sql"
 	_ "embed"
 	"encoding/base64"
@@ -14,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -82,6 +85,15 @@ func openDB(path string) (*sql.DB, error) {
 	// Same migration as db.js: the seed account "admin" is a moderator.
 	_, _ = db.Exec("UPDATE users SET role='admin' WHERE username='admin' AND (role IS NULL OR role='' OR role='user')")
 	_, _ = db.Exec("UPDATE users SET rank='F' WHERE rank IS NULL OR TRIM(rank)=''")
+	// Refresh tokens for short-lived access tokens.
+	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS refresh_tokens (
+		id TEXT PRIMARY KEY,
+		user_id INTEGER NOT NULL,
+		token_hash TEXT NOT NULL UNIQUE,
+		expires_at TEXT NOT NULL,
+		revoked INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL
+	)`)
 	return db, nil
 }
 
@@ -149,10 +161,19 @@ func main() {
 	})
 
 	port := env("PORT", "3002")
-	handler := withCommon(withEnc(s, s.mux))
+	handler := withRateLimit(withCommon(withEnc(s, s.mux)))
 	log.Printf("anime-lovers backend (go) on %s", port)
-	if err := http.ListenAndServe(":"+port, handler); err != nil {
-		log.Fatal(err)
+	certFile := env("TLS_CERT_FILE", "")
+	keyFile := env("TLS_KEY_FILE", "")
+	if certFile != "" && keyFile != "" {
+		log.Printf("TLS enabled (cert=%s)", certFile)
+		if err := http.ListenAndServeTLS(":"+port, certFile, keyFile, handler); err != nil {
+			log.Fatal(err)
+		}
+	} else {
+		if err := http.ListenAndServe(":"+port, handler); err != nil {
+			log.Fatal(err)
+		}
 	}
 }
 
@@ -455,11 +476,14 @@ func b64url(b []byte) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-func (s *Server) signToken(id int, username string) string {
+func (s *Server) signToken(id int, username string, ttl time.Duration) string {
 	header := b64url([]byte(`{"alg":"HS256","typ":"JWT"}`))
 	now := time.Now().Unix()
+	if ttl <= 0 {
+		ttl = 15 * time.Minute
+	}
 	payload := fmt.Sprintf(`{"id":%d,"username":%s,"iat":%d,"exp":%d}`,
-		id, mustJSONString(username), now, now+30*86400)
+		id, mustJSONString(username), now, now+int64(ttl.Seconds()))
 	body := b64url([]byte(payload))
 	mac := hmac.New(sha256.New, s.secret)
 	mac.Write([]byte(header + "." + body))
@@ -527,6 +551,52 @@ func currentUser(r *http.Request) authUser {
 	return u
 }
 
+func sha256Hex(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
+func (s *Server) issueRefreshToken(userID int) (string, error) {
+	raw := randHexToken(32)
+	hash := sha256Hex(raw)
+	id := "rt-" + randHexToken(8)
+	expires := time.Now().Add(30 * 24 * time.Hour).UTC().Format("2006-01-02T15:04:05.000Z")
+	if _, err := s.exec(
+		"INSERT INTO refresh_tokens (id,user_id,token_hash,expires_at,revoked,created_at) VALUES (?,?,?,?,0,?)",
+		id, userID, hash, expires, nowIso(),
+	); err != nil {
+		return "", err
+	}
+	return raw, nil
+}
+
+func (s *Server) verifyRefreshToken(raw string) (int, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, false
+	}
+	row, found := s.queryOne("SELECT user_id, expires_at, revoked FROM refresh_tokens WHERE token_hash=?", sha256Hex(raw))
+	if !found {
+		return 0, false
+	}
+	if toInt(row["revoked"], 0) != 0 {
+		return 0, false
+	}
+	exp := msOf(row["expires_at"])
+	if exp > 0 && time.Now().UnixMilli() > exp {
+		return 0, false
+	}
+	return toInt(row["user_id"], 0), true
+}
+
+func (s *Server) revokeRefreshToken(raw string) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return
+	}
+	_, _ = s.exec("UPDATE refresh_tokens SET revoked=1 WHERE token_hash=?", sha256Hex(raw))
+}
+
 // optionalUser returns the user id when a valid token is sent, else 0.
 func (s *Server) optionalUser(r *http.Request) int {
 	header := r.Header.Get("Authorization")
@@ -550,4 +620,62 @@ func hashPassword(pw string) string {
 
 func checkPassword(hash, pw string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(pw)) == nil
+}
+
+// ---- rate limiting ----
+
+type rateBucket struct {
+	count  int
+	reset  time.Time
+}
+
+var rateMu sync.Mutex
+var rateBuckets = map[string]*rateBucket{}
+
+func clientIP(r *http.Request) string {
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		parts := strings.Split(xff, ",")
+		return strings.TrimSpace(parts[0])
+	}
+	if xr := strings.TrimSpace(r.Header.Get("X-Real-IP")); xr != "" {
+		return xr
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func allowRate(key string, limit int, window time.Duration) bool {
+	rateMu.Lock()
+	defer rateMu.Unlock()
+	now := time.Now()
+	b, ok := rateBuckets[key]
+	if !ok || now.After(b.reset) {
+		rateBuckets[key] = &rateBucket{count: 1, reset: now.Add(window)}
+		return true
+	}
+	if b.count >= limit {
+		return false
+	}
+	b.count++
+	return true
+}
+
+func withRateLimit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := clientIP(r)
+		limit := 120
+		bucket := ip + ":general"
+		if strings.Contains(r.URL.Path, "/auth/") {
+			limit = 20
+			bucket = ip + ":auth"
+		}
+		if !allowRate(bucket, limit, time.Minute) {
+			writeJSON(w, http.StatusTooManyRequests, Row{"ok": false, "plainResponse": true, "error": "too many requests"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

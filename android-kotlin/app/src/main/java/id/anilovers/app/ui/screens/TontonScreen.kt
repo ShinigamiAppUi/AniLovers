@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -38,6 +40,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -137,6 +143,34 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
         factory = TontonViewModel.factory(app.graph, seriesId, startEpisodeId),
     )
     val state = viewModel.state
+    val scope = rememberCoroutineScope()
+    var downloadingId by remember { mutableStateOf<Int?>(null) }
+    var downloadProgress by remember { mutableStateOf(0f) }
+    var pendingDownload by remember { mutableStateOf<EpisodeItem?>(null) }
+    val permission = if (android.os.Build.VERSION.SDK_INT >= 33) {
+        android.Manifest.permission.READ_MEDIA_VIDEO
+    } else {
+        android.Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+    fun startDownload(ep: EpisodeItem) {
+        if (downloadingId != null) return
+        downloadingId = ep.id
+        downloadProgress = 0f
+        scope.launch {
+            app.graph.downloadManager.download(ep, state.series?.title) { p -> downloadProgress = p }
+            downloadingId = null
+            downloadProgress = 0f
+        }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        val ep = pendingDownload
+        pendingDownload = null
+        if (ep != null) startDownload(ep)
+    }
+    // Refresh offline store on entry.
+    LaunchedEffect(Unit) { app.graph.offlineStore.load() }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -213,10 +247,32 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
                     }
                 }
                 items(state.episodes, key = { it.id }) { episode ->
+                    val downloaded = app.graph.offlineStore.isDownloaded(episode.id)
+                    val downloading = downloadingId == episode.id
                     EpisodeRow(
                         episode = episode,
                         active = episode.id == state.selected?.id,
+                        downloaded = downloaded,
+                        downloading = downloading,
+                        progress = if (downloading) downloadProgress else 0f,
                         onClick = { viewModel.play(episode) },
+                        onDownload = {
+                            if (!downloading && !downloaded) {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    app,
+                                    permission,
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    startDownload(episode)
+                                } else {
+                                    pendingDownload = episode
+                                    permissionLauncher.launch(permission)
+                                }
+                            }
+                        },
+                        onDelete = {
+                            scope.launch { app.graph.offlineStore.remove(episode.id) }
+                        },
                     )
                 }
             }
@@ -226,7 +282,11 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
 
 @Composable
 private fun PlayerArea(episode: EpisodeItem?, seriesTitle: String?) {
-    val url = episode?.videoUrl?.takeIf { it.isNotBlank() }
+    val app = LocalContext.current.applicationContext as AniLoversApp
+    val downloaded = episode?.let { app.graph.offlineStore.get(it.id) }
+    val url = downloaded?.localPath?.takeIf { it.isNotBlank() }
+        ?: episode?.videoUrl?.takeIf { it.isNotBlank() }
+    val referer = if (downloaded != null) null else episode?.referer
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -243,11 +303,28 @@ private fun PlayerArea(episode: EpisodeItem?, seriesTitle: String?) {
         } else {
             VideoPlayer(
                 url = url,
-                referer = episode?.referer,
+                referer = referer,
                 seriesTitle = seriesTitle,
                 episodeNumber = episode?.number ?: 0,
                 modifier = Modifier.fillMaxSize(),
             )
+        }
+        if (downloaded != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = "Offline",
+                    color = Color(0xFF6CFFB0),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }
@@ -460,7 +537,16 @@ private suspend fun resolveMalId(title: String): Int? = withContext(Dispatchers.
 }
 
 @Composable
-private fun EpisodeRow(episode: EpisodeItem, active: Boolean, onClick: () -> Unit) {
+private fun EpisodeRow(
+    episode: EpisodeItem,
+    active: Boolean,
+    downloaded: Boolean,
+    downloading: Boolean,
+    progress: Float,
+    onClick: () -> Unit,
+    onDownload: () -> Unit,
+    onDelete: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -499,6 +585,49 @@ private fun EpisodeRow(episode: EpisodeItem, active: Boolean, onClick: () -> Uni
         )
         if (episode.videoUrl.isNullOrBlank()) {
             Text(text = "Belum ada link", color = TextMuted, fontSize = 10.sp)
+        }
+        Spacer(Modifier.width(6.dp))
+        if (downloaded) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.1f))
+                    .clickable { onDelete() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.DownloadDone,
+                    contentDescription = "Hapus unduhan",
+                    tint = Color(0xFF6CFFB0),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        } else if (!episode.videoUrl.isNullOrBlank()) {
+            if (downloading) {
+                CircularProgressIndicator(
+                    progress = { progress },
+                    color = BrandPurple,
+                    modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.1f))
+                        .clickable { onDownload() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Download,
+                        contentDescription = "Unduh",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
         }
     }
 }

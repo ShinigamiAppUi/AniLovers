@@ -19,7 +19,7 @@ class AuthRepository(
         if (!response.ok || response.token.isBlank()) {
             throw ApiException(401, response.error ?: "Login gagal.")
         }
-        store.save(response.token, response.user.id, response.user.name)
+        store.saveSession(response.token, response.refreshToken, response.user.id, response.user.name)
         return response.user
     }
 
@@ -32,7 +32,7 @@ class AuthRepository(
         if (!response.ok || response.token.isBlank()) {
             throw ApiException(401, response.error ?: "Tidak bisa masuk sebagai tamu.")
         }
-        store.save(response.token, response.user.id, response.user.name)
+        store.saveSession(response.token, response.refreshToken, response.user.id, response.user.name)
         return response.user
     }
 
@@ -46,7 +46,7 @@ class AuthRepository(
         if (response.token.isBlank()) {
             throw ApiException(400, response.error ?: "Pendaftaran gagal.")
         }
-        store.save(response.token, response.user.id, response.user.name)
+        store.saveSession(response.token, response.refreshToken, response.user.id, response.user.name)
         return response.user
     }
 
@@ -93,5 +93,20 @@ class AuthRepository(
         return profile()
     }
 
-    suspend fun logout() = store.clear()
+    suspend fun logout() {
+        val rt = store.currentRefreshToken()
+        if (!rt.isNullOrBlank()) {
+            try {
+                api.post(
+                    path = "auth/logout",
+                    body = RefreshRequest(rt),
+                    bodySerializer = RefreshRequest.serializer(),
+                    serializer = SimpleResponse.serializer(),
+                )
+            } catch (e: Exception) {
+                // ignore network errors on logout
+            }
+        }
+        store.clear()
+    }
 }

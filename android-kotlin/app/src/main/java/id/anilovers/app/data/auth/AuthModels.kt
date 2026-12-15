@@ -30,8 +30,14 @@ data class LoginRequest(
 data class AuthResponse(
     val ok: Boolean = false,
     val token: String = "",
+    @SerialName("refresh_token") val refreshToken: String = "",
     val user: AuthUser = AuthUser(),
     val error: String? = null,
+)
+
+@Serializable
+data class RefreshRequest(
+    @SerialName("refresh_token") val refreshToken: String,
 )
 
 /** Shape of GET users/leveling/profile. */

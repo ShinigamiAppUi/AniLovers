@@ -16,6 +16,7 @@ private val Context.sessionDataStore by preferencesDataStore(name = "session")
 class TokenStore(private val context: Context) {
 
     private val tokenKey = stringPreferencesKey("token")
+    private val refreshTokenKey = stringPreferencesKey("refresh_token")
     private val uidKey = intPreferencesKey("uid")
     private val nameKey = stringPreferencesKey("name")
     private val onboardingKey = booleanPreferencesKey("onboarding_seen")
@@ -24,14 +25,21 @@ class TokenStore(private val context: Context) {
     val userName: Flow<String?> = context.sessionDataStore.data.map { it[nameKey] }
 
     suspend fun save(token: String, uid: Int, name: String) {
+        saveSession(token, "", uid, name)
+    }
+
+    suspend fun saveSession(accessToken: String, refreshToken: String, uid: Int, name: String) {
         context.sessionDataStore.edit { prefs ->
-            prefs[tokenKey] = token
+            prefs[tokenKey] = accessToken
+            if (refreshToken.isNotBlank()) prefs[refreshTokenKey] = refreshToken
             prefs[uidKey] = uid
             prefs[nameKey] = name
         }
     }
 
     suspend fun currentToken(): String? = context.sessionDataStore.data.first()[tokenKey]
+
+    suspend fun currentRefreshToken(): String? = context.sessionDataStore.data.first()[refreshTokenKey]
 
     suspend fun currentUid(): Int? = context.sessionDataStore.data.first()[uidKey]
 
