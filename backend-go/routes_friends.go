@@ -142,7 +142,12 @@ func registerFriends(s *Server) {
 
 	s.Handle("POST /friends/request", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "addressee_uid", Type: "int", Required: true, HasIntRange: true, MinInt: 1, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
 		uid := toInt(b["addressee_uid"], 0)
 		if uid == 0 {
 			s.fail(w, http.StatusBadRequest, "addressee_uid is required")
@@ -175,7 +180,13 @@ func registerFriends(s *Server) {
 
 	s.Handle("PUT /friends/request/{id}", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		action := strings.ToLower(toStr(s.body(r)["action"]))
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "action", Required: true, MaxLen: 10, Enum: []string{"accept", "reject"}},
+		)
+		if !valid {
+			return
+		}
+		action := strings.ToLower(toStr(b["action"]))
 		if action != "accept" && action != "reject" {
 			s.fail(w, http.StatusBadRequest, "action must be accept or reject")
 			return

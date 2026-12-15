@@ -284,7 +284,19 @@ func registerVoice(s *Server) {
 
 	s.Handle("POST /voice/channels", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "name", MaxLen: 80},
+			fieldRule{Key: "channel_name", MaxLen: 80},
+			fieldRule{Key: "title", MaxLen: 80},
+			fieldRule{Key: "description", MaxLen: 500},
+			fieldRule{Key: "kind", MaxLen: 20},
+			fieldRule{Key: "max_participants", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 500},
+			fieldRule{Key: "max", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 500},
+			fieldRule{Key: "starts_at", MaxLen: 40},
+		)
+		if !valid {
+			return
+		}
 		name := strings.TrimSpace(firstNonEmpty(b, "name", "channel_name", "title"))
 		if name == "" {
 			s.fail(w, http.StatusBadRequest, "name required")
@@ -390,6 +402,36 @@ func registerVoice(s *Server) {
 				return
 			}
 			me := currentUser(r).ID
+			var rules []fieldRule
+			switch path {
+			case "game-token":
+				rules = []fieldRule{{Key: "game", MaxLen: 50}, {Key: "id", MaxLen: 50}}
+			case "stage":
+				rules = []fieldRule{
+					{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+					{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+				}
+			case "moderate":
+				rules = []fieldRule{
+					{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+					{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+					{Key: "action", Required: true, MaxLen: 20, Enum: []string{"mute", "unmute", "kick", "remove"}},
+					{Key: "minutes", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 525600},
+					{Key: "reason", MaxLen: 200},
+				}
+			case "invite":
+				rules = []fieldRule{
+					{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+					{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+				}
+			case "party/control":
+				rules = []fieldRule{{Key: "action", MaxLen: 30}}
+			}
+			if len(rules) > 0 {
+				if _, valid := s.validFields(w, r, rules...); !valid {
+					return
+				}
+			}
 			b := s.body(r)
 			extra := Row{}
 			if fn != nil {
@@ -579,7 +621,13 @@ func registerVoice(s *Server) {
 			s.fail(w, http.StatusNotFound, "channel not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "message", MaxLen: 1000},
+			fieldRule{Key: "text", MaxLen: 1000},
+		)
+		if !valid {
+			return
+		}
 		message := strings.TrimSpace(firstNonEmpty(b, "message", "text"))
 		if message == "" {
 			s.fail(w, http.StatusBadRequest, "message required")
@@ -665,7 +713,17 @@ func registerVoice(s *Server) {
 			s.fail(w, http.StatusNotFound, "channel not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "url", MaxLen: 1000},
+			fieldRule{Key: "media_url", MaxLen: 1000},
+			fieldRule{Key: "title", MaxLen: 200},
+			fieldRule{Key: "thumb", MaxLen: 1000},
+			fieldRule{Key: "duration", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 86400000},
+			fieldRule{Key: "duration_ms", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 86400000},
+		)
+		if !valid {
+			return
+		}
 		link := strings.TrimSpace(firstNonEmpty(b, "url", "media_url"))
 		if link == "" {
 			s.fail(w, http.StatusBadRequest, "url required")
@@ -716,7 +774,13 @@ func registerVoice(s *Server) {
 			s.fail(w, http.StatusNotFound, "channel not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "media_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
 		id := toInt(b["id"], 0)
 		if id == 0 {
 			id = toInt(b["media_id"], 0)
@@ -741,7 +805,13 @@ func registerVoice(s *Server) {
 			s.fail(w, http.StatusNotFound, "channel not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "position_ms", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 86400000},
+			fieldRule{Key: "position", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 86400000},
+		)
+		if !valid {
+			return
+		}
 		row, found := s.queryOne("SELECT * FROM voice_stage_media WHERE id=? AND room_id=?", r.PathValue("mid"), toStr(room["id"]))
 		if !found {
 			s.fail(w, http.StatusNotFound, "media not found")
@@ -822,7 +892,14 @@ func registerVoice(s *Server) {
 			s.fail(w, http.StatusNotFound, "channel not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "question", MaxLen: 200},
+			fieldRule{Key: "title", MaxLen: 200},
+			fieldRule{Key: "options", Type: "array", MinItems: 2, MaxItems: 10},
+		)
+		if !valid {
+			return
+		}
 		question := strings.TrimSpace(firstNonEmpty(b, "question", "title"))
 		raw, _ := b["options"].([]any)
 		if question == "" {
@@ -843,6 +920,10 @@ func registerVoice(s *Server) {
 				}
 				text = firstNonEmpty(om, "text", "label")
 			}
+			if text == "" || len([]rune(text)) > 100 {
+				s.fail(w, http.StatusBadRequest, "invalid poll option")
+				return
+			}
 			options = append(options, Row{"id": oid, "text": text, "votes": 0, "percent": 0})
 		}
 		buf, _ := json.Marshal(options)
@@ -855,7 +936,14 @@ func registerVoice(s *Server) {
 
 	s.Handle("POST /voice/polls/{id}/vote", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "option_id", MaxLen: 50},
+			fieldRule{Key: "option", MaxLen: 50},
+			fieldRule{Key: "id", MaxLen: 50},
+		)
+		if !valid {
+			return
+		}
 		row, found := s.queryOne("SELECT * FROM voice_polls WHERE id=?", r.PathValue("id"))
 		if !found {
 			s.fail(w, http.StatusNotFound, "poll not found")
@@ -873,16 +961,16 @@ func registerVoice(s *Server) {
 		} else if truthy(b["id"]) {
 			optionID = toStr(b["id"])
 		}
-		valid := false
+		optionValid := false
 		if arr, ok := safeJSON(row["options_json"]).([]any); ok {
 			for _, o := range arr {
 				if om, ok := o.(map[string]any); ok && toStr(om["id"]) == optionID {
-					valid = true
+					optionValid = true
 					break
 				}
 			}
 		}
-		if !valid {
+		if !optionValid {
 			s.fail(w, http.StatusBadRequest, "unknown option")
 			return
 		}
@@ -953,7 +1041,16 @@ func registerVoice(s *Server) {
 	}))
 	s.Handle("POST /voice/mutes", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "minutes", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 525600},
+			fieldRule{Key: "reason", MaxLen: 200},
+			fieldRule{Key: "room_id", MaxLen: 50},
+		)
+		if !valid {
+			return
+		}
 		target := toInt(b["uid"], 0)
 		if target == 0 {
 			target = toInt(b["user_id"], 0)
@@ -1006,7 +1103,15 @@ func registerVoice(s *Server) {
 	}))
 	s.Handle("POST /voice/bans", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "minutes", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 525600},
+			fieldRule{Key: "reason", MaxLen: 200},
+		)
+		if !valid {
+			return
+		}
 		target := toInt(b["uid"], 0)
 		if target == 0 {
 			target = toInt(b["user_id"], 0)
@@ -1036,7 +1141,18 @@ func registerVoice(s *Server) {
 
 	s.Handle("POST /voice/reports", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "target_uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "reason", MaxLen: 500},
+			fieldRule{Key: "note", MaxLen: 500},
+			fieldRule{Key: "scope", MaxLen: 20},
+			fieldRule{Key: "room_id", MaxLen: 50},
+		)
+		if !valid {
+			return
+		}
 		target := toInt(b["uid"], 0)
 		if target == 0 {
 			target = toInt(b["target_uid"], 0)

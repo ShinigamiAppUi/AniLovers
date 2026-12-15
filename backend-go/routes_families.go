@@ -227,7 +227,13 @@ func registerFamilies(s *Server) {
 
 	s.Handle("POST /families/purchases", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "name", Required: true, MinLen: 3, MaxLen: nameMax},
+			fieldRule{Key: "tag", Required: true, MinLen: 3, MaxLen: tagMax},
+		)
+		if !valid {
+			return
+		}
 		name := strings.TrimSpace(toStr(b["name"]))
 		tag := strings.ToUpper(strings.TrimSpace(toStr(b["tag"])))
 		if len([]rune(name)) < 3 {
@@ -279,7 +285,13 @@ func registerFamilies(s *Server) {
 			s.ok(w, Row{"success": true, "data": meJSON(me)})
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "name", MaxLen: nameMax},
+			fieldRule{Key: "tag", MaxLen: tagMax},
+		)
+		if !valid {
+			return
+		}
 		name := strings.TrimSpace(toStr(b["name"]))
 		if name == "" {
 			name = strings.TrimSpace(toStr(row["name"]))
@@ -601,7 +613,13 @@ func registerFamilies(s *Server) {
 			s.fail(w, http.StatusForbidden, "owner only")
 			return
 		}
-		role := toStr(s.body(r)["role"])
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "role", Required: true, MaxLen: 10, Enum: []string{"member", "vice"}},
+		)
+		if !valid {
+			return
+		}
+		role := toStr(b["role"])
 		if role != "member" && role != "vice" {
 			s.fail(w, http.StatusBadRequest, "bad role")
 			return
@@ -639,7 +657,13 @@ func registerFamilies(s *Server) {
 			s.fail(w, http.StatusForbidden, "owner only")
 			return
 		}
-		uid := toInt(s.body(r)["uid"], 0)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "uid", Type: "int", Required: true, HasIntRange: true, MinInt: 1, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
+		uid := toInt(b["uid"], 0)
 		if memberOf(f["id"], uid) == nil {
 			s.fail(w, http.StatusNotFound, "member not found")
 			return
@@ -666,8 +690,9 @@ func registerFamilies(s *Server) {
 			s.fail(w, http.StatusForbidden, "owner only")
 			return
 		}
-		if !truthy(s.body(r)["confirm"]) {
-			s.fail(w, http.StatusBadRequest, "confirm required")
+		if _, valid := s.validFields(w, r,
+			fieldRule{Key: "confirm", Type: "bool", Required: true},
+		); !valid {
 			return
 		}
 		_, _ = s.exec("DELETE FROM family_members WHERE family_id=?", f["id"])
@@ -688,7 +713,17 @@ func registerFamilies(s *Server) {
 			s.fail(w, http.StatusForbidden, "owner only")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "name", MaxLen: nameMax},
+			fieldRule{Key: "tag", MaxLen: tagMax},
+			fieldRule{Key: "description", MaxLen: descMax},
+			fieldRule{Key: "color", MaxLen: 7, Enum: colors},
+			fieldRule{Key: "emblem", MaxLen: 20, Enum: emblems},
+			fieldRule{Key: "join_mode", MaxLen: 20, Enum: []string{"open", "approval", "closed"}},
+		)
+		if !valid {
+			return
+		}
 		name := toStr(f["name"])
 		if v, exists := b["name"]; exists {
 			name = strings.TrimSpace(toStr(v))

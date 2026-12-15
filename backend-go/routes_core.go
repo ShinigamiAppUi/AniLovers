@@ -21,7 +21,14 @@ func registerCore(s *Server) {
 	// ---- auth ----
 
 	s.Handle("POST /auth/login", func(w http.ResponseWriter, r *http.Request) {
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "username", MaxLen: 255},
+			fieldRule{Key: "email", MaxLen: 255},
+			fieldRule{Key: "password", MaxLen: 255},
+		)
+		if !valid {
+			return
+		}
 		ident := b["username"]
 		if ident == nil || toStr(ident) == "" {
 			ident = b["email"]
@@ -59,7 +66,14 @@ func registerCore(s *Server) {
 	})
 
 	s.Handle("POST /auth/register", func(w http.ResponseWriter, r *http.Request) {
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "username", Required: true, MaxLen: 50},
+			fieldRule{Key: "email", MaxLen: 255},
+			fieldRule{Key: "password", MaxLen: 255},
+		)
+		if !valid {
+			return
+		}
 		username := toStr(b["username"])
 		if username == "" {
 			s.fail(w, http.StatusBadRequest, "username required")
@@ -101,7 +115,7 @@ func registerCore(s *Server) {
 		s.ok(w, Row{
 			"token":         access,
 			"refresh_token": refresh,
-			"user":  Row{"id": user["id"], "username": user["username"]},
+			"user":          Row{"id": user["id"], "username": user["username"]},
 		})
 	})
 
@@ -129,7 +143,7 @@ func registerCore(s *Server) {
 			s.ok(w, Row{
 				"token":         access,
 				"refresh_token": refresh,
-				"guest": true,
+				"guest":         true,
 				"user": Row{
 					"id": user["id"], "username": user["username"],
 					"display_name": user["display_name"], "guest": true,
@@ -142,7 +156,13 @@ func registerCore(s *Server) {
 	// ---- refresh token ----
 
 	s.Handle("POST /auth/refresh", func(w http.ResponseWriter, r *http.Request) {
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "refresh_token", MaxLen: 4096},
+			fieldRule{Key: "refreshToken", MaxLen: 4096},
+		)
+		if !valid {
+			return
+		}
 		rt := toStr(b["refresh_token"])
 		if rt == "" {
 			rt = toStr(b["refreshToken"])
@@ -175,7 +195,13 @@ func registerCore(s *Server) {
 	})
 
 	s.Handle("POST /auth/logout", func(w http.ResponseWriter, r *http.Request) {
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "refresh_token", MaxLen: 4096},
+			fieldRule{Key: "refreshToken", MaxLen: 4096},
+		)
+		if !valid {
+			return
+		}
 		rt := toStr(b["refresh_token"])
 		if rt == "" {
 			rt = toStr(b["refreshToken"])
@@ -207,7 +233,14 @@ func registerCore(s *Server) {
 	}))
 
 	s.Handle("PUT /users/profile", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "display_name", MaxLen: 100},
+			fieldRule{Key: "bio", MaxLen: 500},
+			fieldRule{Key: "avatar_url", MaxLen: 500},
+		)
+		if !valid {
+			return
+		}
 		if v := toStr(b["display_name"]); v != "" && len(v) > 100 {
 			s.fail(w, http.StatusBadRequest, "display_name too long")
 			return
@@ -233,7 +266,12 @@ func registerCore(s *Server) {
 
 	// Claim or change the @username. Used by the profile page.
 	s.Handle("PUT /users/username", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "username", Required: true, MaxLen: 20},
+		)
+		if !valid {
+			return
+		}
 		me := currentUser(r).ID
 		username := strings.ToLower(strings.TrimSpace(toStr(b["username"])))
 		if !validUsername(username) {
@@ -627,7 +665,15 @@ func registerCore(s *Server) {
 		s.ok(w, Row{"data": rows})
 	})
 	s.Handle("POST /komentar", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "target_type", MaxLen: 50, Enum: []string{"series", "episode", "post", "timeline", "video"}},
+			fieldRule{Key: "body", MaxLen: 2000},
+			fieldRule{Key: "comment", MaxLen: 2000},
+			fieldRule{Key: "target_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
 		targetType := toStr(b["target_type"])
 		if targetType == "" {
 			targetType = "series"

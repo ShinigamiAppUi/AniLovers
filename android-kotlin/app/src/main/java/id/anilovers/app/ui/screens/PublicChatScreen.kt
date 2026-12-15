@@ -247,7 +247,7 @@ fun PublicChatScreen(onBack: () -> Unit) {
             ) {
                 BasicTextField(
                     value = draft,
-                    onValueChange = { draft = it },
+                    onValueChange = { draft = it.take(2000) },
                     singleLine = true,
                     textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp),
                     cursorBrush = SolidColor(Color(0xFF9FB4FF)),

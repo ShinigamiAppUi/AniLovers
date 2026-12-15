@@ -111,7 +111,13 @@ func registerModeration(s *Server) {
 			s.fail(w, http.StatusForbidden, "moderator only")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "uid", Type: "int", Required: true, HasIntRange: true, MinInt: 1, MaxInt: 1 << 30},
+			fieldRule{Key: "reason", MaxLen: 500},
+		)
+		if !valid {
+			return
+		}
 		uid := toInt(b["uid"], 0)
 		if uid == 0 {
 			s.fail(w, http.StatusBadRequest, "uid required")
@@ -135,7 +141,13 @@ func registerModeration(s *Server) {
 			s.fail(w, http.StatusForbidden, "moderator only")
 			return
 		}
-		uid := toInt(s.body(r)["uid"], 0)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "uid", Type: "int", Required: true, HasIntRange: true, MinInt: 1, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
+		uid := toInt(b["uid"], 0)
 		if uid == 0 {
 			s.fail(w, http.StatusBadRequest, "uid required")
 			return
@@ -149,7 +161,14 @@ func registerModeration(s *Server) {
 			s.fail(w, http.StatusForbidden, "moderator only")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "uid", Type: "int", Required: true, HasIntRange: true, MinInt: 1, MaxInt: 1 << 30},
+			fieldRule{Key: "minutes", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 525600},
+			fieldRule{Key: "reason", MaxLen: 500},
+		)
+		if !valid {
+			return
+		}
 		uid := toInt(b["uid"], 0)
 		if uid == 0 {
 			s.fail(w, http.StatusBadRequest, "uid required")

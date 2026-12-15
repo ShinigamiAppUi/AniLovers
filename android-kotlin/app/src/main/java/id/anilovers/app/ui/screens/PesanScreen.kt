@@ -425,7 +425,7 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
         ) {
             OutlinedTextField(
                 value = draft,
-                onValueChange = { draft = it },
+                onValueChange = { draft = it.take(2000) },
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("Tulis pesan") },
                 maxLines = 4,

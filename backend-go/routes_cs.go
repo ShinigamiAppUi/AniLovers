@@ -200,7 +200,15 @@ func registerCS(s *Server) {
 
 	s.Handle("POST /cs/tickets", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "subject", Required: true, MaxLen: 150},
+			fieldRule{Key: "category", MaxLen: 50},
+			fieldRule{Key: "description", MaxLen: 5000},
+			fieldRule{Key: "media", MaxLen: 1000},
+		)
+		if !valid {
+			return
+		}
 		subject := strings.TrimSpace(toStr(b["subject"]))
 		if subject == "" {
 			s.fail(w, http.StatusBadRequest, "subject required")
@@ -257,7 +265,13 @@ func registerCS(s *Server) {
 			s.fail(w, http.StatusConflict, "ticket closed")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "message", MaxLen: 5000},
+			fieldRule{Key: "media", MaxLen: 1000},
+		)
+		if !valid {
+			return
+		}
 		text := strings.TrimSpace(toStr(b["message"]))
 		if text == "" && !truthy(b["media"]) {
 			s.fail(w, http.StatusBadRequest, "message required")
@@ -329,7 +343,13 @@ func registerCS(s *Server) {
 		if !ok {
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "message", MaxLen: 5000},
+			fieldRule{Key: "media", MaxLen: 1000},
+		)
+		if !valid {
+			return
+		}
 		text := strings.TrimSpace(toStr(b["message"]))
 		if text == "" && !truthy(b["media"]) {
 			s.fail(w, http.StatusBadRequest, "message required")
@@ -352,7 +372,13 @@ func registerCS(s *Server) {
 		if !ok {
 			return
 		}
-		status := toStr(s.body(r)["status"])
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "status", MaxLen: 20, Enum: []string{"open", "closed", "pending", "resolved"}},
+		)
+		if !valid {
+			return
+		}
+		status := toStr(b["status"])
 		if status == "" {
 			status = "closed"
 		}

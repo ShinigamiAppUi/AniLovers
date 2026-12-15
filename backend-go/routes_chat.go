@@ -191,7 +191,22 @@ func registerChat(s *Server) {
 
 	s.Handle("POST /public-chats", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "chat", MaxLen: 2000},
+			fieldRule{Key: "media", MaxLen: 1000},
+			fieldRule{Key: "voice_url", MaxLen: 1000},
+			fieldRule{Key: "voice_wave", MaxLen: 2000},
+			fieldRule{Key: "voice_ms", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 300000},
+			fieldRule{Key: "video_note_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "parent_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "series_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "episode_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "tag", MaxLen: 50},
+			fieldRule{Key: "channel", Type: "int", HasIntRange: true, MinInt: 1, MaxInt: 3},
+		)
+		if !valid {
+			return
+		}
 		body := strings.TrimSpace(toStr(b["chat"]))
 		media := nullable(b["media"])
 		voiceURL := nullable(b["voice_url"])
@@ -255,7 +270,13 @@ func registerChat(s *Server) {
 			s.fail(w, http.StatusNotFound, "message not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "reason", MaxLen: 100},
+			fieldRule{Key: "note", MaxLen: 500},
+		)
+		if !valid {
+			return
+		}
 		_, _ = s.exec("INSERT INTO public_chat_reports (message_id,user_id,reason,note,created_at) VALUES (?,?,?,?,?)",
 			row["id"], currentUser(r).ID, nullable(b["reason"]), nullable(b["note"]), nowIso())
 		s.ok(w, Row{"success": true})
@@ -422,7 +443,20 @@ func registerChat(s *Server) {
 
 	s.Handle("POST /messages", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "receiver_uid", Type: "int", Required: true, HasIntRange: true, MinInt: 1, MaxInt: 1 << 30},
+			fieldRule{Key: "message", MaxLen: 2000},
+			fieldRule{Key: "media", MaxLen: 1000},
+			fieldRule{Key: "voice_url", MaxLen: 1000},
+			fieldRule{Key: "voice_wave", MaxLen: 2000},
+			fieldRule{Key: "voice_ms", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 300000},
+			fieldRule{Key: "video_note_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "view_once_url", MaxLen: 1000},
+			fieldRule{Key: "reply_to_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
 		receiver := toInt(b["receiver_uid"], 0)
 		if receiver == 0 {
 			s.fail(w, http.StatusBadRequest, "receiver_uid is required")

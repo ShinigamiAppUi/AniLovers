@@ -462,7 +462,12 @@ func registerHome(s *Server) {
 
 	s.Handle("POST /notifications/read", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "ids", Type: "array", MaxItems: 200},
+		)
+		if !valid {
+			return
+		}
 		ids := []int{}
 		for _, v := range asList(b["ids"]) {
 			if n := toInt(v, 0); n != 0 {
@@ -566,7 +571,14 @@ func registerHome(s *Server) {
 		s.fail(w, http.StatusNotFound, "not found")
 	})
 	s.Handle("POST /home-banners/{id}/event", func(w http.ResponseWriter, r *http.Request) {
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "kind", MaxLen: 30},
+			fieldRule{Key: "type", MaxLen: 30},
+			fieldRule{Key: "event", MaxLen: 30},
+		)
+		if !valid {
+			return
+		}
 		kind := firstNonEmpty(b, "kind", "type", "event")
 		if kind == "" {
 			kind = "view"
@@ -633,7 +645,18 @@ func registerHome(s *Server) {
 
 	s.Handle("POST /timeline/posts", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "text", MaxLen: 2000},
+			fieldRule{Key: "privacy", MaxLen: 20, Enum: []string{"public", "friends", "private", "close_friends", "only_me"}},
+			fieldRule{Key: "tagged_uids", Type: "array", MaxItems: 10},
+			fieldRule{Key: "series_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "episode_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "share_of", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "duration_hours", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 168},
+		)
+		if !valid {
+			return
+		}
 		text := toStr(b["text"])
 		rawMedia := []any{}
 		if arr, ok := b["media"].([]any); ok {
@@ -646,6 +669,10 @@ func registerHome(s *Server) {
 			if item, ok := mediaItem(m, i).(Row); ok && item != nil {
 				media = append(media, item)
 			}
+		}
+		if len(media) > 9 {
+			s.fail(w, http.StatusBadRequest, "too many media items (max 9)")
+			return
 		}
 		hasPoll := false
 		if pm, ok := b["poll"].(map[string]any); ok {
@@ -687,6 +714,16 @@ func registerHome(s *Server) {
 			if len(options) < 2 {
 				s.fail(w, http.StatusBadRequest, "poll needs 2 options")
 				return
+			}
+			if len(options) > 10 {
+				s.fail(w, http.StatusBadRequest, "too many poll options (max 10)")
+				return
+			}
+			for _, o := range options {
+				if len([]rune(toStr(o["text"]))) > 100 {
+					s.fail(w, http.StatusBadRequest, "poll option too long (max 100)")
+					return
+				}
 			}
 			hours := toInt(b["duration_hours"], 24)
 			pollRaw := Row{
@@ -753,7 +790,13 @@ func registerHome(s *Server) {
 			s.fail(w, http.StatusForbidden, "not authorized to edit this post")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "text", MaxLen: 2000},
+			fieldRule{Key: "privacy", MaxLen: 20, Enum: []string{"public", "friends", "private", "close_friends", "only_me"}},
+		)
+		if !valid {
+			return
+		}
 		var textArg any
 		if v, ok := b["text"]; ok {
 			textArg = v
@@ -771,6 +814,10 @@ func registerHome(s *Server) {
 				if item, ok := mediaItem(m, i).(Row); ok && item != nil {
 					media = append(media, item)
 				}
+			}
+			if len(media) > 9 {
+				s.fail(w, http.StatusBadRequest, "too many media items (max 9)")
+				return
 			}
 			buf, _ := json.Marshal(media)
 			mediaArg = string(buf)
@@ -804,7 +851,14 @@ func registerHome(s *Server) {
 			s.fail(w, http.StatusNotFound, "post not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "kind", MaxLen: 20, Enum: []string{"like", "love", "haha", "wow", "sad", "angry"}},
+			fieldRule{Key: "reaction", MaxLen: 20, Enum: []string{"like", "love", "haha", "wow", "sad", "angry"}},
+			fieldRule{Key: "type", MaxLen: 20, Enum: []string{"like", "love", "haha", "wow", "sad", "angry"}},
+		)
+		if !valid {
+			return
+		}
 		kind := firstNonEmpty(b, "kind", "reaction", "type")
 		if kind == "" {
 			kind = "like"
@@ -908,7 +962,14 @@ func registerHome(s *Server) {
 			s.fail(w, http.StatusBadRequest, "post has no poll")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "option_id", MaxLen: 50},
+			fieldRule{Key: "option", MaxLen: 50},
+			fieldRule{Key: "index", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1000},
+		)
+		if !valid {
+			return
+		}
 		choice := ""
 		if v, exists := b["option_id"]; exists {
 			choice = toStr(v)
@@ -980,7 +1041,13 @@ func registerHome(s *Server) {
 			s.fail(w, http.StatusNotFound, "post not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "tagged_uids", Type: "array", MaxItems: 10},
+			fieldRule{Key: "uids", Type: "array", MaxItems: 10},
+		)
+		if !valid {
+			return
+		}
 		raw := asList(b["tagged_uids"])
 		if len(raw) == 0 {
 			raw = asList(b["uids"])
@@ -1085,7 +1152,13 @@ func registerHome(s *Server) {
 			s.fail(w, http.StatusNotFound, "post not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "text", Required: true, MaxLen: 1000},
+			fieldRule{Key: "parent_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
 		text := toStr(b["text"])
 		if text == "" {
 			s.fail(w, http.StatusBadRequest, "text required")
@@ -1133,7 +1206,12 @@ func registerHome(s *Server) {
 			s.fail(w, http.StatusForbidden, "not authorized to edit this comment")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "text", MaxLen: 1000},
+		)
+		if !valid {
+			return
+		}
 		text := toStr(b["text"])
 		if text == "" {
 			text = toStr(row["text"])
@@ -1167,7 +1245,13 @@ func registerHome(s *Server) {
 			s.fail(w, http.StatusNotFound, "comment not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "kind", MaxLen: 20, Enum: []string{"like", "love", "haha", "wow", "sad", "angry"}},
+			fieldRule{Key: "reaction", MaxLen: 20, Enum: []string{"like", "love", "haha", "wow", "sad", "angry"}},
+		)
+		if !valid {
+			return
+		}
 		kind := firstNonEmpty(b, "kind", "reaction")
 		if kind == "" {
 			kind = "like"
@@ -1313,7 +1397,14 @@ func registerHome(s *Server) {
 
 	s.Handle("POST /timeline/stories/seen", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "ids", Type: "array", MaxItems: 100},
+			fieldRule{Key: "story_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
 		raw := []any{}
 		if arr, ok := b["ids"].([]any); ok {
 			raw = arr
@@ -1432,7 +1523,12 @@ func registerHome(s *Server) {
 			s.fail(w, http.StatusNotFound, "story not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "text", Required: true, MaxLen: 500},
+		)
+		if !valid {
+			return
+		}
 		text := toStr(b["text"])
 		if text == "" {
 			s.fail(w, http.StatusBadRequest, "text required")
@@ -1459,7 +1555,14 @@ func registerHome(s *Server) {
 			s.fail(w, http.StatusNotFound, "story not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "text", MaxLen: 500},
+			fieldRule{Key: "option", MaxLen: 500},
+			fieldRule{Key: "emoji", MaxLen: 500},
+		)
+		if !valid {
+			return
+		}
 		text := firstNonEmpty(b, "text", "option", "emoji")
 		_, _ = s.exec("INSERT INTO timeline_story_responses (story_id,user_id,kind,text) VALUES (?,?,?,?)", id, me, "respond", text)
 		s.ok(w, Row{"data": Row{"story_id": id, "text": text}})
@@ -1472,7 +1575,13 @@ func registerHome(s *Server) {
 			s.fail(w, http.StatusNotFound, "story not found")
 			return
 		}
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "kind", MaxLen: 20, Enum: []string{"like", "love", "haha", "wow", "sad", "angry"}},
+			fieldRule{Key: "reaction", MaxLen: 20, Enum: []string{"like", "love", "haha", "wow", "sad", "angry"}},
+		)
+		if !valid {
+			return
+		}
 		kind := firstNonEmpty(b, "kind", "reaction")
 		if kind == "" {
 			kind = "like"
@@ -1490,7 +1599,12 @@ func registerHome(s *Server) {
 	}))
 
 	s.Handle("POST /timeline/stories/{id}/report", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "reason", MaxLen: 100},
+		)
+		if !valid {
+			return
+		}
 		var reason any
 		if truthy(b["reason"]) {
 			reason = b["reason"]
@@ -1500,7 +1614,20 @@ func registerHome(s *Server) {
 
 	s.Handle("POST /timeline/stories", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "kind", MaxLen: 20, Enum: []string{"photo", "image", "video", "text"}},
+			fieldRule{Key: "url", MaxLen: 1000},
+			fieldRule{Key: "image", MaxLen: 1000},
+			fieldRule{Key: "media_url", MaxLen: 1000},
+			fieldRule{Key: "thumb_url", MaxLen: 1000},
+			fieldRule{Key: "thumb", MaxLen: 1000},
+			fieldRule{Key: "text", MaxLen: 500},
+			fieldRule{Key: "caption", MaxLen: 500},
+			fieldRule{Key: "bg", MaxLen: 50},
+		)
+		if !valid {
+			return
+		}
 		kind := toStr(b["kind"])
 		if kind == "" {
 			if truthy(b["video"]) {
@@ -1593,7 +1720,14 @@ func registerHome(s *Server) {
 		s.ok(w, Row{"data": Row{"items": highlightsFor(uid)}})
 	})
 	s.Handle("POST /timeline/highlights", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "title", MaxLen: 50},
+			fieldRule{Key: "cover", MaxLen: 1000},
+			fieldRule{Key: "cover_url", MaxLen: 1000},
+		)
+		if !valid {
+			return
+		}
 		title := toStr(b["title"])
 		if title == "" {
 			title = "Highlight"
@@ -1693,8 +1827,21 @@ func registerHome(s *Server) {
 		s.ok(w, Row{"data": Row{"items": items, "next_before_id": nextBefore, "has_more": hasMore}})
 	})
 	s.Handle("POST /timeline/videos", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "url", MaxLen: 1000},
+			fieldRule{Key: "media_url", MaxLen: 1000},
+			fieldRule{Key: "thumb", MaxLen: 1000},
+			fieldRule{Key: "duration_ms", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 600000},
+			fieldRule{Key: "caption", MaxLen: 500},
+		)
+		if !valid {
+			return
+		}
 		url := firstNonEmpty(b, "url", "media_url")
+		if url == "" {
+			s.fail(w, http.StatusBadRequest, "url required")
+			return
+		}
 		var urlArg, thumbArg any
 		if url != "" {
 			urlArg = url
@@ -1784,7 +1931,14 @@ func registerHome(s *Server) {
 	}))
 	s.Handle("POST /timeline/close-friends", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "friend_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
 		friendID := toInt(b["friend_id"], 0)
 		if friendID == 0 {
 			friendID = toInt(b["uid"], 0)
@@ -1806,7 +1960,16 @@ func registerHome(s *Server) {
 	}))
 
 	s.Handle("POST /timeline/reports", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "target_type", MaxLen: 30, Enum: []string{"post", "comment", "user", "story", "message", "video", "timeline_post", "chat", "dm", "voice"}},
+			fieldRule{Key: "type", MaxLen: 30, Enum: []string{"post", "comment", "user", "story", "message", "video", "timeline_post", "chat", "dm", "voice"}},
+			fieldRule{Key: "target_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "post_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "reason", MaxLen: 200},
+		)
+		if !valid {
+			return
+		}
 		targetType := firstNonEmpty(b, "target_type", "type")
 		if targetType == "" {
 			targetType = "post"
@@ -1897,7 +2060,15 @@ func registerHome(s *Server) {
 	}))
 	s.Handle("POST /users/search-history", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "q", MaxLen: 100},
+			fieldRule{Key: "query", MaxLen: 100},
+			fieldRule{Key: "op", MaxLen: 10, Enum: []string{"add", "del", "delete", "clear"}},
+			fieldRule{Key: "operation", MaxLen: 10, Enum: []string{"add", "del", "delete", "clear"}},
+		)
+		if !valid {
+			return
+		}
 		q := strings.TrimSpace(firstNonEmpty(b, "q", "query"))
 		op := firstNonEmpty(b, "op", "operation")
 		if op == "" {

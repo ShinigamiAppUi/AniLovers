@@ -184,7 +184,17 @@ func registerPayment(s *Server) {
 
 	s.Handle("POST /payment/request", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "product", MaxLen: 50},
+			fieldRule{Key: "sku", MaxLen: 50},
+			fieldRule{Key: "product_id", MaxLen: 50},
+			fieldRule{Key: "id", MaxLen: 50},
+			fieldRule{Key: "method", MaxLen: 30},
+			fieldRule{Key: "payment_method", MaxLen: 30},
+		)
+		if !valid {
+			return
+		}
 		sku := strings.TrimSpace(firstStr(b, "product", "sku", "product_id", "id"))
 		if sku == "" {
 			s.fail(w, http.StatusBadRequest, "product required")
@@ -258,7 +268,18 @@ func registerPayment(s *Server) {
 
 	s.Handle("POST /payment/iap/verify", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "purchase_token", MaxLen: 4000},
+			fieldRule{Key: "purchaseToken", MaxLen: 4000},
+			fieldRule{Key: "token", MaxLen: 4000},
+			fieldRule{Key: "product_id", MaxLen: 50},
+			fieldRule{Key: "product", MaxLen: 50},
+			fieldRule{Key: "sku", MaxLen: 50},
+			fieldRule{Key: "id", MaxLen: 50},
+		)
+		if !valid {
+			return
+		}
 		token := strings.TrimSpace(firstStr(b, "purchase_token", "purchaseToken", "token"))
 		sku := strings.TrimSpace(firstStr(b, "product_id", "product", "sku", "id"))
 		if token == "" {

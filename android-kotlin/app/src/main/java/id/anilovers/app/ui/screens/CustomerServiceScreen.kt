@@ -414,7 +414,7 @@ private fun TicketFormDialog(
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = subject,
-                    onValueChange = { subject = it },
+                    onValueChange = { subject = it.take(150) },
                     label = { Text("Judul") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -422,7 +422,7 @@ private fun TicketFormDialog(
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = description,
-                    onValueChange = { description = it },
+                    onValueChange = { description = it.take(5000) },
                     label = { Text("Ceritakan masalahnya") },
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth(),

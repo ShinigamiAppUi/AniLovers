@@ -534,7 +534,7 @@ fun ProfilScreen(
                 Column {
                     OutlinedTextField(
                         value = editName,
-                        onValueChange = { editName = it },
+                        onValueChange = { editName = it.take(100) },
                         label = { Text("Nama tampilan") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -542,7 +542,7 @@ fun ProfilScreen(
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = editBio,
-                        onValueChange = { editBio = it },
+                        onValueChange = { editBio = it.take(500) },
                         label = { Text("Bio") },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
@@ -550,7 +550,7 @@ fun ProfilScreen(
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = editAvatar,
-                        onValueChange = { editAvatar = it },
+                        onValueChange = { editAvatar = it.take(500) },
                         label = { Text("URL foto profil") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),

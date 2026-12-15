@@ -174,7 +174,15 @@ func registerCalls(s *Server) {
 
 	s.Handle("POST /calls/device", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "device_id", MaxLen: 255},
+			fieldRule{Key: "deviceId", MaxLen: 255},
+			fieldRule{Key: "token", MaxLen: 255},
+			fieldRule{Key: "platform", MaxLen: 50},
+		)
+		if !valid {
+			return
+		}
 		deviceID := strings.TrimSpace(firstNonEmpty(b, "device_id", "deviceId", "token"))
 		if deviceID == "" {
 			s.fail(w, http.StatusBadRequest, "device_id required")
@@ -205,7 +213,13 @@ func registerCalls(s *Server) {
 
 	s.Handle("DELETE /calls/device", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "device_id", MaxLen: 255},
+			fieldRule{Key: "deviceId", MaxLen: 255},
+		)
+		if !valid {
+			return
+		}
 		deviceID := strings.TrimSpace(firstNonEmpty(b, "device_id", "deviceId"))
 		if deviceID == "" {
 			deviceID = strings.TrimSpace(r.URL.Query().Get("device_id"))
@@ -232,7 +246,14 @@ func registerCalls(s *Server) {
 	}))
 	saveSettings := func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "who_can_call", MaxLen: 20},
+			fieldRule{Key: "whoCanCall", MaxLen: 20},
+			fieldRule{Key: "ringtone", MaxLen: 100},
+		)
+		if !valid {
+			return
+		}
 		cur := settingsRow(me)
 		enabled := toInt(cur["enabled"], 1)
 		var raw any
@@ -294,7 +315,15 @@ func registerCalls(s *Server) {
 	}))
 	s.Handle("POST /calls/blocks", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "blocked_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
 		target := 0
 		for _, k := range []string{"uid", "user_id", "blocked_id", "id"} {
 			if v := toInt(b[k], 0); v != 0 {
@@ -389,7 +418,19 @@ func registerCalls(s *Server) {
 
 	s.Handle("POST /calls", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "callee_uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "peer_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "callee_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "to", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "kind", MaxLen: 10, Enum: []string{"audio", "video"}},
+			fieldRule{Key: "type", MaxLen: 10, Enum: []string{"audio", "video"}},
+		)
+		if !valid {
+			return
+		}
 		target := 0
 		for _, k := range []string{"callee_uid", "peer_id", "uid", "user_id", "callee_id", "to"} {
 			if v := toInt(b[k], 0); v != 0 {
@@ -512,7 +553,14 @@ func registerCalls(s *Server) {
 
 	s.Handle("POST /calls/{id}/report", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "reason", MaxLen: 50},
+			fieldRule{Key: "note", MaxLen: 500},
+			fieldRule{Key: "text", MaxLen: 500},
+		)
+		if !valid {
+			return
+		}
 		row := getCall(r.PathValue("id"))
 		if !isParty(row, me) {
 			s.fail(w, http.StatusNotFound, "call not found")

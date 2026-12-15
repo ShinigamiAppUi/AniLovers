@@ -359,7 +359,7 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
                         ) {
                             BasicTextField(
                                 value = draft,
-                                onValueChange = { draft = it },
+                                onValueChange = { draft = it.take(1000) },
                                 singleLine = true,
                                 textStyle = TextStyle(color = TextPrimary, fontSize = 12.sp),
                                 cursorBrush = SolidColor(Color(0xFF9B8CFF)),

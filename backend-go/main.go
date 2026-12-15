@@ -3,14 +3,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/hex"
-	"sync"
 	"database/sql"
 	_ "embed"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +21,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -44,6 +45,7 @@ const defaultJWTSecret = "anime-lovers-dev-secret-change-me"
 type ctxKey string
 
 const userCtxKey ctxKey = "user"
+const bodyCtxKey ctxKey = "body"
 
 type authUser struct {
 	ID       int
@@ -215,23 +217,26 @@ func withCommon(next http.Handler) http.Handler {
 
 func (s *Server) Handle(pattern string, h http.HandlerFunc) {
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-		if !validRequest(w, r) {
+		r2, ok := s.validRequest(w, r)
+		if !ok {
 			return
 		}
-		h(w, r)
+		h(w, r2)
 	})
 }
 
 // validRequest applies small, endpoint-independent input checks.
-func validRequest(w http.ResponseWriter, r *http.Request) bool {
+func (s *Server) validRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	if len(r.URL.RawQuery) > 2048 {
 		writeJSON(w, http.StatusBadRequest, Row{"ok": false, "plainResponse": true, "error": "query too long"})
-		return false
+		return nil, false
 	}
+	// Only real ID parameters are forced to be numeric. Pagination and free-text
+	// filters are validated by their own handlers (or not at all).
 	numericKeys := map[string]bool{
-		"id": true, "uid": true, "user_id": true, "series_id": true,
+		"id": true, "uid": true, "user_id": true, "series_id": true, "seriesId": true,
 		"episode_id": true, "parent_id": true, "target_id": true,
-		"before": true, "after": true, "limit": true, "offset": true, "page": true,
+		"before": true, "before_id": true, "after": true, "after_id": true, "since_id": true,
 	}
 	for key, vals := range r.URL.Query() {
 		if !numericKeys[key] {
@@ -243,11 +248,214 @@ func validRequest(w http.ResponseWriter, r *http.Request) bool {
 			}
 			if _, err := strconv.Atoi(v); err != nil {
 				writeJSON(w, http.StatusBadRequest, Row{"ok": false, "plainResponse": true, "error": "invalid " + key})
-				return false
+				return nil, false
 			}
 		}
 	}
-	return true
+
+	// These paths read their own body with a larger limit (uploads, import,
+	// encrypted handshake), so validRequest must not consume or cap them.
+	path := r.URL.Path
+	if strings.HasPrefix(path, "/upload/") || path == "/histories/import" || path == "/auth/handshake" {
+		return r, true
+	}
+
+	// Body validation: read once, validate JSON, restore the body for handlers.
+	ct := strings.ToLower(r.Header.Get("Content-Type"))
+	isMultipart := strings.Contains(ct, "multipart/")
+	isBinary := strings.HasPrefix(ct, "image/") || strings.HasPrefix(ct, "audio/") || ct == "application/octet-stream"
+	if !isMultipart && !isBinary {
+		raw, err := io.ReadAll(io.LimitReader(r.Body, (1<<20)+1))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, Row{"ok": false, "plainResponse": true, "error": "invalid body"})
+			return nil, false
+		}
+		if len(raw) > 1<<20 {
+			writeJSON(w, http.StatusBadRequest, Row{"ok": false, "plainResponse": true, "error": "body too large"})
+			return nil, false
+		}
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+		trim := strings.TrimSpace(string(raw))
+		parsed := Row{}
+		if trim != "" {
+			b, perr := parseBodyBytes(raw)
+			if perr != nil {
+				writeJSON(w, http.StatusBadRequest, Row{"ok": false, "plainResponse": true, "error": "invalid body"})
+				return nil, false
+			}
+			parsed = b
+		}
+		ctx := context.WithValue(r.Context(), bodyCtxKey, parsed)
+		r = r.WithContext(ctx)
+	}
+	return r, true
+}
+
+// fieldRule describes one body field constraint for validFields.
+type fieldRule struct {
+	Key         string
+	Type        string // "string" (default), "int", "array"
+	Required    bool
+	MinLen      int
+	MaxLen      int
+	MinItems    int
+	MaxItems    int
+	MinInt      int
+	MaxInt      int
+	HasIntRange bool
+	Enum        []string
+}
+
+// validFields checks body fields against endpoint-specific rules. It writes a
+// clear 400 response and returns false on the first violation.
+func (s *Server) validFields(w http.ResponseWriter, r *http.Request, rules ...fieldRule) (Row, bool) {
+	b := s.body(r)
+	for _, rule := range rules {
+		v, ok := b[rule.Key]
+		present := ok && v != nil
+		switch rule.Type {
+		case "int":
+			if !present {
+				if rule.Required {
+					s.fail(w, http.StatusBadRequest, rule.Key+" required")
+					return nil, false
+				}
+				continue
+			}
+			n, valid := fieldInt(v)
+			if !valid {
+				s.fail(w, http.StatusBadRequest, "invalid "+rule.Key)
+				return nil, false
+			}
+			if rule.HasIntRange && (n < rule.MinInt || n > rule.MaxInt) {
+				s.fail(w, http.StatusBadRequest, rule.Key+" out of range")
+				return nil, false
+			}
+		case "bool":
+			if !present {
+				if rule.Required {
+					s.fail(w, http.StatusBadRequest, rule.Key+" required")
+					return nil, false
+				}
+				continue
+			}
+			isTrue := false
+			switch x := v.(type) {
+			case bool:
+				isTrue = x
+			case float64:
+				if x != 0 && x != 1 {
+					s.fail(w, http.StatusBadRequest, "invalid "+rule.Key)
+					return nil, false
+				}
+				isTrue = x == 1
+			case string:
+				t := strings.ToLower(strings.TrimSpace(x))
+				if t != "true" && t != "false" && t != "1" && t != "0" {
+					s.fail(w, http.StatusBadRequest, "invalid "+rule.Key)
+					return nil, false
+				}
+				isTrue = t == "true" || t == "1"
+			default:
+				s.fail(w, http.StatusBadRequest, "invalid "+rule.Key)
+				return nil, false
+			}
+			if rule.Required && !isTrue {
+				s.fail(w, http.StatusBadRequest, rule.Key+" required")
+				return nil, false
+			}
+		case "array":
+			if !present {
+				if rule.Required {
+					s.fail(w, http.StatusBadRequest, rule.Key+" required")
+					return nil, false
+				}
+				continue
+			}
+			arr, isArr := v.([]any)
+			if !isArr {
+				s.fail(w, http.StatusBadRequest, "invalid "+rule.Key)
+				return nil, false
+			}
+			if len(arr) < rule.MinItems || (rule.MaxItems > 0 && len(arr) > rule.MaxItems) {
+				s.fail(w, http.StatusBadRequest, "invalid "+rule.Key+" count")
+				return nil, false
+			}
+		default:
+			if !present {
+				if rule.Required {
+					s.fail(w, http.StatusBadRequest, rule.Key+" required")
+					return nil, false
+				}
+				continue
+			}
+			switch v.(type) {
+			case map[string]any, []any:
+				s.fail(w, http.StatusBadRequest, "invalid "+rule.Key)
+				return nil, false
+			}
+			text := strings.TrimSpace(toStr(v))
+			if rule.Required && text == "" {
+				s.fail(w, http.StatusBadRequest, rule.Key+" required")
+				return nil, false
+			}
+			runes := len([]rune(text))
+			if text != "" && runes < rule.MinLen {
+				s.fail(w, http.StatusBadRequest, rule.Key+" too short")
+				return nil, false
+			}
+			if rule.MaxLen > 0 && runes > rule.MaxLen {
+				s.fail(w, http.StatusBadRequest, fmt.Sprintf("%s too long (max %d)", rule.Key, rule.MaxLen))
+				return nil, false
+			}
+			if text != "" && len(rule.Enum) > 0 {
+				allowed := false
+				for _, want := range rule.Enum {
+					if strings.EqualFold(text, want) {
+						allowed = true
+						break
+					}
+				}
+				if !allowed {
+					s.fail(w, http.StatusBadRequest, "invalid "+rule.Key)
+					return nil, false
+				}
+			}
+		}
+	}
+	return b, true
+}
+
+// fieldInt accepts JSON numbers and numeric strings, but rejects other values.
+func fieldInt(v any) (int, bool) {
+	switch x := v.(type) {
+	case int:
+		return x, true
+	case int64:
+		return int(x), true
+	case float64:
+		if x != float64(int(x)) {
+			return 0, false
+		}
+		return int(x), true
+	case json.Number:
+		n, err := x.Int64()
+		if err != nil {
+			return 0, false
+		}
+		return int(n), true
+	case string:
+		t := strings.TrimSpace(x)
+		if t == "" {
+			return 0, false
+		}
+		n, err := strconv.Atoi(t)
+		if err != nil {
+			return 0, false
+		}
+		return n, true
+	}
+	return 0, false
 }
 
 func writeJSON(w http.ResponseWriter, status int, data Row) {
@@ -331,6 +539,11 @@ func (s *Server) exec(q string, args ...any) (sql.Result, error) {
 
 // body reads a JSON body (or a JSON string sent as text/plain) into a map.
 func (s *Server) body(r *http.Request) Row {
+	if v := r.Context().Value(bodyCtxKey); v != nil {
+		if b, ok := v.(Row); ok {
+			return b
+		}
+	}
 	if r.Body == nil {
 		return Row{}
 	}
@@ -338,28 +551,42 @@ func (s *Server) body(r *http.Request) Row {
 	if err != nil {
 		return Row{}
 	}
+	b, _ := parseBodyBytes(raw)
+	if b == nil {
+		return Row{}
+	}
+	return b
+}
+
+// parseBodyBytes parses a JSON body (or a JSON string sent as text/plain) into a map.
+func parseBodyBytes(raw []byte) (Row, error) {
 	trim := strings.TrimSpace(string(raw))
 	if trim == "" {
-		return Row{}
+		return Row{}, nil
 	}
 	var m Row
 	if err := json.Unmarshal([]byte(trim), &m); err == nil && m != nil {
 		for _, v := range m {
 			if s, ok := v.(string); ok && len(s) > 4096 {
-				return Row{}
+				return nil, fmt.Errorf("string too long")
 			}
 		}
-		return m
+		return m, nil
 	}
 	// A quoted JSON string, e.g. from a plain text body.
 	var str string
 	if err := json.Unmarshal([]byte(trim), &str); err == nil {
 		var m2 Row
 		if json.Unmarshal([]byte(strings.TrimSpace(str)), &m2) == nil && m2 != nil {
-			return m2
+			for _, v := range m2 {
+				if s, ok := v.(string); ok && len(s) > 4096 {
+					return nil, fmt.Errorf("string too long")
+				}
+			}
+			return m2, nil
 		}
 	}
-	return Row{}
+	return nil, fmt.Errorf("invalid body")
 }
 
 // ---- value helpers (JS-like conversions) ----
@@ -675,8 +902,8 @@ func checkPassword(hash, pw string) bool {
 // ---- rate limiting ----
 
 type rateBucket struct {
-	count  int
-	reset  time.Time
+	count int
+	reset time.Time
 }
 
 var rateMu sync.Mutex

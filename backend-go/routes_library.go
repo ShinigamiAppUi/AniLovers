@@ -146,7 +146,20 @@ func registerHistories(s *Server) {
 	}))
 
 	save := s.authed(func(w http.ResponseWriter, r *http.Request) {
-		row := upsertHistory(currentUser(r).ID, s.body(r))
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "series_id", Type: "int", Required: true, HasIntRange: true, MinInt: 1, MaxInt: 1 << 30},
+			fieldRule{Key: "judul", MaxLen: 200},
+			fieldRule{Key: "cover", MaxLen: 500},
+			fieldRule{Key: "url", MaxLen: 500},
+			fieldRule{Key: "lastEpsHistory", MaxLen: 100},
+			fieldRule{Key: "last_eps_history", MaxLen: 100},
+			fieldRule{Key: "lastEpsId", MaxLen: 100},
+			fieldRule{Key: "last_eps_id", MaxLen: 100},
+		)
+		if !valid {
+			return
+		}
+		row := upsertHistory(currentUser(r).ID, b)
 		if row == nil {
 			s.fail(w, http.StatusBadRequest, "series_id required")
 			return
@@ -158,9 +171,16 @@ func registerHistories(s *Server) {
 
 	s.Handle("POST /histories/import", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		raw, _ := io.ReadAll(io.LimitReader(r.Body, 10<<20))
+		raw, _ := io.ReadAll(io.LimitReader(r.Body, (10<<20)+1))
+		if len(raw) > 10<<20 {
+			s.fail(w, http.StatusRequestEntityTooLarge, "body too large")
+			return
+		}
 		var parsed any
-		_ = json.Unmarshal(raw, &parsed)
+		if err := json.Unmarshal(raw, &parsed); err != nil {
+			s.fail(w, http.StatusBadRequest, "invalid body")
+			return
+		}
 		var items []any
 		switch v := parsed.(type) {
 		case []any:
@@ -169,6 +189,10 @@ func registerHistories(s *Server) {
 			if arr, ok := v["items"].([]any); ok {
 				items = arr
 			}
+		}
+		if len(items) > 1000 {
+			s.fail(w, http.StatusBadRequest, "too many items (max 1000)")
+			return
 		}
 		saved := 0
 		for _, it := range items {
@@ -282,7 +306,15 @@ func registerPins(s *Server) {
 
 	s.Handle("POST /pins", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "type", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 100},
+			fieldRule{Key: "series_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "seriesId", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "category_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
 		typ := toInt(b["type"], 0)
 		seriesID := toInt(b["series_id"], 0)
 		if seriesID == 0 {
@@ -309,7 +341,12 @@ func registerPins(s *Server) {
 
 	s.Handle("PUT /pins/{id}", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "category_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
 		row, found := s.queryOne("SELECT * FROM pins WHERE id=? AND user_id=?", r.PathValue("id"), me)
 		if !found {
 			s.fail(w, http.StatusNotFound, "not found")
@@ -340,7 +377,13 @@ func registerPins(s *Server) {
 
 	s.Handle("POST /pin-categories", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "name", MaxLen: 50},
+			fieldRule{Key: "title", MaxLen: 50},
+		)
+		if !valid {
+			return
+		}
 		name := strings.TrimSpace(toStr(b["name"]))
 		if name == "" {
 			name = strings.TrimSpace(toStr(b["title"]))
@@ -357,7 +400,13 @@ func registerPins(s *Server) {
 
 	s.Handle("PUT /pin-categories/{id}", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "name", MaxLen: 50},
+			fieldRule{Key: "title", MaxLen: 50},
+		)
+		if !valid {
+			return
+		}
 		row, found := s.queryOne("SELECT * FROM pin_categories WHERE id=? AND user_id=?", r.PathValue("id"), me)
 		if !found {
 			s.fail(w, http.StatusNotFound, "not found")
@@ -415,7 +464,14 @@ func registerBlocks(s *Server) {
 
 	s.Handle("POST /blocks", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		b := s.body(r)
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "blocked_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+		)
+		if !valid {
+			return
+		}
 		uid := toInt(b["uid"], 0)
 		if uid == 0 {
 			uid = toInt(b["user_id"], 0)
