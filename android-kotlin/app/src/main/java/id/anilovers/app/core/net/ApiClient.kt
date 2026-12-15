@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 class ApiException(val status: Int, message: String) : Exception(message)
 
 /**
- * Small JSON client for backend-anime.
+ * Small JSON client for backend-go.
  *
  * The backend accepts plain JSON with `Authorization: Bearer <token>` and
  * returns `{ ok, plainResponse, data, ... }`, so no encryption session is

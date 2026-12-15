@@ -62,16 +62,17 @@ Wrapper ini memakai Gradle 9.8.1 (`gradlew`, `gradlew.bat`, dan
 
 `API_BASE_URL` ada di `app/build.gradle.kts`:
 
-- Emulator: `http://10.0.2.2:3044/api/v1/` (sudah diisi)
+- Emulator: `http://10.0.2.2:3002/api/v1/` (sudah diisi)
 - HP di jaringan yang sama: build dengan
-  `./gradlew :app:assembleDebug -PapiBaseUrl=http://<ip-komputer>:3044/api/v1/`
+  `./gradlew :app:assembleDebug -PapiBaseUrl=http://<ip-komputer>:3002/api/v1/`
 
-Jalankan backend dulu:
+Jalankan backend Go dulu (port bawaan 3002):
 
 ```bash
-cd backend-anime
-DB_PATH=anime.db node src/seed.js   # sekali saja
-PORT=3044 node src/index.js
+cd backend-go
+DB_PATH=anime.db go run . seed                                     # sekali saja
+DB_PATH=anime.db go run . import --file data/animein.fetched.json  # katalog hasil fetch
+DB_PATH=anime.db go run .
 ```
 
 Akun seed: `demo` / `password123`, `admin` / `password123`.

@@ -22,11 +22,11 @@ android {
         versionCode = 2
         versionName = "0.2.0"
 
-        // Base URL of backend-anime. 10.0.2.2 is the host machine from the
+        // Base URL of backend-go. 10.0.2.2 is the host machine from the
         // Android emulator. For a phone on the same network, build with
-        // -PapiBaseUrl=http://<ip-komputer>:3044/api/v1/
+        // -PapiBaseUrl=http://<ip-komputer>:3002/api/v1/
         val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?)
-            ?: "http://10.0.2.2:3044/api/v1/"
+            ?: "http://10.0.2.2:3002/api/v1/"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
@@ -86,4 +86,5 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+
 }

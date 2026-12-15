@@ -120,6 +120,7 @@ func registerCore(s *Server) {
 			return
 		}
 		u["rank"] = levelingOf(u)["rank"]
+		u["vip"] = truthy(u["vip"])
 		s.ok(w, Row{"data": u, "user": u})
 	}))
 
