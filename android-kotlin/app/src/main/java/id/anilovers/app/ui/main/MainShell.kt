@@ -44,6 +44,7 @@ import id.anilovers.app.ui.screens.CustomerServiceScreen
 import id.anilovers.app.ui.screens.FamilyScreen
 import id.anilovers.app.ui.screens.GenreScreen
 import id.anilovers.app.ui.screens.KoleksiScreen
+import id.anilovers.app.ui.screens.LevelRankScreen
 import id.anilovers.app.ui.screens.PesanScreen
 import id.anilovers.app.ui.screens.ProfilScreen
 import id.anilovers.app.ui.screens.PublicChatScreen
@@ -187,6 +188,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 FamilyScreen(onBack = { route = "" })
                 return@GradientBackground
             }
+            "level" -> {
+                LevelRankScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
         }
         Scaffold(
             containerColor = Color.Transparent,
@@ -228,6 +233,8 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenRekap = { route = "rekap" },
                         onOpenFamily = { route = "family" },
                         onOpenSupport = { route = "cs" },
+                        onOpenVip = { route = "vip" },
+                        onOpenLevel = { route = "level" },
                     )
                 }
                 ChatBubbleButton(

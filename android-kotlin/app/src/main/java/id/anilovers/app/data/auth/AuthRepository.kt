@@ -63,5 +63,35 @@ class AuthRepository(
         return api.get("users/leveling/profile", token, LevelingResponse.serializer()).data
     }
 
+    /** Saves display name, bio and avatar, then returns the fresh profile. */
+    suspend fun updateProfile(displayName: String, bio: String, avatarUrl: String): AuthUser? {
+        val token = store.currentToken() ?: return null
+        api.put(
+            path = "users/profile",
+            body = UpdateProfileRequest(
+                displayName = displayName.trim().takeIf { it.isNotBlank() },
+                bio = bio.trim(),
+                avatarUrl = avatarUrl.trim().takeIf { it.isNotBlank() },
+            ),
+            bodySerializer = UpdateProfileRequest.serializer(),
+            token = token,
+            serializer = SimpleResponse.serializer(),
+        )
+        return profile()
+    }
+
+    /** Claims a new @username and returns the fresh profile. */
+    suspend fun claimUsername(username: String): AuthUser? {
+        val token = store.currentToken() ?: return null
+        api.put(
+            path = "users/username",
+            body = UsernameRequest(username.trim().lowercase()),
+            bodySerializer = UsernameRequest.serializer(),
+            token = token,
+            serializer = SimpleResponse.serializer(),
+        )
+        return profile()
+    }
+
     suspend fun logout() = store.clear()
 }

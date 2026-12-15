@@ -53,6 +53,14 @@ class ApiClient(private val baseUrl: String) {
         serializer: DeserializationStrategy<T>,
     ): T = send("POST", path, json.encodeToString(bodySerializer, body), token, serializer)
 
+    suspend fun <B, T> put(
+        path: String,
+        body: B,
+        bodySerializer: SerializationStrategy<B>,
+        token: String? = null,
+        serializer: DeserializationStrategy<T>,
+    ): T = send("PUT", path, json.encodeToString(bodySerializer, body), token, serializer)
+
     suspend fun <T> postEmpty(
         path: String,
         token: String? = null,

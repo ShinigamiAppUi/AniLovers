@@ -1,6 +1,7 @@
 package id.anilovers.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,47 +11,82 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountBox
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.data.auth.AuthUser
 import id.anilovers.app.ui.components.Avatar
-import id.anilovers.app.ui.components.CircleIcon
-import id.anilovers.app.ui.components.PillChip
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
 import id.anilovers.app.ui.theme.BrandTeal
+import id.anilovers.app.ui.theme.Danger
 import kotlinx.coroutines.launch
+
+private val CardFill = Color.White.copy(alpha = 0.055f)
+private val CardStroke = Color.White.copy(alpha = 0.07f)
+
+private data class MenuEntry(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val tint: Color,
+    val onClick: () -> Unit,
+)
 
 @Composable
 fun ProfilScreen(
@@ -59,246 +95,735 @@ fun ProfilScreen(
     onOpenRekap: () -> Unit = {},
     onOpenFamily: () -> Unit = {},
     onOpenSupport: () -> Unit = {},
+    onOpenVip: () -> Unit = {},
+    onOpenLevel: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf<AuthUser?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
 
-    LaunchedEffect(Unit) {
-        try {
-            user = app.graph.authRepository.profile()
-        } catch (e: Exception) {
-            error = e.message
+    var showEmail by rememberSaveable { mutableStateOf(false) }
+    var claimDismissed by rememberSaveable { mutableStateOf(false) }
+    var claimDraft by rememberSaveable { mutableStateOf("") }
+    var claimTouched by rememberSaveable { mutableStateOf(false) }
+    var claimBusy by remember { mutableStateOf(false) }
+    var claimMessage by remember { mutableStateOf<String?>(null) }
+    var claimFailed by remember { mutableStateOf(false) }
+
+    var showView by rememberSaveable { mutableStateOf(false) }
+    var showEdit by rememberSaveable { mutableStateOf(false) }
+    var editBusy by remember { mutableStateOf(false) }
+    var editError by remember { mutableStateOf<String?>(null) }
+    var editName by rememberSaveable { mutableStateOf("") }
+    var editBio by rememberSaveable { mutableStateOf("") }
+    var editAvatar by rememberSaveable { mutableStateOf("") }
+    var comingSoon by remember { mutableStateOf<MenuEntry?>(null) }
+
+    fun load() {
+        scope.launch {
+            loading = true
+            try {
+                val fresh = app.graph.authRepository.profile()
+                user = fresh
+                error = null
+                if (!claimTouched && fresh != null) claimDraft = fresh.username
+            } catch (e: Exception) {
+                error = e.message ?: "Gagal memuat profil."
+            }
+            loading = false
         }
     }
+
+    LaunchedEffect(Unit) { load() }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 14.dp),
     ) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
-        Row(
+        // Header card: shortcuts, avatar, name and email.
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .clip(RoundedCornerShape(30.dp))
+                .background(Color.White.copy(alpha = 0.045f))
+                .border(1.dp, CardStroke, RoundedCornerShape(30.dp))
+                .padding(horizontal = 14.dp, vertical = 14.dp),
         ) {
-            Text(
-                text = "Profil",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.weight(1f))
-            PillChip(
-                text = "Rekap",
-                leading = { Icon(Icons.Filled.BarChart, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) },
-                onClick = onOpenRekap,
-            )
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(contentAlignment = Alignment.BottomCenter) {
-                Avatar(
-                    name = user?.name ?: "?",
-                    url = user?.avatarUrl,
-                    size = 120.dp,
-                    ringColor = BrandPink,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HeaderPill(Icons.Filled.Person, "Lihat Profile") { showView = true }
+                Spacer(Modifier.weight(1f))
+                HeaderPill(Icons.Filled.Edit, "Edit") {
+                    editName = user?.displayName.orEmpty().ifBlank { user?.username.orEmpty() }
+                    editBio = user?.bio.orEmpty()
+                    editAvatar = user?.avatarUrl.orEmpty()
+                    editError = null
+                    showEdit = true
+                }
+                Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.09f))
+                        .clickable { onOpenSupport() },
+                    contentAlignment = Alignment.Center,
                 ) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Pengaturan", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(contentAlignment = Alignment.BottomCenter) {
+                    Avatar(
+                        name = user?.name ?: "?",
+                        url = user?.avatarUrl,
+                        size = 132.dp,
+                        ringColor = Color.White.copy(alpha = 0.22f),
+                    )
+                    RankBadge(rank = user?.rank?.takeIf { it.isNotBlank() } ?: "F")
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    text = user?.name ?: if (loading) "Memuat profil..." else "Pengguna",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(6.dp))
+                val email = user?.email?.takeIf { it.isNotBlank() }
+                if (email != null) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { showEmail = !showEmail }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (showEmail) email else maskEmail(email),
+                            fontSize = 13.5.sp,
+                            color = Color(0xFFB9B2D0),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            imageVector = if (showEmail) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (showEmail) "Sembunyikan email" else "Lihat email",
+                            tint = Color(0xFFB9B2D0),
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                } else if (error != null) {
                     Text(
-                        text = listOfNotNull(
-                            user?.level?.let { "Lv.$it" },
-                            user?.rank?.takeIf { it.isNotBlank() },
-                        ).joinToString(" · ").ifBlank { "-" },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
+                        text = error!!,
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = user?.name ?: "Memuat profil...",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // VIP banner.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.horizontalGradient(listOf(BrandPurple, Color(0xFF9B7CF7))))
+                .clickable { onOpenVip() }
+                .padding(horizontal = 14.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Filled.WorkspacePremium,
+                contentDescription = null,
+                tint = Color(0xFFFFD75E),
+                modifier = Modifier.size(34.dp),
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = if (user?.username != null) "@" + user!!.username else "",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (error != null) {
-                Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Gabung VIP", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Text(
-                    text = error!!,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    text = "Nonton tanpa iklan dan fitur premium",
+                    fontSize = 12.5.sp,
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White)
+                    .clickable { onOpenVip() }
+                    .padding(horizontal = 20.dp, vertical = 9.dp),
+            ) {
+                Text("Beli", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BrandPurple)
+            }
+        }
+
+        // Username claim card.
+        if (!claimDismissed && user != null) {
+            Spacer(Modifier.height(14.dp))
+            ClaimCard(
+                username = user?.username.orEmpty(),
+                draft = claimDraft,
+                onDraftChange = {
+                    claimTouched = true
+                    claimDraft = it
+                    claimFailed = false
+                    claimMessage = null
+                },
+                busy = claimBusy,
+                message = claimMessage,
+                failed = claimFailed,
+                onClose = { claimDismissed = true },
+                onSave = {
+                    val next = claimDraft.trim().lowercase()
+                    if (next.length < 3) {
+                        claimFailed = true
+                        claimMessage = "Username minimal 3 huruf."
+                    } else {
+                        scope.launch {
+                            claimBusy = true
+                            claimFailed = false
+                            claimMessage = null
+                            try {
+                                val fresh = app.graph.authRepository.claimUsername(next)
+                                if (fresh != null) user = fresh
+                                claimMessage = "Username @" + (fresh?.username ?: next) + " tersimpan."
+                            } catch (e: Exception) {
+                                claimFailed = true
+                                claimMessage = e.message ?: "Gagal menyimpan username."
+                            }
+                            claimBusy = false
+                        }
+                    }
+                },
+            )
         }
 
         Spacer(Modifier.height(20.dp))
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Brush.horizontalGradient(listOf(BrandPurple, Color(0xFF9B7CF7))))
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Gabung VIP",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-                Text(
-                    text = "Nonton tanpa iklan dan fitur premium",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        Text(
-            text = "SOSIAL",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SocialCard(
-                title = "Family",
-                subtitle = "Marga, level & anggota",
-                icon = Icons.Filled.Groups,
-                tint = BrandPurple,
-                onClick = onOpenFamily,
+        SectionLabel("Sosial")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MenuCard(
+                MenuEntry("Teman", "Daftar teman & permintaan pertemanan", Icons.Filled.Groups, BrandTeal) {
+                    comingSoon = MenuEntry(
+                        "Teman",
+                        "Daftar teman dan permintaan pertemanan belum tersambung di aplikasi ini.",
+                        Icons.Filled.Groups,
+                        BrandTeal,
+                    ) {}
+                },
                 modifier = Modifier.weight(1f),
             )
-            SocialCard(
-                title = "Pesan",
-                subtitle = "Obrolan pribadi dengan teman",
-                icon = Icons.Filled.ChatBubble,
-                tint = Color(0xFF3E7BFA),
-                onClick = onOpenPesan,
+            MenuCard(
+                MenuEntry("Family", "Marga, level family & anggota", Icons.Filled.Groups, BrandPurple, onOpenFamily),
                 modifier = Modifier.weight(1f),
             )
         }
         Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White.copy(alpha = 0.06f))
-                .clickable { onOpenSupport() }
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.SupportAgent, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Customer Service",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "Buat tiket bantuan untuk masalah aplikasi",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MenuCard(
+                MenuEntry("Pasangan", "Kartu pasangan & berbagi chat", Icons.Filled.Favorite, BrandPink) {
+                    comingSoon = MenuEntry(
+                        "Pasangan",
+                        "Kartu pasangan dan berbagi chat belum tersedia di aplikasi ini.",
+                        Icons.Filled.Favorite,
+                        BrandPink,
+                    ) {}
+                },
+                modifier = Modifier.weight(1f),
+            )
+            MenuCard(
+                MenuEntry("Pesan", "Obrolan pribadi dengan teman", Icons.Filled.ChatBubble, Color(0xFF3E7BFA), onOpenPesan),
+                modifier = Modifier.weight(1f),
+            )
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
+
+        SectionLabel("Tampilan")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MenuCard(
+                MenuEntry("Personalisasi Komentar", "Ganti badge, warna & gaya balasanmu", Icons.Filled.Palette, Color(0xFFFF5C8A)) {
+                    comingSoon = MenuEntry(
+                        "Personalisasi Komentar",
+                        "Pengaturan badge, warna, dan gaya komentar belum tersedia di aplikasi ini.",
+                        Icons.Filled.Palette,
+                        Color(0xFFFF5C8A),
+                    ) {}
+                },
+                modifier = Modifier.weight(1f),
+            )
+            MenuCard(
+                MenuEntry("Border Avatar", "Lihat semua bingkai foto profil", Icons.Filled.AccountBox, Color(0xFF4FC3F7)) {
+                    comingSoon = MenuEntry(
+                        "Border Avatar",
+                        "Daftar bingkai foto profil belum tersedia di aplikasi ini.",
+                        Icons.Filled.AccountBox,
+                        Color(0xFF4FC3F7),
+                    ) {}
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MenuCard(
+                MenuEntry("Stiker saya", "Buat & atur stiker untuk chat dan story", Icons.Filled.EmojiEmotions, Color(0xFFB388FF)) {
+                    comingSoon = MenuEntry(
+                        "Stiker saya",
+                        "Stiker untuk chat dan story belum tersedia di aplikasi ini.",
+                        Icons.Filled.EmojiEmotions,
+                        Color(0xFFB388FF),
+                    ) {}
+                },
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.weight(1f))
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        SectionLabel("Progres")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MenuCard(
+                MenuEntry("Level & Rank", "Progres level, misi & peringkat EXP", Icons.Filled.Bolt, Color(0xFF8B7BFF), onOpenLevel),
+                modifier = Modifier.weight(1f),
+            )
+            MenuCard(
+                MenuEntry("Rekap Mingguan", "Kartu rekap 7 hari terakhir, bisa dibagikan", Icons.Filled.AutoAwesome, Color(0xFFFF6BCB), onOpenRekap),
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        SectionLabel("Lainnya")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MenuCard(
+                MenuEntry("Koin & Pendapatan", "Saldo koin, pendapatan gift LIVE & pencairan", Icons.Filled.MonetizationOn, Color(0xFFFFC94D)) {
+                    comingSoon = MenuEntry(
+                        "Koin & Pendapatan",
+                        "Saldo koin dan pendapatan belum tersedia di aplikasi ini.",
+                        Icons.Filled.MonetizationOn,
+                        Color(0xFFFFC94D),
+                    ) {}
+                },
+                modifier = Modifier.weight(1f),
+            )
+            MenuCard(
+                MenuEntry("Giveaway VIP", "VIP hadiah yang kudapat & yang kubagikan", Icons.Filled.Cake, Color(0xFFFFB443)) {
+                    comingSoon = MenuEntry(
+                        "Giveaway VIP",
+                        "Daftar giveaway VIP belum tersedia di aplikasi ini.",
+                        Icons.Filled.Cake,
+                        Color(0xFFFFB443),
+                    ) {}
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MenuCard(
+                MenuEntry("Download", "Episode yang tersimpan di HP, bisa ditonton tanpa internet", Icons.Filled.Download, Color(0xFF3ED6A5)) {
+                    comingSoon = MenuEntry(
+                        "Download",
+                        "Unduhan offline belum tersedia di aplikasi ini.",
+                        Icons.Filled.Download,
+                        Color(0xFF3ED6A5),
+                    ) {}
+                },
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.weight(1f))
+        }
+
+        Spacer(Modifier.height(22.dp))
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(52.dp)
                 .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = 0.06f))
+                .background(Danger.copy(alpha = 0.14f))
+                .border(1.dp, Danger.copy(alpha = 0.28f), RoundedCornerShape(50))
                 .clickable {
                     scope.launch {
                         app.graph.authRepository.logout()
                         onLoggedOut()
                     }
-                }
-                .padding(vertical = 14.dp),
+                },
             horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Keluar",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.error,
-            )
+            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = Danger, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Log Out", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Danger)
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(26.dp))
+    }
+
+    if (showView) {
+        val current = user
+        AlertDialog(
+            onDismissRequest = { showView = false },
+            title = { Text("Profil saya") },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    Avatar(name = current?.name ?: "?", url = current?.avatarUrl, size = 96.dp, ringColor = BrandPink)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = current?.name ?: "Pengguna",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (!current?.username.isNullOrBlank()) {
+                        Text(
+                            text = "@" + current?.username,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = current?.bio?.takeIf { it.isNotBlank() } ?: "Belum ada bio.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = listOfNotNull(
+                            current?.level?.let { "Level $it" },
+                            current?.rank?.takeIf { it.isNotBlank() },
+                            if (current?.vip == true) "VIP" else null,
+                        ).joinToString(" · ").ifBlank { "Level 1" },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    current?.createdAt?.take(10)?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Bergabung " + it,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showView = false }) { Text("Tutup") } },
+        )
+    }
+
+    if (showEdit) {
+        AlertDialog(
+            onDismissRequest = { if (!editBusy) showEdit = false },
+            title = { Text("Edit profil") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Nama tampilan") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = editBio,
+                        onValueChange = { editBio = it },
+                        label = { Text("Bio") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = editAvatar,
+                        onValueChange = { editAvatar = it },
+                        label = { Text("URL foto profil") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (editError != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = editError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !editBusy && editName.trim().isNotEmpty(),
+                    onClick = {
+                        scope.launch {
+                            editBusy = true
+                            editError = null
+                            try {
+                                val fresh = app.graph.authRepository.updateProfile(editName, editBio, editAvatar)
+                                if (fresh != null) {
+                                    user = fresh
+                                    claimDraft = fresh.username
+                                }
+                                showEdit = false
+                            } catch (e: Exception) {
+                                editError = e.message ?: "Gagal menyimpan profil."
+                            }
+                            editBusy = false
+                        }
+                    },
+                ) {
+                    Text(if (editBusy) "Menyimpan..." else "Simpan")
+                }
+            },
+            dismissButton = { TextButton(onClick = { showEdit = false }, enabled = !editBusy) { Text("Batal") } },
+        )
+    }
+
+    comingSoon?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { comingSoon = null },
+            title = { Text(entry.title) },
+            text = { Text(entry.subtitle) },
+            confirmButton = { TextButton(onClick = { comingSoon = null }) { Text("Mengerti") } },
+        )
     }
 }
 
 @Composable
-private fun SocialCard(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    tint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun RankBadge(rank: String) {
+    Column(
+        modifier = Modifier
+            .offset(y = 12.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFF2A2540))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+            .padding(horizontal = 14.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = rank.take(1).uppercase(),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Black,
+            color = Color.White,
+        )
+        Text(
+            text = "RANK",
+            fontSize = 7.sp,
+            letterSpacing = 1.4.sp,
+            color = Color.White.copy(alpha = 0.55f),
+        )
+    }
+}
+
+@Composable
+private fun HeaderPill(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.09f))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 13.5.sp, color = Color.White, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        modifier = Modifier.padding(start = 6.dp, bottom = 10.dp),
+        fontSize = 11.5.sp,
+        letterSpacing = 1.6.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color.White.copy(alpha = 0.42f),
+    )
+}
+
+@Composable
+private fun MenuCard(entry: MenuEntry, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .clickable { onClick() }
+            .clip(RoundedCornerShape(24.dp))
+            .background(CardFill)
+            .border(1.dp, Color.White.copy(alpha = 0.04f), RoundedCornerShape(24.dp))
+            .clickable { entry.onClick() }
             .padding(14.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(tint.copy(alpha = 0.28f)),
+                .size(42.dp)
+                .shadow(12.dp, RoundedCornerShape(13.dp), spotColor = entry.tint, ambientColor = entry.tint)
+                .clip(RoundedCornerShape(13.dp))
+                .background(Brush.verticalGradient(listOf(entry.tint, entry.tint.copy(alpha = 0.78f)))),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(entry.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
+            text = entry.title,
+            fontSize = 14.5.sp,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = Color.White,
         )
+        Spacer(Modifier.height(3.dp))
         Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = entry.subtitle,
+            fontSize = 11.5.sp,
+            color = Color(0xFF9B92B5),
+            lineHeight = 15.sp,
         )
     }
+}
+
+@Composable
+private fun ClaimCard(
+    username: String,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    busy: Boolean,
+    message: String?,
+    failed: Boolean,
+    onClose: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xFF1E1932))
+            .border(1.5.dp, Brush.linearGradient(listOf(BrandPurple, BrandTeal)), shape)
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box {
+                Avatar(name = username.ifBlank { "?" }, size = 50.dp, ringColor = Color.White.copy(alpha = 0.2f))
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(BrandPurple)
+                        .border(2.dp, Color(0xFF1E1932), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("@", fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Klaim @username kamu",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Tutup",
+                        tint = Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable { onClose() },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFF2C2645))
+                            .border(1.dp, BrandPurple.copy(alpha = 0.45f), RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("@", fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.6f))
+                        BasicTextField(
+                            value = draft,
+                            onValueChange = { raw ->
+                                onDraftChange(
+                                    raw.lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(20),
+                                )
+                            },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                            cursorBrush = SolidColor(BrandPurple),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF8B7BFF), Color(0xFF6C4CE0))))
+                            .clickable(enabled = !busy) { onSave() }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (busy) "..." else "Atur",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    text = message ?: "Biar teman bisa nemuin kamu",
+                    fontSize = 11.5.sp,
+                    color = if (failed) Danger else Color(0xFF9B92B5),
+                )
+            }
+        }
+    }
+}
+
+/** Keeps the first letter, masks the middle and the last two letters stay. */
+private fun maskEmail(email: String): String {
+    val at = email.indexOf('@')
+    if (at <= 1) return email
+    val name = email.substring(0, at)
+    val domain = email.substring(at)
+    if (name.length <= 4) return name.first() + "***" + domain
+    val hidden = "*".repeat((name.length - 3).coerceAtMost(12))
+    return name.first() + hidden + name.takeLast(2) + domain
 }

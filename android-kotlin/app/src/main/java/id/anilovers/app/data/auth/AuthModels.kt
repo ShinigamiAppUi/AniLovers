@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 data class AuthUser(
     val id: Int = 0,
     val username: String = "",
+    val email: String? = null,
     @SerialName("display_name") val displayName: String? = null,
     val bio: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
@@ -48,6 +49,22 @@ data class LevelingInfo(
 data class LevelingResponse(
     val ok: Boolean = false,
     val data: LevelingInfo = LevelingInfo(),
+    val error: String? = null,
+)
+
+@Serializable
+data class UpdateProfileRequest(
+    @SerialName("display_name") val displayName: String? = null,
+    val bio: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+)
+
+@Serializable
+data class UsernameRequest(val username: String)
+
+@Serializable
+data class SimpleResponse(
+    val ok: Boolean = false,
     val error: String? = null,
 )
 

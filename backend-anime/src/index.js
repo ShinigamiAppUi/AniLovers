@@ -160,7 +160,7 @@ function levelingFor(userId) {
 }
 
 app.get('/users/profile', authMiddleware, (req, res) => {
-  const user = db.prepare('SELECT id,username,display_name,bio,avatar_url,vip,level,exp,rank,created_at FROM users WHERE id=?').get(req.user.id);
+  const user = db.prepare('SELECT id,username,email,display_name,bio,avatar_url,vip,level,exp,rank,created_at FROM users WHERE id=?').get(req.user.id);
   if (!user) return fail(res, 404, 'not found');
   const rank = levelingOf(user).rank;
   ok(res, { data: { ...user, rank }, user: { ...user, rank } });
@@ -170,6 +170,18 @@ app.put('/users/profile', authMiddleware, (req, res) => {
   const { display_name, bio, avatar_url } = b;
   db.prepare('UPDATE users SET display_name=COALESCE(?,display_name), bio=COALESCE(?,bio), avatar_url=COALESCE(?,avatar_url) WHERE id=?')
     .run(display_name, bio, avatar_url, req.user.id);
+  ok(res);
+});
+// Claim or change the @username. Used by the profile page.
+app.put('/users/username', authMiddleware, (req, res) => {
+  const b = parseBody(req);
+  const username = String(b.username || '').trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+    return fail(res, 400, 'Username 3-20 huruf, angka, atau garis bawah.');
+  }
+  const taken = db.prepare('SELECT id FROM users WHERE username=? AND id!=?').get(username, req.user.id);
+  if (taken) return fail(res, 409, 'Username sudah dipakai.');
+  db.prepare('UPDATE users SET username=? WHERE id=?').run(username, req.user.id);
   ok(res);
 });
 app.get('/users/me/permissions', authMiddleware, (req, res) => ok(res, { data: { permissions: ['user'] } }));
