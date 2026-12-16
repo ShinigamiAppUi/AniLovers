@@ -22,13 +22,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +53,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.anilovers.app.AniLoversApp
+import id.anilovers.app.data.offline.DownloadState
 import id.anilovers.app.data.offline.DownloadedEpisode
+import id.anilovers.app.data.offline.QueuedDownload
 import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.PillChip
@@ -134,11 +139,15 @@ fun KoleksiScreen() {
                     .padding(bottom = 40.dp),
             )
             1 -> {
-                val app = LocalContext.current.applicationContext as AniLoversApp
+                val app = context.applicationContext as AniLoversApp
                 val downloads by app.graph.offlineStore.downloads.collectAsState()
+                val queue by app.graph.downloadQueue.items.collectAsState()
                 val scope = rememberCoroutineScope()
-                LaunchedEffect(Unit) { app.graph.offlineStore.load() }
-                if (downloads.isEmpty()) {
+                LaunchedEffect(Unit) {
+                    app.graph.offlineStore.load()
+                    app.graph.downloadQueue.load()
+                }
+                if (queue.isEmpty() && downloads.isEmpty()) {
                     EmptyState(
                         icon = Icons.Filled.Download,
                         title = "Belum ada unduhan",
@@ -148,18 +157,51 @@ fun KoleksiScreen() {
                             .padding(bottom = 40.dp),
                     )
                 } else {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Text(
-                            text = "Total ${formatBytes(app.graph.offlineStore.totalSizeBytes())}",
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp),
-                        ) {
-                            items(downloads, key = { it.episodeId }) { item ->
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp),
+                    ) {
+                        if (queue.isNotEmpty()) {
+                            item(key = "queue-header") {
+                                Text(
+                                    text = "Antrian (${queue.size})",
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                                )
+                            }
+                            items(queue, key = { "queue-${it.episodeId}" }) { item ->
+                                QueueRow(
+                                    item = item,
+                                    onRetry = { app.graph.downloadManager.retry(item.episodeId) },
+                                    onCancel = { app.graph.downloadManager.cancel(item.episodeId) },
+                                )
+                            }
+                        }
+                        if (downloads.isNotEmpty()) {
+                            item(key = "saved-header") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Tersimpan (${downloads.size})",
+                                        color = TextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        text = "Total ${formatBytes(app.graph.offlineStore.totalSizeBytes())}",
+                                        color = TextMuted,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+                            items(downloads, key = { "saved-${it.episodeId}" }) { item ->
                                 DownloadedRow(
                                     item = item,
                                     onDelete = { scope.launch { app.graph.offlineStore.remove(item.episodeId) } },
@@ -177,6 +219,128 @@ fun KoleksiScreen() {
                     .fillMaxSize()
                     .padding(bottom = 40.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun QueueRow(item: QueuedDownload, onRetry: () -> Unit, onCancel: () -> Unit) {
+    val failed = item.state == DownloadState.FAILED
+    val status = when (item.state) {
+        DownloadState.QUEUED -> "Menunggu giliran"
+        DownloadState.RUNNING -> if (item.progress > 0f) {
+            "Mengunduh ${(item.progress * 100).toInt()}%"
+        } else {
+            "Mengunduh..."
+        }
+        DownloadState.FAILED -> item.error?.takeIf { it.isNotBlank() } ?: "Unduhan gagal"
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (failed) Color(0xFFFF8A8A).copy(alpha = 0.16f)
+                        else BrandPurple.copy(alpha = 0.28f),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (failed) Icons.Filled.Refresh else Icons.Filled.Download,
+                    contentDescription = null,
+                    tint = if (failed) Color(0xFFFF8A8A) else Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.seriesTitle.ifBlank { "Series" } + " - " + item.displayName,
+                    color = TextPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = status,
+                    color = if (failed) Color(0xFFFF8A8A) else TextMuted,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (failed) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(BrandPurple)
+                        .clickable { onRetry() }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Filled.Refresh,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "Coba ulang",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+            }
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.1f))
+                    .clickable { onCancel() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = if (failed) "Hapus dari antrian" else "Batalkan unduhan",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        if (!failed) {
+            Spacer(Modifier.height(8.dp))
+            val barModifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(50))
+            val track = Color.White.copy(alpha = 0.1f)
+            if (item.state == DownloadState.RUNNING && item.progress > 0f) {
+                LinearProgressIndicator(
+                    progress = { item.progress },
+                    modifier = barModifier,
+                    color = BrandPurple,
+                    trackColor = track,
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = barModifier,
+                    color = BrandPurple,
+                    trackColor = track,
+                )
+            }
         }
     }
 }

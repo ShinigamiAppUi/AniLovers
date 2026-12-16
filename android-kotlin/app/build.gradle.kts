@@ -73,6 +73,7 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.10.2")
 
     implementation("androidx.datastore:datastore-preferences:1.3.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")

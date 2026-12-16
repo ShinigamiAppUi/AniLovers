@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
@@ -40,10 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,13 +63,14 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.data.offline.DownloadState
+import id.anilovers.app.data.offline.QueuedDownload
 import id.anilovers.app.data.series.EpisodeItem
 import id.anilovers.app.data.series.SeriesItem
 import id.anilovers.app.ui.components.PosterArt
 import id.anilovers.app.ui.theme.BrandPurple
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
-import kotlinx.coroutines.launch
 
 data class TontonUiState(
     val loading: Boolean = true,
@@ -144,33 +143,18 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
     )
     val state = viewModel.state
     val scope = rememberCoroutineScope()
-    var downloadingId by remember { mutableStateOf<Int?>(null) }
-    var downloadProgress by remember { mutableStateOf(0f) }
-    var pendingDownload by remember { mutableStateOf<EpisodeItem?>(null) }
-    val permission = if (android.os.Build.VERSION.SDK_INT >= 33) {
-        android.Manifest.permission.READ_MEDIA_VIDEO
-    } else {
-        android.Manifest.permission.READ_EXTERNAL_STORAGE
-    }
+    val queue by app.graph.downloadQueue.items.collectAsState()
+    val downloads by app.graph.offlineStore.downloads.collectAsState()
     fun startDownload(ep: EpisodeItem) {
-        if (downloadingId != null) return
-        downloadingId = ep.id
-        downloadProgress = 0f
         scope.launch {
-            app.graph.downloadManager.download(ep, state.series?.title) { p -> downloadProgress = p }
-            downloadingId = null
-            downloadProgress = 0f
+            app.graph.downloadManager.enqueue(ep, state.series?.title)
         }
     }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { _ ->
-        val ep = pendingDownload
-        pendingDownload = null
-        if (ep != null) startDownload(ep)
+    // Refresh offline store and queue on entry.
+    LaunchedEffect(Unit) {
+        app.graph.offlineStore.load()
+        app.graph.downloadQueue.load()
     }
-    // Refresh offline store on entry.
-    LaunchedEffect(Unit) { app.graph.offlineStore.load() }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -247,29 +231,14 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
                     }
                 }
                 items(state.episodes, key = { it.id }) { episode ->
-                    val downloaded = app.graph.offlineStore.isDownloaded(episode.id)
-                    val downloading = downloadingId == episode.id
                     EpisodeRow(
                         episode = episode,
                         active = episode.id == state.selected?.id,
-                        downloaded = downloaded,
-                        downloading = downloading,
-                        progress = if (downloading) downloadProgress else 0f,
+                        downloaded = downloads.any { it.episodeId == episode.id },
+                        queued = queue.firstOrNull { it.episodeId == episode.id },
                         onClick = { viewModel.play(episode) },
-                        onDownload = {
-                            if (!downloading && !downloaded) {
-                                val granted = ContextCompat.checkSelfPermission(
-                                    app,
-                                    permission,
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (granted) {
-                                    startDownload(episode)
-                                } else {
-                                    pendingDownload = episode
-                                    permissionLauncher.launch(permission)
-                                }
-                            }
-                        },
+                        onDownload = { startDownload(episode) },
+                        onRetry = { app.graph.downloadManager.retry(episode.id) },
                         onDelete = {
                             scope.launch { app.graph.offlineStore.remove(episode.id) }
                         },
@@ -546,12 +515,15 @@ private fun EpisodeRow(
     episode: EpisodeItem,
     active: Boolean,
     downloaded: Boolean,
-    downloading: Boolean,
-    progress: Float,
+    queued: QueuedDownload?,
     onClick: () -> Unit,
     onDownload: () -> Unit,
+    onRetry: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val failed = queued?.state == DownloadState.FAILED
+    val downloading = queued != null && !failed
+    val progress = queued?.takeIf { it.state == DownloadState.RUNNING }?.progress ?: 0f
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -608,14 +580,38 @@ private fun EpisodeRow(
                     modifier = Modifier.size(16.dp),
                 )
             }
+        } else if (failed) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFF8A8A).copy(alpha = 0.16f))
+                    .clickable { onRetry() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Refresh,
+                    contentDescription = "Coba ulang",
+                    tint = Color(0xFFFF8A8A),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         } else if (!episode.videoUrl.isNullOrBlank()) {
             if (downloading) {
-                CircularProgressIndicator(
-                    progress = { progress },
-                    color = BrandPurple,
-                    modifier = Modifier.size(22.dp),
-                    strokeWidth = 2.dp,
-                )
+                if (progress > 0f) {
+                    CircularProgressIndicator(
+                        progress = { progress },
+                        color = BrandPurple,
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        color = BrandPurple,
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
             } else {
                 Box(
                     modifier = Modifier
