@@ -3,6 +3,10 @@
 Tanggal: 13 Desember 2026
 Sumber: `https://drive.google.com/file/d/1iKzQbO1jUPvoju0MQKoETIbIYmqBNTxQ`
 
+> **Status repo per 23 Desember 2026:** backend aktif adalah `backend-go/` (Go),
+> `backend-anime/` hanya disimpan sebagai acuan. Aplikasi Android adalah tulis ulang
+> di `android-kotlin/` dan belum lengkap. Lihat bagian 5.
+
 ## 1. Identitas file yang diaudit
 
 File Drive itu XAPK (zip, 44.383.890 byte), bukan APK tunggal:
@@ -541,3 +545,120 @@ Belum diuji lewat APK.
 - Aplikasi tidak dijalankan, tidak di-build ulang, dan tidak dites di perangkat.
 - Backend tidak dijalankan pada audit ini (belum `npm install`).
 - Kecocokan kripto handshake hanya dinilai dari kode, bukan dari trafik aplikasi asli.
+
+## 5. Pembaruan 23 Desember 2026: status repo sekarang
+
+Bagian 2 dan 3 di atas ditulis saat backend masih Node (`backend-anime/`).
+Sejak itu repo berubah: backend dipindah ke Go dan aplikasi Android ditulis ulang
+memakai Kotlin + Compose.
+
+### Backend aktif: `backend-go/`
+
+- Backend yang dipakai sekarang adalah `backend-go/` (Go + SQLite), port 3002.
+  Semua route Node sudah dipindah ke Go (commit `50d160f`).
+- `backend-anime/` (Node) tetap ada di repo, tetapi hanya sebagai acuan.
+- Perintah jalan ada di `README.md` dan `BUILD.md`:
+  `go run . seed`, `go run . fetch --limit 10`, `go run . import --file ...`, lalu `go run .`.
+- `backend-go/` sekarang punya **267 route** (metode + path), tersebar di
+  `routes_home.go` (66), `routes_core.go` (41), `routes_voice.go` (31),
+  `routes_families.go` (18), `routes_library.go` (17), `routes_calls.go` (17),
+  `routes_cs.go` (15), `routes_chat.go` (13), `routes_couple.go` (12),
+  `routes_admin.go` (8), `routes_payment.go` (7), `routes_friends.go` (7),
+  `routes_comments.go` (7), `routes_upload.go` (4), `routes_timeline.go` (2),
+  `routes_profile.go` (1), dan `crypto.go` (1).
+
+Jumlah route per grup:
+
+| Grup | Route |
+|---|---|
+| timeline | 51 |
+| voice | 31 |
+| users | 27 |
+| families | 18 |
+| calls | 17 |
+| cs | 15 |
+| couple | 12 |
+| messages | 8 |
+| series, payment | 7 masing-masing |
+| moderation, komentar, histories, friends, auth | 6 masing-masing |
+| public-chats | 5 |
+| upload, pins, pin-categories | 4 masing-masing |
+| notifications, home-banners, episodes, blocks | 3 masing-masing |
+| sticker-packs, search, client-config, app-config | 2 masing-masing |
+| home, health, genres, comments, characters, badges, ads | 1 masing-masing |
+
+Selain yang di atas, `backend-go/` juga menambah grup yang belum ada di versi Node:
+`auth/guest`, `auth/refresh`, `couple/*`, `komentar/count`,
+`users/leveling/{quests,ledger}`, `users/me/permissions`, `users/username` (PUT),
+`upload/image` dan `upload/audio` (PUT), `payment/invoice/{id}/cancel`,
+`voice/bans` dan `voice/mutes` (POST/DELETE), `series/schedule`, `series/trending`,
+`series/ongoing`, `series/movie`, `series/recommendation`, `home/cards`, `genres`,
+`characters`, `episodes/lookup`, dan `search`.
+
+### Grup endpoint yang masih belum ada di `backend-go/`
+
+Dicek dari daftar `ApiConfig` di `flutter-app/src/config/api_config.dart` dan
+pencarian di semua file `backend-go/*.go`:
+
+| Grup / endpoint di aplikasi | Status di `backend-go/` |
+|---|---|
+| `avatar-frames`, `avatar-frames/{id}`, `avatar-frames/{id}/purchase`, `avatar-frames/{id}/equip` | belum ada |
+| `vip-gifts`, `vip-gifts/*` | belum ada |
+| `giveaways`, `giveaways/config`, `giveaways/status`, `giveaways/mine`, `giveaways/claims`, `giveaways/claims/me`, `giveaways/top`, `giveaways/{id}/claim`, `giveaways/{id}/claims` | belum ada (`giveaways` hanya disebut sebagai flag di `client-config`) |
+| `webapps/{id}/token` dan route `webapps/*` | belum ada |
+| `profile-music`, `profile-cover` | belum ada |
+| `utm` | belum ada |
+| `theme-preferences`, `theme-preferences/{id}/purchase`, `theme-preferences/{id}/claim`, `theme-preferences/purchases/{id}` | belum ada; yang ada baru `GET/PUT users/theme-preferences` |
+
+Catatan: `profile-music/` sebelumnya juga tercantum di audit Node sebagai route yang
+belum ada. Semua route yang sudah ada di `backend-go/` belum diuji ulang dengan APK.
+
+### Status aplikasi Android: `android-kotlin/`
+
+Aplikasi di `android-kotlin/` adalah **tulis ulang** (Kotlin + Compose), bukan port
+dari `flutter-app/`. Ukurannya sekarang: 88 file `.kt`, 35 file di folder
+`ui/screens/` (33 di antaranya `*Screen.kt`). Aplikasi asli di `flutter-app/src/pages/`
+memiliki 68 file halaman (62 kelas halaman). Jadi aplikasi Kotlin baru sebagian.
+
+Sudah ada:
+
+- Splash, disclaimer, onboarding, login (token disimpan di DataStore).
+- Bottom nav 5 tab: Beranda, Rekomendasi, Timeline, Koleksi, Profil.
+- Beranda: profil, chip menu, banner, story bar, riwayat, lonceng notifikasi.
+- Rekomendasi: daftar `series`, trending, genre, kategori, anime list, detail seri.
+- Pemutar Tonton: MPV dengan AniSkip, episode, komentar episode (suka/tidak suka,
+  balasan, kirim, hapus sendiri).
+- Unduhan offline: WorkManager, antrean, retry, pemutar offline.
+- Timeline: feed Semua/Teman, buat/ubah/hapus postingan, polling, komentar dan
+  balasan, reaksi, simpan, bagikan, lapor, pin, tag.
+- Story: story bar, pemutar, pembuat story, lihat penonton, balas, reaksi.
+- Koleksi: pins.
+- Profil, profil publik (statistik, postingan, aksi teman, chat, blokir, ajakan
+  pasangan, bagikan, salin UID, lapor).
+- Teman (daftar, permintaan, terkirim, cari pengguna), DM/Pesan, chat publik.
+- Notifikasi (tab kategori, badge belum dibaca, tandai dibaca).
+- Pasangan, keluarga, CS, VIP/QRIS, voice room, level/peringkat, rekap.
+
+Belum ada di aplikasi Kotlin:
+
+- Panggilan suara/video (`calls`): backend sudah ada route-nya, aplikasi belum punya layar.
+- Giveaway: riwayat, klaim, konfigurasi.
+- Moderasi: ban, mute, kelola komentar.
+- Edit profil.
+- Pengaturan: tema, privasi, notifikasi, gaya komentar. Di `ProfilScreen.kt` ada teks
+  "Pengaturan badge, warna, dan gaya komentar belum tersedia di aplikasi ini."
+- Avatar frame, tema, VIP gift.
+- Arsip dan highlight story, penanggap story.
+- Stiker, katalog bubble chat, daftar pengguna diblokir, postingan tersimpan.
+- Leaderboard donatur, seri yang diikuti, dan webapp.
+- Beberapa layar pendukung lain dari aplikasi asli.
+
+`android-kotlin/README.md` belum ikut diperbarui: tabel statusnya masih menyebut
+composer, komentar, chat, dan voice "belum", padahal layar itu sudah ada di kode.
+
+### Yang belum diverifikasi pada pembaruan ini
+
+- Aplikasi Kotlin tidak dijalankan di perangkat atau emulator.
+- Go tidak tersedia di lingkungan audit, jadi `go build` dan tes backend tidak dijalankan.
+- Tidak ada APK/XAPK baru yang dibandingkan; identitas aplikasi asli masih dari
+  audit 13 Desember 2026.
