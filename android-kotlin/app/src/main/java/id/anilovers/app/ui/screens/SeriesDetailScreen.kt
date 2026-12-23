@@ -167,6 +167,7 @@ fun SeriesDetailScreen(
     seriesId: Int,
     onBack: () -> Unit,
     onPlay: (episodeId: Int) -> Unit,
+    onOpenNotifications: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: SeriesDetailViewModel = viewModel(
@@ -180,6 +181,7 @@ fun SeriesDetailScreen(
             pinned = state.pinned,
             onBack = onBack,
             onToggleSave = viewModel::toggleSave,
+            onOpenNotifications = onOpenNotifications,
         )
 
         when {
@@ -263,7 +265,12 @@ fun SeriesDetailScreen(
 }
 
 @Composable
-private fun DetailHeader(pinned: Boolean, onBack: () -> Unit, onToggleSave: () -> Unit) {
+private fun DetailHeader(
+    pinned: Boolean,
+    onBack: () -> Unit,
+    onToggleSave: () -> Unit,
+    onOpenNotifications: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -295,7 +302,7 @@ private fun DetailHeader(pinned: Boolean, onBack: () -> Unit, onToggleSave: () -
             )
         }
         Spacer(Modifier.width(10.dp))
-        CircleIcon(Icons.Filled.Notifications, "Notifikasi")
+        CircleIcon(Icons.Filled.Notifications, "Notifikasi", onClick = onOpenNotifications)
     }
 }
 

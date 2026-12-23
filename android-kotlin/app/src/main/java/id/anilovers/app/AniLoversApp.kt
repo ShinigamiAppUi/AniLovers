@@ -11,6 +11,7 @@ import id.anilovers.app.data.friends.FriendsRepository
 import id.anilovers.app.data.history.HistoryRepository
 import id.anilovers.app.data.home.HomeRepository
 import id.anilovers.app.data.messages.MessageRepository
+import id.anilovers.app.data.notifications.NotificationRepository
 import id.anilovers.app.data.pins.PinRepository
 import id.anilovers.app.data.recap.RecapRepository
 import id.anilovers.app.data.offline.DownloadManager
@@ -43,6 +44,7 @@ class AppGraph(context: Context) {
     val supportRepository = SupportRepository(api, tokenStore)
     val familyRepository = FamilyRepository(api, tokenStore)
     val friendsRepository = FriendsRepository(api, tokenStore)
+    val notificationRepository = NotificationRepository(api, tokenStore)
 }
 
 class AniLoversApp : Application() {

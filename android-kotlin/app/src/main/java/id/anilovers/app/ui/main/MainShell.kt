@@ -48,6 +48,7 @@ import id.anilovers.app.ui.screens.FriendsScreen
 import id.anilovers.app.ui.screens.GenreScreen
 import id.anilovers.app.ui.screens.KoleksiScreen
 import id.anilovers.app.ui.screens.LevelRankScreen
+import id.anilovers.app.ui.screens.NotificationsScreen
 import id.anilovers.app.ui.screens.OfflinePlayerScreen
 import id.anilovers.app.ui.screens.PesanScreen
 import id.anilovers.app.ui.screens.ProfilScreen
@@ -124,6 +125,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                     watchEpisode = episodeId
                     watching = detailSeries
                 },
+                onOpenNotifications = { route = "notifikasi" },
             )
             return@GradientBackground
         }
@@ -206,6 +208,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 LevelRankScreen(onBack = { route = "" })
                 return@GradientBackground
             }
+            "notifikasi" -> {
+                NotificationsScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
             "friends" -> {
                 FriendsScreen(
                     onBack = { route = "" },
@@ -237,6 +243,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenVip = { route = "vip" },
                         onOpenVoice = { route = "voice" },
                         onOpenPublicChat = { route = "obrolan" },
+                        onOpenNotifications = { route = "notifikasi" },
                         onOpenCategory = { title, subtitle, genre, type ->
                             categoryTitle = title
                             categorySubtitle = subtitle
@@ -253,6 +260,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                     3 -> KoleksiScreen(
                         onOpenSeries = { detailSeries = it },
                         onPlayOffline = { offlineEpisode = it },
+                        onOpenNotifications = { route = "notifikasi" },
                     )
                     else -> ProfilScreen(
                         onLoggedOut = onLoggedOut,

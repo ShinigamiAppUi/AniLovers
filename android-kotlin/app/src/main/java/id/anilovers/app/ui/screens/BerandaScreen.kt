@@ -362,6 +362,7 @@ fun BerandaScreen(
     onOpenVip: () -> Unit = {},
     onOpenVoice: () -> Unit = {},
     onOpenPublicChat: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
     onOpenCategory: (String, String, String?, String?) -> Unit = { _, _, _, _ -> },
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
@@ -382,6 +383,7 @@ fun BerandaScreen(
                 level = state.level,
                 rank = state.rank,
                 onOpenAnimeList = onOpenAnimeList,
+                onOpenNotifications = onOpenNotifications,
             )
         }
         if (state.chips.isNotEmpty()) {
@@ -451,6 +453,7 @@ private fun BerandaHeader(
     level: Int?,
     rank: String?,
     onOpenAnimeList: () -> Unit,
+    onOpenNotifications: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -516,6 +519,8 @@ private fun BerandaHeader(
                 }
             }
         }
+        HomeIconSquare(Icons.Filled.NotificationsNone, "Notifikasi", onOpenNotifications)
+        Spacer(Modifier.width(8.dp))
         HomeIconSquare(Icons.Filled.Menu, "Daftar A-Z", onOpenAnimeList)
     }
 }

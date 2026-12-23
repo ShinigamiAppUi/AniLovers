@@ -132,6 +132,7 @@ class KoleksiViewModel(private val graph: AppGraph) : ViewModel() {
 fun KoleksiScreen(
     onOpenSeries: (Int) -> Unit = {},
     onPlayOffline: (DownloadedEpisode) -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as AniLoversApp
@@ -154,7 +155,7 @@ fun KoleksiScreen(
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.weight(1f))
-            CircleIcon(Icons.Filled.Notifications, "Notifikasi")
+            CircleIcon(Icons.Filled.Notifications, "Notifikasi", onClick = onOpenNotifications)
         }
 
         Row(
