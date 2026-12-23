@@ -87,6 +87,7 @@ func openDB(path string) (*sql.DB, error) {
 	// Older comment tables lack the reply link and the soft-delete flag.
 	ensureColumn(db, "comments", "parent_id", "ALTER TABLE comments ADD COLUMN parent_id INTEGER")
 	ensureColumn(db, "comments", "deleted", "ALTER TABLE comments ADD COLUMN deleted INTEGER DEFAULT 0")
+	ensureColumn(db, "calls", "accepted_device", "ALTER TABLE calls ADD COLUMN accepted_device TEXT")
 	// Same migration as db.js: the seed account "admin" is a moderator.
 	_, _ = db.Exec("UPDATE users SET role='admin' WHERE username='admin' AND (role IS NULL OR role='' OR role='user')")
 	_, _ = db.Exec("UPDATE users SET rank='F' WHERE rank IS NULL OR TRIM(rank)=''")

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Cake
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -99,6 +100,7 @@ fun ProfilScreen(
     onOpenLevel: () -> Unit = {},
     onOpenFriends: () -> Unit = {},
     onOpenCouple: () -> Unit = {},
+    onOpenCalls: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val scope = rememberCoroutineScope()
@@ -342,6 +344,14 @@ fun ProfilScreen(
                 MenuEntry("Pesan", "Obrolan pribadi dengan teman", Icons.Filled.ChatBubble, Color(0xFF3E7BFA), onOpenPesan),
                 modifier = Modifier.weight(1f),
             )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MenuCard(
+                MenuEntry("Panggilan", "Riwayat, pengaturan & blokir panggilan", Icons.Filled.Call, Color(0xFF3ED6A5), onOpenCalls),
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.weight(1f))
         }
 
         Spacer(Modifier.height(20.dp))

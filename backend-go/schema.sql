@@ -327,7 +327,14 @@ CREATE TABLE calls (
   created_at TEXT,
   ringing_at TEXT,
   accepted_at TEXT,
+  accepted_device TEXT,
   ended_at TEXT
+);
+CREATE TABLE call_hides (
+  call_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  hidden_at TEXT,
+  PRIMARY KEY (call_id, user_id)
 );
 CREATE TABLE call_reports (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

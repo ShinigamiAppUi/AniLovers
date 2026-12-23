@@ -11,7 +11,40 @@ import (
 // a room/token record; media transport itself is not served here.
 func registerCalls(s *Server) {
 	const ringSeconds = 30
+	const maxCallSeconds = 4 * 3600
 	callWSURL := env("CALL_WS_URL", "wss://localhost/calls/ws")
+
+	// sweepCalls closes ringing calls that passed ringSeconds and connected
+	// calls that passed the 4 hour limit, like the original app expects.
+	sweepCalls := func() {
+		now := time.Now().UnixMilli()
+		rows, _ := s.query("SELECT id,status,ringing_at,accepted_at FROM calls WHERE status IN ('ringing','accepted')")
+		for _, row := range rows {
+			switch toStr(row["status"]) {
+			case "ringing":
+				if ringAt := msOf(row["ringing_at"]); ringAt != 0 && now > ringAt+int64(ringSeconds)*1000 {
+					_, _ = s.exec("UPDATE calls SET status='missed', ended_at=? WHERE id=? AND status='ringing'", nowIso(), row["id"])
+				}
+			case "accepted":
+				if accAt := msOf(row["accepted_at"]); accAt != 0 && now > accAt+int64(maxCallSeconds)*1000 {
+					_, _ = s.exec("UPDATE calls SET status='ended', ended_at=? WHERE id=? AND status='accepted'", nowIso(), row["id"])
+				}
+			}
+		}
+	}
+	areFriends := func(a, b int) bool {
+		if a == b {
+			return false
+		}
+		_, found := s.queryOne(
+			"SELECT id FROM friends WHERE status='accepted' AND ((user_id=? AND friend_id=?) OR (user_id=? AND friend_id=?))",
+			a, b, b, a,
+		)
+		return found
+	}
+	activeCallOf := func(userID int) (Row, bool) {
+		return s.queryOne("SELECT * FROM calls WHERE (caller_id=? OR callee_id=?) AND status IN ('ringing','accepted') ORDER BY id DESC LIMIT 1", userID, userID)
+	}
 
 	statusLabel := func(status any) string {
 		s := strings.ToLower(toStr(status))
@@ -131,6 +164,10 @@ func registerCalls(s *Server) {
 			ringExpires = ringAt + int64(ringSeconds)*1000
 		}
 		accepted := msOf(row["accepted_at"])
+		var acceptedDevice any
+		if toStr(row["accepted_device"]) != "" {
+			acceptedDevice = row["accepted_device"]
+		}
 		return Row{
 			"id": row["id"], "call_id": row["id"], "kind": callType, "type": callType,
 			"status": status, "end_reason": status, "role": role, "direction": direction,
@@ -140,7 +177,7 @@ func registerCalls(s *Server) {
 			"join": joinJSON(row, viewerID), "created_at": msOf(row["created_at"]),
 			"ring_expires_at": ringExpires, "ringing_at": msOf(row["ringing_at"]),
 			"accepted_at": accepted, "connected_at": accepted, "ended_at": msOf(row["ended_at"]),
-			"duration": durationOf(row), "accepted_device": nil, "server_time": time.Now().UnixMilli(),
+			"duration": durationOf(row), "accepted_device": acceptedDevice, "server_time": time.Now().UnixMilli(),
 		}
 	}
 	historyJSON := func(row Row, viewerID int) Row {
@@ -160,6 +197,7 @@ func registerCalls(s *Server) {
 		return item
 	}
 	getCall := func(id any) Row {
+		sweepCalls()
 		row, _ := s.queryOne("SELECT * FROM calls WHERE id=?", toStr(id))
 		return row
 	}
@@ -370,6 +408,7 @@ func registerCalls(s *Server) {
 
 	s.Handle("GET /calls/active", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
+		sweepCalls()
 		row, found := s.queryOne("SELECT * FROM calls WHERE (caller_id=? OR callee_id=?) AND status IN ('ringing','accepted') ORDER BY id DESC LIMIT 1", me, me)
 		var callOut, joinOut any
 		if found {
@@ -381,6 +420,7 @@ func registerCalls(s *Server) {
 
 	s.Handle("GET /calls", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
+		sweepCalls()
 		before := toInt(r.URL.Query().Get("before_id"), 0)
 		limit := toInt(r.URL.Query().Get("limit"), 30)
 		if limit < 1 {
@@ -389,11 +429,12 @@ func registerCalls(s *Server) {
 		if limit > 50 {
 			limit = 50
 		}
+		visible := " AND id NOT IN (SELECT call_id FROM call_hides WHERE user_id=?)"
 		var rows []Row
 		if before != 0 {
-			rows, _ = s.query("SELECT * FROM calls WHERE (caller_id=? OR callee_id=?) AND id<? ORDER BY id DESC LIMIT ?", me, me, before, limit)
+			rows, _ = s.query("SELECT * FROM calls WHERE (caller_id=? OR callee_id=?) AND id<?"+visible+" ORDER BY id DESC LIMIT ?", me, me, before, me, limit)
 		} else {
-			rows, _ = s.query("SELECT * FROM calls WHERE caller_id=? OR callee_id=? ORDER BY id DESC LIMIT ?", me, me, limit)
+			rows, _ = s.query("SELECT * FROM calls WHERE (caller_id=? OR callee_id=?)"+visible+" ORDER BY id DESC LIMIT ?", me, me, me, limit)
 		}
 		items := []Row{}
 		for _, row := range rows {
@@ -403,7 +444,7 @@ func registerCalls(s *Server) {
 		if len(rows) == limit && len(rows) > 0 {
 			nextBefore = rows[len(rows)-1]["id"]
 		}
-		unseen, _ := s.queryOne("SELECT COUNT(*) AS n FROM calls WHERE callee_id=? AND status='ringing'", me)
+		unseen, _ := s.queryOne("SELECT COUNT(*) AS n FROM calls WHERE callee_id=? AND status='ringing' AND id NOT IN (SELECT call_id FROM call_hides WHERE user_id=?)", me, me)
 		s.ok(w, Row{
 			"success": true,
 			"data": Row{
@@ -447,15 +488,46 @@ func registerCalls(s *Server) {
 			return
 		}
 		if target == me {
-			s.fail(w, http.StatusBadRequest, "cannot call yourself")
+			s.fail(w, http.StatusBadRequest, "CALL_SELF")
 			return
 		}
 		if _, found := s.queryOne("SELECT id FROM users WHERE id=?", target); !found {
-			s.fail(w, http.StatusNotFound, "user not found")
+			s.fail(w, http.StatusNotFound, "CALL_USER_NOT_FOUND")
+			return
+		}
+		if _, banned := s.queryOne("SELECT id FROM moderation_bans WHERE target_uid=? AND (expires_at IS NULL OR expires_at='' OR expires_at > ?)", me, nowIso()); banned {
+			s.fail(w, http.StatusForbidden, "USER_BANNED")
 			return
 		}
 		if _, blocked := s.queryOne("SELECT id FROM call_blocks WHERE user_id=? AND blocked_id=?", target, me); blocked {
-			s.fail(w, http.StatusForbidden, "blocked")
+			s.fail(w, http.StatusForbidden, "CALL_FORBIDDEN")
+			return
+		}
+		calleeSettings := settingsRow(target)
+		if !truthy(calleeSettings["enabled"]) || toStr(calleeSettings["who_can_call"]) == "none" {
+			s.fail(w, http.StatusForbidden, "CALL_DISABLED")
+			return
+		}
+		if toStr(calleeSettings["who_can_call"]) != "everyone" && !areFriends(me, target) {
+			s.fail(w, http.StatusForbidden, "CALL_NOT_FRIENDS")
+			return
+		}
+		sweepCalls()
+		if _, found := activeCallOf(me); found {
+			s.fail(w, http.StatusConflict, "CALL_SELF_BUSY")
+			return
+		}
+		if active, found := activeCallOf(target); found {
+			if toInt(active["caller_id"], 0) == target {
+				s.fail(w, http.StatusConflict, "CALL_PEER_CALLING")
+			} else {
+				s.fail(w, http.StatusConflict, "CALL_BUSY")
+			}
+			return
+		}
+		recent, _ := s.queryOne("SELECT COUNT(*) AS n FROM calls WHERE caller_id=? AND created_at >= ?", me, time.Now().UTC().Add(-60*time.Second).Format("2006-01-02T15:04:05.000Z"))
+		if toInt(recent["n"], 0) >= 10 {
+			s.fail(w, http.StatusTooManyRequests, "CALL_RATE_LIMIT")
 			return
 		}
 		now := nowIso()
@@ -508,7 +580,42 @@ func registerCalls(s *Server) {
 			s.ok(w, Row{"success": true, "data": callPayload(next, me)})
 		}))
 	}
-	transition("accept", "accepted")
+	// accept checks the call state first, so the callee gets the same refusal
+	// codes as the original app (ended, answered elsewhere, expired).
+	s.Handle("POST /calls/{id}/accept", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		me := currentUser(r).ID
+		b, valid := s.validFields(w, r, fieldRule{Key: "device_id", MaxLen: 255})
+		if !valid {
+			return
+		}
+		deviceID := strings.TrimSpace(firstNonEmpty(b, "device_id", "deviceId"))
+		row := getCall(r.PathValue("id"))
+		if !isParty(row, me) {
+			s.fail(w, http.StatusNotFound, "CALL_NOT_FOUND")
+			return
+		}
+		status := toStr(row["status"])
+		if terminalStatus(status) || status == "missed" {
+			s.fail(w, http.StatusConflict, "CALL_ENDED")
+			return
+		}
+		if status == "accepted" {
+			other := toStr(row["accepted_device"])
+			if other != "" && deviceID != "" && other != deviceID {
+				s.fail(w, http.StatusConflict, "CALL_ANSWERED_ELSEWHERE")
+				return
+			}
+			s.ok(w, Row{"success": true, "data": callPayload(row, me)})
+			return
+		}
+		var deviceVal any
+		if deviceID != "" {
+			deviceVal = deviceID
+		}
+		_, _ = s.exec("UPDATE calls SET status='accepted', accepted_at=COALESCE(accepted_at,?), accepted_device=COALESCE(accepted_device,?) WHERE id=?",
+			nowIso(), deviceVal, row["id"])
+		s.ok(w, Row{"success": true, "data": callPayload(getCall(row["id"]), me)})
+	}))
 	transition("ringing", "ringing")
 	transition("decline", "declined")
 
@@ -549,6 +656,19 @@ func registerCalls(s *Server) {
 			"call": callJSON(row, me), "join": joinJSON(row, me),
 			"token": token, "room": room, "room_id": room, "expires_in": 600,
 		}})
+	}))
+
+	s.Handle("DELETE /calls/{id}", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		me := currentUser(r).ID
+		row := getCall(r.PathValue("id"))
+		if !isParty(row, me) {
+			s.fail(w, http.StatusNotFound, "CALL_NOT_FOUND")
+			return
+		}
+		if _, found := s.queryOne("SELECT call_id FROM call_hides WHERE call_id=? AND user_id=?", row["id"], me); !found {
+			_, _ = s.exec("INSERT INTO call_hides (call_id,user_id,hidden_at) VALUES (?,?,?)", row["id"], me, nowIso())
+		}
+		s.ok(w, Row{"success": true, "data": Row{"hidden": true, "call_id": row["id"]}})
 	}))
 
 	s.Handle("POST /calls/{id}/report", s.authed(func(w http.ResponseWriter, r *http.Request) {

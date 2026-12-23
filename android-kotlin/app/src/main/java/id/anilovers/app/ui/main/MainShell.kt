@@ -1,5 +1,6 @@
 package id.anilovers.app.ui.main
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,11 +37,17 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import id.anilovers.app.AniLoversApp
 import id.anilovers.app.data.offline.DownloadedEpisode
 import id.anilovers.app.ui.components.GradientBackground
 import id.anilovers.app.ui.screens.AnimeListScreen
 import id.anilovers.app.ui.screens.BerandaScreen
+import id.anilovers.app.ui.screens.CallScreen
+import id.anilovers.app.ui.screens.CallViewModel
+import id.anilovers.app.ui.screens.CallsScreen
 import id.anilovers.app.ui.screens.CategoryScreen
 import id.anilovers.app.ui.screens.ChatThreadScreen
 import id.anilovers.app.ui.screens.CoupleScreen
@@ -81,6 +89,17 @@ private val BarColor = Color(0xFF171233)
 
 @Composable
 fun MainShell(onLoggedOut: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.applicationContext as AniLoversApp
+    val callVm: CallViewModel = viewModel(factory = CallViewModel.factory(app.graph, context))
+    val callState = callVm.state
+    LaunchedEffect(Unit) { callVm.startPolling() }
+    LaunchedEffect(callState.notice) {
+        callState.notice?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            callVm.clearNotice()
+        }
+    }
     var selected by rememberSaveable { mutableStateOf(0) }
     // Series id of the watch screen; 0 means the screen is closed.
     var watching by rememberSaveable { mutableStateOf(0) }
@@ -105,6 +124,18 @@ fun MainShell(onLoggedOut: () -> Unit) {
     var categoryType by rememberSaveable { mutableStateOf("") }
 
     GradientBackground {
+        if (callState.call != null) {
+            CallScreen(
+                state = callState,
+                onAccept = callVm::accept,
+                onDecline = callVm::decline,
+                onHangup = callVm::hangup,
+                onToggleMute = callVm::toggleMute,
+                onToggleSpeaker = callVm::toggleSpeaker,
+                onToggleCamera = callVm::toggleCamera,
+            )
+            return@GradientBackground
+        }
         val offline = offlineEpisode
         if (offline != null) {
             OfflinePlayerScreen(
@@ -164,6 +195,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                     chatPeer = peer
                     chatPeerName = name
                 },
+                onCall = { uid, kind -> callVm.startCall(uid, kind) },
             )
             return@GradientBackground
         }
@@ -250,6 +282,13 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 CoupleScreen(onBack = { route = "" })
                 return@GradientBackground
             }
+            "panggilan" -> {
+                CallsScreen(
+                    onBack = { route = "" },
+                    onStartCall = { uid, kind -> callVm.startCall(uid, kind) },
+                )
+                return@GradientBackground
+            }
             "friends" -> {
                 FriendsScreen(
                     onBack = { route = "" },
@@ -311,6 +350,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenLevel = { route = "level" },
                         onOpenFriends = { route = "friends" },
                         onOpenCouple = { route = "pasangan" },
+                        onOpenCalls = { route = "panggilan" },
                     )
                 }
                 ChatBubbleButton(

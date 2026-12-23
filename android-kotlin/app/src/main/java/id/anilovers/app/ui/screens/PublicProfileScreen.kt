@@ -23,12 +23,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -222,6 +224,7 @@ fun PublicProfileScreen(
     onBack: () -> Unit,
     onOpenPost: (Int) -> Unit,
     onOpenChat: (Int, String) -> Unit,
+    onCall: (Int, String) -> Unit = { _, _ -> },
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: PublicProfileViewModel = viewModel(
@@ -371,6 +374,20 @@ fun PublicProfileScreen(
                                             filled = true,
                                             enabled = !state.busy && relation.canMessage,
                                             onClick = { onOpenChat(profile.uid, profile.name) },
+                                        )
+                                        ProfileButton(
+                                            text = "Telepon",
+                                            icon = Icons.Filled.Call,
+                                            filled = false,
+                                            enabled = !state.busy && !relation.blocked,
+                                            onClick = { onCall(profile.uid, "audio") },
+                                        )
+                                        ProfileButton(
+                                            text = "Video call",
+                                            icon = Icons.Filled.Videocam,
+                                            filled = false,
+                                            enabled = !state.busy && !relation.blocked,
+                                            onClick = { onCall(profile.uid, "video") },
                                         )
                                         ProfileButton(
                                             text = "Hapus teman",

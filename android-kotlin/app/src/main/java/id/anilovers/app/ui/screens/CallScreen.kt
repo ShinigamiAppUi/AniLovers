@@ -1,0 +1,361 @@
+package id.anilovers.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.theme.BrandPink
+import id.anilovers.app.ui.theme.BrandPurple
+import kotlinx.coroutines.delay
+
+/** Full screen call view: incoming ring, outgoing ring and the connected call. */
+@Composable
+fun CallScreen(
+    state: CallUiState,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+    onHangup: () -> Unit,
+    onToggleMute: () -> Unit,
+    onToggleSpeaker: () -> Unit,
+    onToggleCamera: () -> Unit,
+) {
+    val call = state.call ?: return
+    val peer = call.peer
+    val incomingRing = call.status == "ringing" && call.isIncoming
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    if (call.isVideo) {
+                        listOf(Color(0xFF141026), Color(0xFF0B0912))
+                    } else {
+                        listOf(BrandPurple.copy(alpha = 0.55f), Color(0xFF120E24), Color(0xFF07060C))
+                    },
+                ),
+            ),
+    ) {
+        if (incomingRing) {
+            IncomingCallView(
+                name = peer.name.ifBlank { "Teman" },
+                photo = peer.photo,
+                isVideo = call.isVideo,
+                busy = state.busy,
+                onAccept = onAccept,
+                onDecline = onDecline,
+            )
+        } else {
+            ActiveCallView(
+                state = state,
+                onHangup = onHangup,
+                onToggleMute = onToggleMute,
+                onToggleSpeaker = onToggleSpeaker,
+                onToggleCamera = onToggleCamera,
+            )
+        }
+    }
+}
+
+@Composable
+private fun IncomingCallView(
+    name: String,
+    photo: String?,
+    isVideo: Boolean,
+    busy: Boolean,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "Panggilan AnimeLovers",
+            color = Color.White.copy(alpha = 0.75f),
+            fontSize = 14.sp,
+            letterSpacing = 1.2.sp,
+        )
+        Spacer(Modifier.weight(0.6f))
+        Avatar(
+            name = name,
+            url = photo,
+            size = 136.dp,
+            ringColor = Color.White.copy(alpha = 0.35f),
+        )
+        Spacer(Modifier.height(22.dp))
+        Text(
+            text = name,
+            color = Color.White,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = if (isVideo) "Panggilan video masuk" else "Panggilan suara masuk",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 15.sp,
+        )
+        Spacer(Modifier.weight(1f))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            CallRoundButton(
+                icon = Icons.Filled.CallEnd,
+                label = "Tolak",
+                tint = Color(0xFFE5484D),
+                enabled = !busy,
+                onClick = onDecline,
+            )
+            CallRoundButton(
+                icon = Icons.Filled.Call,
+                label = "Angkat",
+                tint = Color(0xFF2ECC71),
+                enabled = !busy,
+                onClick = onAccept,
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun ActiveCallView(
+    state: CallUiState,
+    onHangup: () -> Unit,
+    onToggleMute: () -> Unit,
+    onToggleSpeaker: () -> Unit,
+    onToggleCamera: () -> Unit,
+) {
+    val call = state.call ?: return
+    val peer = call.peer
+    val ringingOut = call.status == "ringing"
+    val connected = call.status == "accepted"
+
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(call.id, call.status) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    val startedAt = when {
+        call.acceptedAt > 0 -> call.acceptedAt
+        call.connectedAt > 0 -> call.connectedAt
+        else -> 0L
+    }
+    val elapsed = if (connected && startedAt > 0) ((now - startedAt) / 1000).coerceAtLeast(0) else 0L
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (call.isVideo && !ringingOut) {
+            // Video area. The media engine is not part of this backend yet,
+            // so the remote and local tiles show the peer and a placeholder.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF2A2150), Color(0xFF15102B)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Avatar(name = peer.name.ifBlank { "?" }, url = peer.photo, size = 140.dp)
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = peer.name.ifBlank { "Teman" },
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (connected) formatCallDuration(elapsed) else "Menyambungkan...",
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = 14.sp,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(14.dp)
+                        .size(width = 96.dp, height = 132.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (state.cameraOn) "Kamera" else "Kamera mati",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+        } else {
+            Spacer(Modifier.weight(0.5f))
+            Avatar(
+                name = peer.name.ifBlank { "?" },
+                url = peer.photo,
+                size = 136.dp,
+                ringColor = Color.White.copy(alpha = 0.25f),
+            )
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = peer.name.ifBlank { "Teman" },
+                color = Color.White,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = when {
+                    ringingOut -> "Memanggil..."
+                    connected -> if (call.isVideo) "Panggilan video berlangsung" else "Panggilan suara berlangsung"
+                    else -> "Menyambungkan..."
+                },
+                color = Color.White.copy(alpha = 0.75f),
+                fontSize = 15.sp,
+            )
+            if (connected) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = formatCallDuration(elapsed),
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (connected) {
+                CallRoundButton(
+                    icon = if (state.muted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                    label = if (state.muted) "Bunyikan" else "Bisukan",
+                    tint = if (state.muted) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.18f),
+                    onClick = onToggleMute,
+                )
+                CallRoundButton(
+                    icon = Icons.Filled.VolumeUp,
+                    label = if (state.speakerOn) "Speaker" else "Earpiece",
+                    tint = if (state.speakerOn) BrandPink else Color.White.copy(alpha = 0.18f),
+                    onClick = onToggleSpeaker,
+                )
+                if (call.isVideo) {
+                    CallRoundButton(
+                        icon = if (state.cameraOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                        label = "Kamera",
+                        tint = if (state.cameraOn) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.85f),
+                        onClick = onToggleCamera,
+                    )
+                }
+            }
+            CallRoundButton(
+                icon = Icons.Filled.CallEnd,
+                label = if (ringingOut) "Batal" else "Akhiri",
+                tint = Color(0xFFE5484D),
+                onClick = onHangup,
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun CallRoundButton(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(tint)
+                .then(if (enabled) Modifier.clickable { onClick() } else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(text = label, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+    }
+}
+
+fun formatCallDuration(seconds: Long): String {
+    val s = seconds.coerceAtLeast(0)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val sec = s % 60
+    return if (h > 0) {
+        String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, sec)
+    } else {
+        String.format(java.util.Locale.US, "%02d:%02d", m, sec)
+    }
+}
