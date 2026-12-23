@@ -147,7 +147,11 @@ class NotificationsViewModel(private val graph: AppGraph) : ViewModel() {
 }
 
 @Composable
-fun NotificationsScreen(onBack: () -> Unit) {
+fun NotificationsScreen(
+    onBack: () -> Unit,
+    onOpenVip: () -> Unit = {},
+    onOpenSeries: (Int) -> Unit = {},
+) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: NotificationsViewModel = viewModel(factory = NotificationsViewModel.factory(app.graph))
     val state = viewModel.state
@@ -257,7 +261,12 @@ fun NotificationsScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(shown, key = { it.id }) { item ->
-                    NotificationRow(item = item, onRead = { viewModel.markRead(item) })
+                    NotificationRow(
+                        item = item,
+                        onRead = { viewModel.markRead(item) },
+                        onOpenVip = onOpenVip,
+                        onOpenSeries = onOpenSeries,
+                    )
                 }
             }
         }
@@ -265,8 +274,16 @@ fun NotificationsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun NotificationRow(item: NotificationItem, onRead: () -> Unit) {
+private fun NotificationRow(
+    item: NotificationItem,
+    onRead: () -> Unit,
+    onOpenVip: () -> Unit,
+    onOpenSeries: (Int) -> Unit,
+) {
     val unread = !item.isRead
+    val kind = actionKind(item)
+    val watchTarget = item.associatedId ?: 0
+    val showAction = kind == ActionKind.RENEW || (kind == ActionKind.WATCH && watchTarget > 0)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -336,6 +353,43 @@ private fun NotificationRow(item: NotificationItem, onRead: () -> Unit) {
                 )
             }
         }
+        if (showAction) {
+            Spacer(Modifier.width(8.dp))
+            val renew = kind == ActionKind.RENEW
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (renew) Color(0xFFFFC24B) else BrandPurple)
+                    .clickable {
+                        onRead()
+                        if (renew) onOpenVip() else onOpenSeries(watchTarget)
+                    }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Text(
+                    text = if (renew) "Perpanjang" else "Tonton",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (renew) Color(0xFF2A1E00) else Color.White,
+                )
+            }
+        }
+    }
+}
+
+private enum class ActionKind { WATCH, RENEW }
+
+/** Episode/series rows get "Tonton"; VIP rows get "Perpanjang". */
+private fun actionKind(item: NotificationItem): ActionKind? {
+    val type = item.notificationType.lowercase()
+    val title = item.title.lowercase()
+    return when {
+        type == "16" || type.contains("vip") || type.contains("premium") ||
+            type.contains("membership") || type.contains("subscription") || type.contains("expire") ||
+            title.contains("vip") || title.contains("premium") || title.contains("langganan") -> ActionKind.RENEW
+        type == "17" || type.contains("episode") || type.contains("series") || type.contains("watch") ||
+            title.contains("episode") -> ActionKind.WATCH
+        else -> null
     }
 }
 

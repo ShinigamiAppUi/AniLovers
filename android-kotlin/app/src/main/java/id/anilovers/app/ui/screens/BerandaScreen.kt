@@ -44,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -89,6 +90,7 @@ import id.anilovers.app.data.home.HomeRoom
 import id.anilovers.app.data.home.HomeVip
 import id.anilovers.app.data.home.LevelingEntry
 import id.anilovers.app.data.home.StoriesBar
+import id.anilovers.app.data.notifications.NotificationListResponse
 import id.anilovers.app.ui.home.CharacterItem
 import id.anilovers.app.ui.home.GenreItem
 import id.anilovers.app.ui.home.HomeChat
@@ -128,6 +130,7 @@ data class BerandaUiState(
     val promo: PromoCard? = null,
     val vip: VipCard? = null,
     val chat: List<HomeChat> = emptyList(),
+    val unreadNotifications: Int = 0,
 )
 
 class BerandaViewModel(private val graph: AppGraph) : ViewModel() {
@@ -161,6 +164,7 @@ class BerandaViewModel(private val graph: AppGraph) : ViewModel() {
             val characters = attempt(emptyList()) { graph.homeRepository.characters() }
             val chat = attempt(emptyList()) { graph.homeRepository.chatTicker() }
             val cards = attempt<HomeCardsPayload?>(null) { graph.homeRepository.cards() }
+            val notifications = attempt<NotificationListResponse?>(null) { graph.notificationRepository.list() }
             // Level and rank must come from one response. Mixing a level from
             // one call with a rank from another is how they contradict.
             val badge = if (leveling.level != null) leveling else LevelingInfo(level = user?.level, rank = user?.rank)
@@ -188,7 +192,16 @@ class BerandaViewModel(private val graph: AppGraph) : ViewModel() {
                 promo = cards?.promo?.toCard(),
                 vip = cards?.vip?.toCard(),
                 chat = chat.toChatLines(),
+                unreadNotifications = notifications?.unreadCount ?: 0,
             )
+        }
+    }
+
+    /** Refreshes the bell badge without reloading the whole home screen. */
+    fun refreshNotifications() {
+        viewModelScope.launch {
+            val page = attempt<NotificationListResponse?>(null) { graph.notificationRepository.list() }
+            if (page != null) state = state.copy(unreadNotifications = page.unreadCount)
         }
     }
 
@@ -369,6 +382,8 @@ fun BerandaScreen(
     val viewModel: BerandaViewModel = viewModel(factory = BerandaViewModel.factory(app.graph))
     val state = viewModel.state
     val greeting = greetingForHour(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+    // Runs on first show and again after returning from the notifications screen.
+    LaunchedEffect(Unit) { viewModel.refreshNotifications() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -382,6 +397,7 @@ fun BerandaScreen(
                 avatar = state.avatar,
                 level = state.level,
                 rank = state.rank,
+                unreadNotifications = state.unreadNotifications,
                 onOpenAnimeList = onOpenAnimeList,
                 onOpenNotifications = onOpenNotifications,
             )
@@ -452,6 +468,7 @@ private fun BerandaHeader(
     avatar: String?,
     level: Int?,
     rank: String?,
+    unreadNotifications: Int,
     onOpenAnimeList: () -> Unit,
     onOpenNotifications: () -> Unit,
 ) {
@@ -519,7 +536,12 @@ private fun BerandaHeader(
                 }
             }
         }
-        HomeIconSquare(Icons.Filled.NotificationsNone, "Notifikasi", onOpenNotifications)
+        HomeIconSquare(
+            Icons.Filled.NotificationsNone,
+            "Notifikasi",
+            onOpenNotifications,
+            badge = unreadNotifications,
+        )
         Spacer(Modifier.width(8.dp))
         HomeIconSquare(Icons.Filled.Menu, "Daftar A-Z", onOpenAnimeList)
     }

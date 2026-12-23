@@ -209,7 +209,11 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 return@GradientBackground
             }
             "notifikasi" -> {
-                NotificationsScreen(onBack = { route = "" })
+                NotificationsScreen(
+                    onBack = { route = "" },
+                    onOpenVip = { route = "vip" },
+                    onOpenSeries = { detailSeries = it },
+                )
                 return@GradientBackground
             }
             "friends" -> {
