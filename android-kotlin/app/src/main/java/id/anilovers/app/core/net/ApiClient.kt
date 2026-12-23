@@ -14,6 +14,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -78,6 +80,46 @@ class ApiClient(private val baseUrl: String, private val tokenStore: TokenStore?
         token: String? = null,
         serializer: DeserializationStrategy<T>,
     ): T = send("DELETE", path, null, token, serializer, false)
+
+    /** Sends one file as multipart/form-data, for upload/image and upload/audio. */
+    suspend fun <T> upload(
+        path: String,
+        partName: String,
+        bytes: ByteArray,
+        filename: String,
+        mime: String,
+        token: String? = null,
+        serializer: DeserializationStrategy<T>,
+    ): T = withContext(Dispatchers.IO) {
+        val resolvedToken = token ?: tokenStore?.currentToken()
+        val url = baseUrl.trimEnd('/') + "/" + path.trimStart('/')
+        val fileType = mime.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart(partName, filename, bytes.toRequestBody(fileType))
+            .build()
+        val builder = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .post(body)
+        if (!resolvedToken.isNullOrBlank()) builder.header("Authorization", "Bearer $resolvedToken")
+
+        http.newCall(builder.build()).execute().use { response ->
+            val text = response.body.string()
+            if (response.code == 401 && !path.contains("auth/refresh") && !path.contains("auth/login")) {
+                if (tryRefresh()) {
+                    return@withContext upload(path, partName, bytes, filename, mime, null, serializer)
+                }
+            }
+            if (!response.isSuccessful) {
+                throw ApiException(
+                    response.code,
+                    errorMessage(text) ?: "Permintaan gagal (${response.code}).",
+                )
+            }
+            json.decodeFromString(serializer, text)
+        }
+    }
 
     private suspend fun <T> send(
         method: String,

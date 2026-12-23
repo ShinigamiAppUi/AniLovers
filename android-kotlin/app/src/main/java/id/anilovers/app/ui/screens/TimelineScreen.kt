@@ -55,6 +55,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.data.timeline.StoryBar
 import id.anilovers.app.data.timeline.TimelinePost
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.CircleIcon
@@ -63,6 +64,7 @@ import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.PillChip
+import id.anilovers.app.ui.components.StoryBar as StoryRow
 import id.anilovers.app.ui.components.formatRelative
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
@@ -82,6 +84,7 @@ data class TimelineUiState(
     val myAvatar: String? = null,
     val savedOnly: Boolean = false,
     val actionError: String? = null,
+    val storyBar: StoryBar = StoryBar(),
 )
 
 class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
@@ -104,12 +107,14 @@ class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
             } catch (e: Exception) {
                 null
             }
+            val bar = runCatching { graph.storyRepository.bar() }.getOrNull()
             state = try {
                 TimelineUiState(
                     loading = false,
                     posts = graph.timelineRepository.feed(nextTab),
                     myName = user?.name.orEmpty(),
                     myAvatar = user?.avatarUrl,
+                    storyBar = bar ?: StoryBar(),
                 )
             } catch (e: Exception) {
                 state.copy(
@@ -139,6 +144,14 @@ class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun refresh() {
         if (state.savedOnly) loadSaved() else load(tab)
+    }
+
+    /** Reloads only the story row after a story is posted, viewed, or deleted. */
+    fun loadStoryBar() {
+        viewModelScope.launch {
+            runCatching { graph.storyRepository.bar() }
+                .onSuccess { state = state.copy(storyBar = it) }
+        }
     }
 
     /** Tapping "Suka" toggles the like reaction on this post. */
@@ -215,6 +228,32 @@ fun TimelineScreen() {
     var friendsOnly by rememberSaveable { mutableStateOf(false) }
     var showComposer by rememberSaveable { mutableStateOf(false) }
     var openPostId by rememberSaveable { mutableStateOf(0) }
+    var openStoryUid by rememberSaveable { mutableStateOf(0) }
+    var showStoryComposer by rememberSaveable { mutableStateOf(false) }
+
+    if (openStoryUid > 0) {
+        StoryViewerScreen(
+            ownerUid = openStoryUid,
+            onBack = {
+                openStoryUid = 0
+                viewModel.loadStoryBar()
+            },
+        )
+        return
+    }
+
+    if (showStoryComposer) {
+        StoryComposerScreen(
+            name = state.myName,
+            avatar = state.myAvatar,
+            onPosted = {
+                showStoryComposer = false
+                viewModel.loadStoryBar()
+            },
+            onBack = { showStoryComposer = false },
+        )
+        return
+    }
 
     if (openPostId > 0) {
         TimelinePostScreen(
@@ -277,6 +316,17 @@ fun TimelineScreen() {
         }
 
         if (!state.savedOnly) {
+            val storyBar = state.storyBar
+            if (storyBar.me != null || storyBar.users.isNotEmpty()) {
+                StoryRow(
+                    me = storyBar.me,
+                    myName = state.myName,
+                    myAvatar = state.myAvatar,
+                    users = storyBar.users,
+                    onCreate = { showStoryComposer = true },
+                    onOpen = { user -> openStoryUid = user.author.uid },
+                )
+            }
             ComposerCard(
                 name = state.myName,
                 avatar = state.myAvatar,

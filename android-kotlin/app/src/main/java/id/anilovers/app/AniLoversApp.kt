@@ -18,6 +18,7 @@ import id.anilovers.app.data.offline.DownloadQueue
 import id.anilovers.app.data.offline.OfflineStore
 import id.anilovers.app.data.series.SeriesRepository
 import id.anilovers.app.data.support.SupportRepository
+import id.anilovers.app.data.timeline.StoryRepository
 import id.anilovers.app.data.timeline.TimelineRepository
 
 /** Simple hand-made container. Swap for Hilt later if the app grows. */
@@ -35,6 +36,7 @@ class AppGraph(context: Context) {
     val historyRepository = HistoryRepository(api, tokenStore)
     val pinRepository = PinRepository(api, tokenStore)
     val timelineRepository = TimelineRepository(api, tokenStore)
+    val storyRepository = StoryRepository(api, tokenStore)
     val homeRepository = HomeRepository(api, tokenStore)
     val messageRepository = MessageRepository(api, tokenStore)
     val recapRepository = RecapRepository(api, tokenStore)

@@ -1,0 +1,564 @@
+package id.anilovers.app.ui.screens
+
+import android.graphics.Color.parseColor
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import coil3.compose.AsyncImage
+import id.anilovers.app.AniLoversApp
+import id.anilovers.app.AppGraph
+import id.anilovers.app.data.timeline.Story
+import id.anilovers.app.data.timeline.StoryFeedItem
+import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.components.ErrorBox
+import id.anilovers.app.ui.components.LoadingBox
+import id.anilovers.app.ui.components.absoluteUrl
+import id.anilovers.app.ui.components.formatRelative
+import id.anilovers.app.ui.theme.BrandPink
+import id.anilovers.app.ui.theme.BrandPurple
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+data class StoryViewerUiState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val stories: List<StoryFeedItem> = emptyList(),
+    val index: Int = 0,
+    val viewers: List<String> = emptyList(),
+    val viewersOpen: Boolean = false,
+    val actionError: String? = null,
+)
+
+class StoryViewerViewModel(
+    private val graph: AppGraph,
+    private val ownerUid: Int,
+) : ViewModel() {
+
+    var state by mutableStateOf(StoryViewerUiState())
+        private set
+
+    init {
+        load()
+    }
+
+    fun load() {
+        state = state.copy(loading = true, error = null, actionError = null)
+        viewModelScope.launch {
+            try {
+                val items = graph.storyRepository.byUser(ownerUid)
+                state = state.copy(loading = false, stories = items, index = 0)
+                markSeen()
+            } catch (e: Exception) {
+                state = state.copy(loading = false, error = e.message ?: "Gagal memuat story.")
+            }
+        }
+    }
+
+    fun current(): StoryFeedItem? = state.stories.getOrNull(state.index)
+
+    /** Moves to another story. Returns false when the reel is finished. */
+    fun go(delta: Int): Boolean {
+        val next = state.index + delta
+        if (next < 0) return true
+        if (next >= state.stories.size) return false
+        state = state.copy(index = next, actionError = null)
+        markSeen()
+        return true
+    }
+
+    private fun markSeen() {
+        val item = current() ?: return
+        if (item.story.seen) return
+        val id = item.story.id
+        viewModelScope.launch {
+            runCatching { graph.storyRepository.seen(listOf(id)) }
+                .onSuccess {
+                    state = state.copy(
+                        stories = state.stories.map {
+                            if (it.story.id == id) it.copy(story = it.story.copy(seen = true)) else it
+                        },
+                    )
+                }
+        }
+    }
+
+    fun react() {
+        val item = current() ?: return
+        viewModelScope.launch {
+            try {
+                val updated = graph.storyRepository.react(item.story.id, "like")
+                if (updated != null) replace(updated)
+            } catch (e: Exception) {
+                state = state.copy(actionError = e.message ?: "Reaksi gagal dikirim.")
+            }
+        }
+    }
+
+    fun reply(text: String, onSent: () -> Unit) {
+        val item = current() ?: return
+        val body = text.trim()
+        if (body.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                graph.storyRepository.reply(item.story.id, body)
+                state = state.copy(actionError = null)
+                onSent()
+            } catch (e: Exception) {
+                state = state.copy(actionError = e.message ?: "Balasan belum terkirim.")
+            }
+        }
+    }
+
+    fun showViewers() {
+        val item = current() ?: return
+        viewModelScope.launch {
+            try {
+                val viewers = graph.storyRepository.viewers(item.story.id)
+                state = state.copy(
+                    viewers = viewers.map { it.user.name.ifBlank { "Pengguna" } },
+                    viewersOpen = true,
+                    actionError = null,
+                )
+            } catch (e: Exception) {
+                state = state.copy(actionError = "Daftar penonton gagal dimuat.")
+            }
+        }
+    }
+
+    fun closeViewers() {
+        state = state.copy(viewersOpen = false)
+    }
+
+    fun delete(onEmpty: () -> Unit) {
+        val item = current() ?: return
+        viewModelScope.launch {
+            try {
+                graph.storyRepository.delete(item.story.id)
+                val rest = state.stories.filterNot { it.story.id == item.story.id }
+                if (rest.isEmpty()) {
+                    onEmpty()
+                } else {
+                    state = state.copy(
+                        stories = rest,
+                        index = state.index.coerceAtMost(rest.lastIndex),
+                        actionError = null,
+                    )
+                    markSeen()
+                }
+            } catch (e: Exception) {
+                state = state.copy(actionError = e.message ?: "Story belum terhapus.")
+            }
+        }
+    }
+
+    private fun replace(updated: Story) {
+        state = state.copy(
+            stories = state.stories.map {
+                if (it.story.id == updated.id) it.copy(story = updated) else it
+            },
+            actionError = null,
+        )
+    }
+
+    companion object {
+        fun factory(graph: AppGraph, ownerUid: Int) = viewModelFactory {
+            initializer { StoryViewerViewModel(graph, ownerUid) }
+        }
+    }
+}
+
+/** Full-screen story reel for one user. */
+@Composable
+fun StoryViewerScreen(ownerUid: Int, onBack: () -> Unit) {
+    val app = LocalContext.current.applicationContext as AniLoversApp
+    val viewModel: StoryViewerViewModel = viewModel(
+        key = "story-viewer-$ownerUid",
+        factory = StoryViewerViewModel.factory(app.graph, ownerUid),
+    )
+    val state = viewModel.state
+    val item = state.stories.getOrNull(state.index)
+
+    // Photo and text stories advance on their own, like the original app.
+    LaunchedEffect(item?.story?.id, state.stories.size) {
+        val story = item?.story ?: return@LaunchedEffect
+        if (story.video) return@LaunchedEffect
+        delay(5000)
+        if (!viewModel.go(1)) onBack()
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        when {
+            state.loading -> LoadingBox(Modifier.fillMaxSize())
+
+            state.error != null -> ErrorBox(
+                message = state.error,
+                onRetry = viewModel::load,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            item == null -> ErrorBox(
+                message = "Story sudah tidak tersedia.",
+                onRetry = onBack,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            else -> {
+                val story = item.story
+                StoryBody(story)
+
+                // Tap zones: left half goes back, right half goes forward.
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .clickable {
+                                if (!viewModel.go(-1)) onBack()
+                            },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .clickable {
+                                if (!viewModel.go(1)) onBack()
+                            },
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    ProgressRow(count = state.stories.size, index = state.index)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(name = item.author.name, url = item.author.photo, size = 36.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.author.name.ifBlank { "Pengguna" },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = formatRelative(story.createdAt),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.7f),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .clickable { onBack() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Tutup story",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+
+                    state.actionError?.let { message ->
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = message,
+                            color = Color(0xFFFF8A8A),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    if (story.canDelete) {
+                        OwnStoryActions(
+                            viewCount = story.viewCount,
+                            onViewers = viewModel::showViewers,
+                            onDelete = { viewModel.delete(onBack) },
+                        )
+                    } else {
+                        StoryReplyBar(
+                            liked = story.myReaction != null,
+                            onReact = viewModel::react,
+                            onReply = { text, clear -> viewModel.reply(text) { clear() } },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (state.viewersOpen) {
+        AlertDialog(
+            onDismissRequest = viewModel::closeViewers,
+            confirmButton = {
+                TextButton(onClick = viewModel::closeViewers) { Text("Tutup") }
+            },
+            title = { Text("Penonton (${state.viewers.size})") },
+            text = {
+                if (state.viewers.isEmpty()) {
+                    Text("Belum ada yang melihat story ini.")
+                } else {
+                    Column {
+                        state.viewers.forEach { name -> Text(name) }
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ProgressRow(count: Int, index: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        repeat(count) { i ->
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (i <= index) Color.White else Color.White.copy(alpha = 0.3f)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StoryBody(story: Story) {
+    val image = story.imageUrl
+    when {
+        story.video && !story.url.isNullOrBlank() -> VideoPlayer(
+            url = absoluteUrl(story.url).orEmpty(),
+            referer = null,
+            seriesTitle = null,
+            episodeNumber = 0,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        story.isText -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(storyColor(story.bg), Color(0xFF0E0B14)),
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = story.caption.orEmpty(),
+                color = Color.White,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 28.dp),
+            )
+        }
+
+        else -> Box(modifier = Modifier.fillMaxSize()) {
+            if (image != null) {
+                AsyncImage(
+                    model = absoluteUrl(image),
+                    contentDescription = "Story",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            val caption = story.caption
+            if (!caption.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)),
+                            ),
+                        )
+                        .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 78.dp),
+                ) {
+                    Text(
+                        text = caption,
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnStoryActions(
+    viewCount: Int,
+    onViewers: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "$viewCount penonton",
+            color = Color.White,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.35f))
+                .clickable { onViewers() }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+        Spacer(Modifier.weight(1f))
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.35f))
+                .clickable { onDelete() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Delete,
+                contentDescription = "Hapus story",
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StoryReplyBar(
+    liked: Boolean,
+    onReact: () -> Unit,
+    onReply: (text: String, clear: () -> Unit) -> Unit,
+) {
+    var draft by remember { mutableStateOf("") }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.35f))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            if (draft.isEmpty()) {
+                Text(
+                    text = "Balas story...",
+                    color = Color.White.copy(alpha = 0.65f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            BasicTextField(
+                value = draft,
+                onValueChange = { if (it.length <= 500) draft = it },
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                cursorBrush = SolidColor(BrandPurple),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        val canSend = draft.isNotBlank()
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(if (canSend) BrandPurple else Color.Black.copy(alpha = 0.35f))
+                .clickable(enabled = canSend) {
+                    val body = draft
+                    onReply(body) { draft = "" }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.Send,
+                contentDescription = "Kirim balasan",
+                tint = Color.White,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.35f))
+                .clickable { onReact() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = if (liked) "Disukai" else "Suka",
+                tint = if (liked) BrandPink else Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+private fun storyColor(hex: String?): Color = runCatching {
+    Color(parseColor(hex?.takeIf { it.startsWith("#") } ?: "#3A2F6B"))
+}.getOrDefault(Color(0xFF3A2F6B))

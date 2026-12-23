@@ -305,7 +305,8 @@ func registerHome(s *Server) {
 		return Row{
 			"id": row["id"], "uid": row["user_id"], "kind": kind, "status": "published",
 			"url": nullable(row["media_url"]), "image": nullable(row["media_url"]),
-			"thumb_url": nullable(row["thumb_url"]), "width": nil, "height": nil,
+			"thumb_url": nullable(row["thumb_url"]), "caption": nullable(row["caption"]),
+			"width": nil, "height": nil,
 			"duration_ms": 0, "nsfw": false, "bg": nullable(row["bg"]), "overlays": []any{},
 			"series_id": nil, "judul": nil, "cover": nil, "episode_id": nil, "episode": nil,
 			"privacy": "public", "created_at": msOf(row["created_at"]),
