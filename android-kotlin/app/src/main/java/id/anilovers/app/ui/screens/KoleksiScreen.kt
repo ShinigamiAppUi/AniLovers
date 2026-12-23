@@ -20,8 +20,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -30,6 +36,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -53,11 +60,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.anilovers.app.AniLoversApp
+import id.anilovers.app.AppGraph
 import id.anilovers.app.data.offline.DownloadState
+import id.anilovers.app.data.pins.PinItem
 import id.anilovers.app.data.offline.DownloadedEpisode
 import id.anilovers.app.data.offline.QueuedDownload
 import id.anilovers.app.ui.components.CircleIcon
+import id.anilovers.app.ui.components.CoverBox
 import id.anilovers.app.ui.components.EmptyState
+import id.anilovers.app.ui.components.ErrorBox
+import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.PillChip
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.BrandPurple
@@ -65,9 +77,66 @@ import id.anilovers.app.ui.theme.TextPrimary
 import kotlinx.coroutines.launch
 import java.text.DecimalFormat
 
+data class KoleksiUiState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val pins: List<PinItem> = emptyList(),
+    val removingId: Int = 0,
+)
+
+/** Saved series (pins) shown under the "Tersimpan" filter. */
+class KoleksiViewModel(private val graph: AppGraph) : ViewModel() {
+
+    var state by mutableStateOf(KoleksiUiState())
+        private set
+
+    init {
+        loadPins()
+    }
+
+    fun loadPins() {
+        state = state.copy(loading = true, error = null)
+        viewModelScope.launch {
+            state = try {
+                state.copy(loading = false, pins = graph.pinRepository.list())
+            } catch (e: Exception) {
+                state.copy(loading = false, error = e.message ?: "Gagal memuat series tersimpan.")
+            }
+        }
+    }
+
+    fun unpin(pin: PinItem) {
+        if (state.removingId != 0) return
+        state = state.copy(removingId = pin.id, error = null)
+        viewModelScope.launch {
+            try {
+                graph.pinRepository.unpin(pin.id)
+                state = state.copy(
+                    removingId = 0,
+                    pins = state.pins.filterNot { it.id == pin.id },
+                )
+            } catch (e: Exception) {
+                state = state.copy(removingId = 0, error = e.message ?: "Gagal menghapus dari Tersimpan.")
+            }
+        }
+    }
+
+    companion object {
+        fun factory(graph: AppGraph) = viewModelFactory {
+            initializer { KoleksiViewModel(graph) }
+        }
+    }
+}
+
 @Composable
-fun KoleksiScreen() {
+fun KoleksiScreen(
+    onOpenSeries: (Int) -> Unit = {},
+    onPlayOffline: (DownloadedEpisode) -> Unit = {},
+) {
     val context = LocalContext.current
+    val app = context.applicationContext as AniLoversApp
+    val viewModel: KoleksiViewModel = viewModel(factory = KoleksiViewModel.factory(app.graph))
+    val pinsState = viewModel.state
     val isOnline = remember(context) { isNetworkAvailable(context) }
     var filter by rememberSaveable { mutableStateOf(0) }
 
@@ -129,17 +198,13 @@ fun KoleksiScreen() {
         }
 
         when (filter) {
-            0 -> EmptyState(
-                icon = Icons.Filled.BookmarkBorder,
-                title = "Belum ada series tersimpan",
-                subtitle = "Ketuk Simpan di halaman series untuk menyimpannya di sini.",
-                actionLabel = "Cari anime",
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = 40.dp),
+            0 -> PinsSection(
+                state = pinsState,
+                onRetry = viewModel::loadPins,
+                onOpenSeries = onOpenSeries,
+                onRemove = viewModel::unpin,
             )
             1 -> {
-                val app = context.applicationContext as AniLoversApp
                 val downloads by app.graph.offlineStore.downloads.collectAsState()
                 val queue by app.graph.downloadQueue.items.collectAsState()
                 val scope = rememberCoroutineScope()
@@ -204,6 +269,7 @@ fun KoleksiScreen() {
                             items(downloads, key = { "saved-${it.episodeId}" }) { item ->
                                 DownloadedRow(
                                     item = item,
+                                    onPlay = { onPlayOffline(item) },
                                     onDelete = { scope.launch { app.graph.offlineStore.remove(item.episodeId) } },
                                 )
                             }
@@ -346,13 +412,137 @@ private fun QueueRow(item: QueuedDownload, onRetry: () -> Unit, onCancel: () -> 
 }
 
 @Composable
-private fun DownloadedRow(item: DownloadedEpisode, onDelete: () -> Unit) {
+private fun PinsSection(
+    state: KoleksiUiState,
+    onRetry: () -> Unit,
+    onOpenSeries: (Int) -> Unit,
+    onRemove: (PinItem) -> Unit,
+) {
+    when {
+        state.loading -> LoadingBox(Modifier.fillMaxSize())
+
+        state.error != null && state.pins.isEmpty() -> ErrorBox(
+            message = state.error,
+            onRetry = onRetry,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        state.pins.isEmpty() -> EmptyState(
+            icon = Icons.Filled.BookmarkBorder,
+            title = "Belum ada series tersimpan",
+            subtitle = "Ketuk Simpan di halaman series untuk menyimpannya di sini.",
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = 40.dp),
+        )
+
+        else -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp),
+        ) {
+            state.error?.let { message ->
+                item(key = "pins-error") {
+                    Text(
+                        text = message,
+                        color = Color(0xFFFF8A8A),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+            }
+            items(state.pins, key = { it.id }) { pin ->
+                PinRow(
+                    pin = pin,
+                    removing = state.removingId == pin.id,
+                    onClick = { onOpenSeries(pin.seriesId) },
+                    onRemove = { onRemove(pin) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinRow(
+    pin: PinItem,
+    removing: Boolean,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .clickable { onClick() }
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverBox(
+            title = pin.displayTitle,
+            url = pin.cover,
+            modifier = Modifier
+                .width(64.dp)
+                .height(88.dp),
+            corner = 10.dp,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = pin.displayTitle,
+                color = TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (pin.type == 0) "Tersimpan" else "Kategori",
+                color = TextMuted,
+                fontSize = 10.5.sp,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.08f))
+                .clickable(enabled = !removing) { onRemove() },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (removing) {
+                CircularProgressIndicator(
+                    color = BrandPurple,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(16.dp),
+                )
+            } else {
+                Icon(
+                    Icons.Filled.BookmarkRemove,
+                    contentDescription = "Hapus dari Tersimpan",
+                    tint = Color.White,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadedRow(
+    item: DownloadedEpisode,
+    onPlay: () -> Unit,
+    onDelete: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(Color.White.copy(alpha = 0.05f))
+            .clickable { onPlay() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -365,7 +555,7 @@ private fun DownloadedRow(item: DownloadedEpisode, onDelete: () -> Unit) {
         ) {
             Icon(
                 Icons.Filled.PlayArrow,
-                contentDescription = null,
+                contentDescription = "Putar offline",
                 tint = Color.White,
                 modifier = Modifier.size(16.dp),
             )

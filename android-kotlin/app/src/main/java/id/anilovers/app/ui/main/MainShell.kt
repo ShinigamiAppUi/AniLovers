@@ -25,6 +25,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import id.anilovers.app.data.offline.DownloadedEpisode
 import id.anilovers.app.ui.components.GradientBackground
 import id.anilovers.app.ui.screens.AnimeListScreen
 import id.anilovers.app.ui.screens.BerandaScreen
@@ -46,6 +48,7 @@ import id.anilovers.app.ui.screens.FriendsScreen
 import id.anilovers.app.ui.screens.GenreScreen
 import id.anilovers.app.ui.screens.KoleksiScreen
 import id.anilovers.app.ui.screens.LevelRankScreen
+import id.anilovers.app.ui.screens.OfflinePlayerScreen
 import id.anilovers.app.ui.screens.PesanScreen
 import id.anilovers.app.ui.screens.ProfilScreen
 import id.anilovers.app.ui.screens.PublicChatScreen
@@ -83,6 +86,8 @@ fun MainShell(onLoggedOut: () -> Unit) {
     var detailSeries by rememberSaveable { mutableStateOf(0) }
     // Detail screen opened from a card or a small button. Empty means none.
     var route by rememberSaveable { mutableStateOf("") }
+    // Downloaded episode opened from the Koleksi tab; null means the player is closed.
+    var offlineEpisode by remember { mutableStateOf<DownloadedEpisode?>(null) }
     var chatPeer by rememberSaveable { mutableStateOf(0) }
     var chatPeerName by rememberSaveable { mutableStateOf("") }
     // Title, description and filters of the category page.
@@ -92,6 +97,14 @@ fun MainShell(onLoggedOut: () -> Unit) {
     var categoryType by rememberSaveable { mutableStateOf("") }
 
     GradientBackground {
+        val offline = offlineEpisode
+        if (offline != null) {
+            OfflinePlayerScreen(
+                item = offline,
+                onBack = { offlineEpisode = null },
+            )
+            return@GradientBackground
+        }
         if (watching > 0) {
             TontonScreen(
                 seriesId = watching,
@@ -237,7 +250,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenVoice = { route = "voice" },
                     )
                     2 -> TimelineScreen()
-                    3 -> KoleksiScreen()
+                    3 -> KoleksiScreen(
+                        onOpenSeries = { detailSeries = it },
+                        onPlayOffline = { offlineEpisode = it },
+                    )
                     else -> ProfilScreen(
                         onLoggedOut = onLoggedOut,
                         onOpenPesan = { route = "pesan" },

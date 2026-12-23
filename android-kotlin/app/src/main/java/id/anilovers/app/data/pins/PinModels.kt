@@ -10,8 +10,15 @@ data class PinItem(
     val type: Int = 0,
     @SerialName("series_id") val seriesId: Int = 0,
     val title: String? = null,
+    val judul: String? = null,
     val cover: String? = null,
-)
+) {
+    /** The backend fills title or judul from the series row. */
+    val displayTitle: String
+        get() = title?.takeIf { it.isNotBlank() }
+            ?: judul?.takeIf { it.isNotBlank() }
+            ?: "Series"
+}
 
 /** GET pins sends `data` as a List, not a Map. */
 @Serializable

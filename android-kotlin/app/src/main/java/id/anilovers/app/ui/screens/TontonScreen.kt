@@ -298,9 +298,9 @@ private fun PlayerArea(episode: EpisodeItem?, seriesTitle: String?) {
     }
 }
 
-/** Plays one stream with MPV (libmpv), not Media3. */
+/** Plays one stream or a local file with MPV (libmpv), not Media3. */
 @Composable
-private fun VideoPlayer(
+internal fun VideoPlayer(
     url: String,
     referer: String?,
     seriesTitle: String?,

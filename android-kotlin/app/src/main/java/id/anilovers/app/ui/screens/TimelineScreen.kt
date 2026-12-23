@@ -1,9 +1,10 @@
 package id.anilovers.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,17 +17,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,10 +64,14 @@ import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.PillChip
 import id.anilovers.app.ui.components.formatRelative
+import id.anilovers.app.ui.theme.BrandPink
+import id.anilovers.app.ui.theme.BrandPurple
 import id.anilovers.app.ui.theme.BrandTeal
 import id.anilovers.app.ui.theme.ChipAmber
 import id.anilovers.app.ui.theme.ChipBlue
 import id.anilovers.app.ui.theme.ChipPink
+import id.anilovers.app.ui.theme.TextMuted
+import id.anilovers.app.ui.theme.TextPrimary
 import kotlinx.coroutines.launch
 
 data class TimelineUiState(
@@ -69,6 +80,8 @@ data class TimelineUiState(
     val posts: List<TimelinePost> = emptyList(),
     val myName: String = "",
     val myAvatar: String? = null,
+    val savedOnly: Boolean = false,
+    val actionError: String? = null,
 )
 
 class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
@@ -84,7 +97,7 @@ class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun load(nextTab: String = tab) {
         tab = nextTab
-        state = state.copy(loading = true, error = null)
+        state = state.copy(loading = true, error = null, savedOnly = false, actionError = null)
         viewModelScope.launch {
             val user = try {
                 graph.authRepository.profile()
@@ -99,7 +112,7 @@ class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
                     myAvatar = user?.avatarUrl,
                 )
             } catch (e: Exception) {
-                TimelineUiState(
+                state.copy(
                     loading = false,
                     error = e.message ?: "Gagal memuat timeline.",
                     myName = user?.name.orEmpty(),
@@ -107,6 +120,84 @@ class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
                 )
             }
         }
+    }
+
+    /** Posts saved by the user, from GET timeline/saved. */
+    fun loadSaved() {
+        state = state.copy(loading = true, error = null, savedOnly = true, actionError = null)
+        viewModelScope.launch {
+            state = try {
+                state.copy(
+                    loading = false,
+                    posts = graph.timelineRepository.saved(),
+                )
+            } catch (e: Exception) {
+                state.copy(loading = false, error = e.message ?: "Gagal memuat postingan tersimpan.")
+            }
+        }
+    }
+
+    fun refresh() {
+        if (state.savedOnly) loadSaved() else load(tab)
+    }
+
+    /** Tapping "Suka" toggles the like reaction on this post. */
+    fun react(post: TimelinePost) {
+        viewModelScope.launch {
+            try {
+                val updated = graph.timelineRepository.react(post.id, "like")
+                if (updated != null) replace(updated)
+            } catch (e: Exception) {
+                state = state.copy(actionError = e.message ?: "Reaksi gagal dikirim. Coba lagi.")
+            }
+        }
+    }
+
+    /** Toggles the saved state. In the Tersimpan list the post leaves the list. */
+    fun toggleSave(post: TimelinePost) {
+        viewModelScope.launch {
+            try {
+                val updated = graph.timelineRepository.toggleSave(post.id)
+                if (updated == null) return@launch
+                if (state.savedOnly && !updated.saved) {
+                    state = state.copy(
+                        posts = state.posts.filterNot { it.id == updated.id },
+                        actionError = null,
+                    )
+                } else {
+                    replace(updated)
+                }
+            } catch (e: Exception) {
+                state = state.copy(actionError = e.message ?: "Gagal menyimpan. Coba lagi.")
+            }
+        }
+    }
+
+    fun createPost(text: String, privacy: String, onDone: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val created = graph.timelineRepository.createPost(text.trim(), privacy)
+                if (created == null) {
+                    onDone(Result.failure(IllegalStateException("Postingan tidak tersimpan.")))
+                } else {
+                    state = state.copy(
+                        posts = listOf(created) + state.posts.filterNot { it.id == created.id },
+                        savedOnly = false,
+                        actionError = null,
+                    )
+                    onDone(Result.success(Unit))
+                }
+            } catch (e: Exception) {
+                onDone(Result.failure(e))
+            }
+        }
+    }
+
+    private fun replace(updated: TimelinePost) {
+        state = state.copy(
+            posts = state.posts.map { if (it.id == updated.id) updated else it },
+            actionError = null,
+        )
     }
 
     companion object {
@@ -122,6 +213,29 @@ fun TimelineScreen() {
     val viewModel: TimelineViewModel = viewModel(factory = TimelineViewModel.factory(app.graph))
     val state = viewModel.state
     var friendsOnly by rememberSaveable { mutableStateOf(false) }
+    var showComposer by rememberSaveable { mutableStateOf(false) }
+    var openPostId by rememberSaveable { mutableStateOf(0) }
+
+    if (openPostId > 0) {
+        TimelinePostScreen(
+            postId = openPostId,
+            onBack = {
+                openPostId = 0
+                viewModel.refresh()
+            },
+        )
+        return
+    }
+
+    if (showComposer) {
+        TimelineComposerScreen(
+            name = state.myName,
+            avatar = state.myAvatar,
+            onBack = { showComposer = false },
+            onSubmit = { text, privacy, onDone -> viewModel.createPost(text, privacy, onDone) },
+        )
+        return
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -130,45 +244,80 @@ fun TimelineScreen() {
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Timeline",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.weight(1f))
-            CircleIcon(Icons.Filled.BookmarkBorder, "Tersimpan")
-            Spacer(Modifier.width(8.dp))
-            CircleIcon(Icons.Filled.Groups, "Kelola teman")
+            if (state.savedOnly) {
+                CircleIcon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    "Kembali",
+                    onClick = { viewModel.load(if (friendsOnly) "friends" else "all") },
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "Tersimpan",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(Modifier.weight(1f))
+            } else {
+                Text(
+                    text = "Timeline",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(Modifier.weight(1f))
+                CircleIcon(
+                    Icons.Filled.BookmarkBorder,
+                    "Tersimpan",
+                    onClick = { viewModel.loadSaved() },
+                )
+                Spacer(Modifier.width(8.dp))
+                CircleIcon(Icons.Filled.Groups, "Kelola teman")
+            }
         }
 
-        ComposerCard(name = state.myName, avatar = state.myAvatar)
+        if (!state.savedOnly) {
+            ComposerCard(
+                name = state.myName,
+                avatar = state.myAvatar,
+                onClick = { showComposer = true },
+            )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PillChip(
-                text = "Semua",
-                selected = !friendsOnly,
-                onClick = {
-                    friendsOnly = false
-                    viewModel.load("all")
-                },
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PillChip(
+                    text = "Semua",
+                    selected = !friendsOnly,
+                    onClick = {
+                        friendsOnly = false
+                        viewModel.load("all")
+                    },
+                )
+                Spacer(Modifier.width(8.dp))
+                PillChip(
+                    text = "Teman",
+                    selected = friendsOnly,
+                    onClick = {
+                        friendsOnly = true
+                        viewModel.load("friends")
+                    },
+                )
+                Spacer(Modifier.weight(1f))
+                CircleIcon(Icons.Filled.ThumbUp, "Suka")
+            }
+        }
+
+        state.actionError?.let { message ->
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            Spacer(Modifier.width(8.dp))
-            PillChip(
-                text = "Teman",
-                selected = friendsOnly,
-                onClick = {
-                    friendsOnly = true
-                    viewModel.load("friends")
-                },
-            )
-            Spacer(Modifier.weight(1f))
-            CircleIcon(Icons.Filled.ThumbUp, "Suka")
         }
 
         when {
@@ -176,20 +325,24 @@ fun TimelineScreen() {
 
             state.error != null -> ErrorBox(
                 message = state.error,
-                onRetry = { viewModel.load(if (friendsOnly) "friends" else "all") },
+                onRetry = viewModel::refresh,
                 modifier = Modifier.fillMaxSize(),
             )
 
             state.posts.isEmpty() -> EmptyState(
                 icon = Icons.Filled.Collections,
-                title = "Belum ada postingan",
-                subtitle = "Postingan dari teman dan pengguna lain akan muncul di sini.",
+                title = if (state.savedOnly) "Belum ada postingan tersimpan" else "Belum ada postingan",
+                subtitle = if (state.savedOnly) {
+                    "Ketuk Simpan di sebuah postingan untuk membukanya lagi kapan saja dari sini."
+                } else {
+                    "Postingan dari teman dan pengguna lain akan muncul di sini."
+                },
                 modifier = Modifier.fillMaxSize(),
             )
 
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
                     top = 4.dp,
@@ -197,8 +350,13 @@ fun TimelineScreen() {
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(state.posts) { post ->
-                    PostCard(post)
+                items(state.posts, key = { it.id }) { post ->
+                    TimelinePostCard(
+                        post = post,
+                        onOpen = { openPostId = post.id },
+                        onReact = { viewModel.react(post) },
+                        onSave = { viewModel.toggleSave(post) },
+                    )
                 }
             }
         }
@@ -206,13 +364,14 @@ fun TimelineScreen() {
 }
 
 @Composable
-private fun ComposerCard(name: String, avatar: String?) {
+private fun ComposerCard(name: String, avatar: String?, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(Color.White.copy(alpha = 0.06f))
+            .clickable { onClick() }
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -231,7 +390,7 @@ private fun ComposerCard(name: String, avatar: String?) {
                 )
             }
             Spacer(Modifier.weight(1f))
-            CircleIcon(Icons.Filled.Edit, "Tulis postingan")
+            CircleIcon(Icons.Filled.Edit, "Tulis postingan", onClick = onClick)
         }
         Spacer(Modifier.height(14.dp))
         Row(
@@ -249,7 +408,7 @@ private fun ComposerCard(name: String, avatar: String?) {
 @Composable
 private fun ShortcutChip(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
 ) {
@@ -271,13 +430,160 @@ private fun ShortcutChip(
     }
 }
 
+/** Full-screen text composer. It posts with POST timeline/posts. */
 @Composable
-private fun PostCard(post: TimelinePost) {
+private fun TimelineComposerScreen(
+    name: String,
+    avatar: String?,
+    onBack: () -> Unit,
+    onSubmit: (text: String, privacy: String, onDone: (Result<Unit>) -> Unit) -> Unit,
+) {
+    var text by rememberSaveable { mutableStateOf("") }
+    var privacy by rememberSaveable { mutableStateOf("public") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
     Column(
         modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircleIcon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", onClick = onBack)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = "Buat postingan",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            val canPost = text.isNotBlank() && !busy
+            PillChip(
+                text = if (busy) "Memposting..." else "Posting",
+                selected = canPost,
+                onClick = if (canPost) {
+                    {
+                        busy = true
+                        error = null
+                        onSubmit(text, privacy) { result ->
+                            busy = false
+                            result.onSuccess { onBack() }
+                            result.onFailure { error = it.message ?: "Postingan belum terkirim." }
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Avatar(name = name.ifBlank { "?" }, url = avatar, size = 42.dp)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = name.ifBlank { "Kamu" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                )
+                Text(
+                    text = if (privacy == "friends") "Hanya teman kamu" else "Publik",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = text,
+            onValueChange = { next ->
+                if (next.length <= 2000) {
+                    text = next
+                    error = null
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Apa yang kamu pikirkan?") },
+            minLines = 5,
+            maxLines = 10,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = BrandPurple,
+                unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                cursorColor = BrandPurple,
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary,
+                focusedPlaceholderColor = TextMuted,
+                unfocusedPlaceholderColor = TextMuted,
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+            ),
+        )
+
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "${text.length}/2000",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted,
+            modifier = Modifier.align(Alignment.End),
+        )
+
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "Pilih penonton postingan ini",
+            style = MaterialTheme.typography.labelMedium,
+            color = TextMuted,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillChip(
+                text = "Publik",
+                selected = privacy == "public",
+                onClick = { privacy = "public" },
+            )
+            PillChip(
+                text = "Teman",
+                selected = privacy == "friends",
+                onClick = { privacy = "friends" },
+            )
+        }
+
+        val message = error
+        if (message != null) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+/** One post card. Action buttons are optional so the detail page can reuse it. */
+@Composable
+fun TimelinePostCard(
+    post: TimelinePost,
+    modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
+    onReact: (() -> Unit)? = null,
+    onSave: (() -> Unit)? = null,
+) {
+    val liked = post.myReaction != null
+    Column(
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(Color.White.copy(alpha = 0.06f))
+            .then(if (onOpen != null) Modifier.clickable { onOpen() } else Modifier)
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -290,10 +596,23 @@ private fun PostCard(post: TimelinePost) {
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                val privacyLabel = when (post.privacy) {
+                    "friends" -> " · Teman"
+                    "private", "only_me" -> " · Hanya saya"
+                    else -> ""
+                }
                 Text(
-                    text = formatRelative(post.createdAt),
+                    text = formatRelative(post.createdAt) + privacyLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (post.saved) {
+                Icon(
+                    Icons.Filled.Bookmark,
+                    contentDescription = "Tersimpan",
+                    tint = BrandPurple,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -321,32 +640,78 @@ private fun PostCard(post: TimelinePost) {
 
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CountItem(Icons.Filled.Favorite, post.reactions.total)
-            Spacer(Modifier.width(16.dp))
-            CountItem(Icons.Filled.ChatBubble, post.commentCount)
-            Spacer(Modifier.width(16.dp))
-            CountItem(Icons.Filled.Share, post.shareCount)
-            Spacer(Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.3f)),
+            ActionItem(
+                icon = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                tint = if (liked) BrandPink else TextMuted,
+                count = post.reactions.total,
+                label = if (liked) "Disukai" else "Suka",
+                onClick = onReact,
             )
+            Spacer(Modifier.width(14.dp))
+            ActionItem(
+                icon = Icons.Filled.ChatBubble,
+                tint = TextMuted,
+                count = post.commentCount,
+                label = "Komentar",
+                onClick = onOpen,
+            )
+            Spacer(Modifier.width(14.dp))
+            ActionItem(
+                icon = Icons.Filled.Share,
+                tint = TextMuted,
+                count = post.shareCount,
+                label = "Bagikan",
+                onClick = null,
+            )
+            Spacer(Modifier.weight(1f))
+            if (onSave != null) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onSave() }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (post.saved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                        contentDescription = if (post.saved) "Hapus dari Tersimpan" else "Simpan postingan",
+                        tint = if (post.saved) BrandPurple else TextMuted,
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = if (post.saved) "Tersimpan" else "Simpan",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (post.saved) BrandPurple else TextMuted,
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun CountItem(icon: androidx.compose.ui.graphics.vector.ImageVector, count: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+internal fun ActionItem(
+    icon: ImageVector,
+    tint: Color,
+    count: Int,
+    label: String,
+    onClick: (() -> Unit)?,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Icon(
             icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(16.dp),
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(5.dp))
         Text(
             text = count.toString(),
             style = MaterialTheme.typography.labelSmall,
