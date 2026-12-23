@@ -40,10 +40,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -295,21 +297,12 @@ fun StoryViewerScreen(ownerUid: Int, onBack: () -> Unit) {
                                 color = Color.White.copy(alpha = 0.7f),
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.35f))
-                                .clickable { onBack() },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = "Tutup story",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                        ViewerButton(
+                            icon = Icons.Filled.Close,
+                            contentDescription = "Tutup story",
+                            size = 34.dp,
+                            onClick = onBack,
+                        )
                     }
 
                     state.actionError?.let { message ->
@@ -467,21 +460,11 @@ private fun OwnStoryActions(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         )
         Spacer(Modifier.weight(1f))
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.35f))
-                .clickable { onDelete() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Filled.Delete,
-                contentDescription = "Hapus story",
-                tint = Color.White,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        ViewerButton(
+            icon = Icons.Filled.Delete,
+            contentDescription = "Hapus story",
+            onClick = onDelete,
+        )
     }
 }
 
@@ -522,40 +505,51 @@ private fun StoryReplyBar(
         }
         Spacer(Modifier.width(8.dp))
         val canSend = draft.isNotBlank()
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(if (canSend) BrandPurple else Color.Black.copy(alpha = 0.35f))
-                .clickable(enabled = canSend) {
-                    val body = draft
-                    onReply(body) { draft = "" }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.AutoMirrored.Filled.Send,
-                contentDescription = "Kirim balasan",
-                tint = Color.White,
-                modifier = Modifier.size(17.dp),
-            )
-        }
+        ViewerButton(
+            icon = Icons.AutoMirrored.Filled.Send,
+            contentDescription = "Kirim balasan",
+            background = if (canSend) BrandPurple else Color.Black.copy(alpha = 0.35f),
+            enabled = canSend,
+            onClick = {
+                val body = draft
+                onReply(body) { draft = "" }
+            },
+        )
         Spacer(Modifier.width(8.dp))
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.35f))
-                .clickable { onReact() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = if (liked) "Disukai" else "Suka",
-                tint = if (liked) BrandPink else Color.White,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        ViewerButton(
+            icon = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            contentDescription = if (liked) "Disukai" else "Suka",
+            tint = if (liked) BrandPink else Color.White,
+            onClick = onReact,
+        )
+    }
+}
+
+/** Round translucent icon button used by the story viewer overlays. */
+@Composable
+private fun ViewerButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    size: Dp = 40.dp,
+    tint: Color = Color.White,
+    background: Color = Color.Black.copy(alpha = 0.35f),
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(background)
+            .clickable(enabled = enabled) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

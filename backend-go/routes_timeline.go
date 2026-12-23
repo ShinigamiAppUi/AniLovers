@@ -306,51 +306,6 @@ func registerTimelineFeed(s *Server) {
 	storyColumns := "id,user_id,kind,media_url,thumb_url,caption,bg,created_at,expires_at"
 	liveStories := "deleted=0 AND (expires_at IS NULL OR expires_at > ?)"
 
-	storyJSON := func(row Row, viewerID int) Row {
-		seen := false
-		var myReaction any
-		if viewerID != 0 {
-			_, seen = s.queryOne("SELECT 1 FROM timeline_story_views WHERE story_id=? AND user_id=?", row["id"], viewerID)
-			if r, found := s.queryOne("SELECT kind FROM timeline_story_reactions WHERE story_id=? AND user_id=?", row["id"], viewerID); found {
-				myReaction = r["kind"]
-			}
-		}
-		views, _ := s.queryOne("SELECT COUNT(*) AS n FROM timeline_story_views WHERE story_id=?", row["id"])
-		reactions, _ := s.queryOne("SELECT COUNT(*) AS n FROM timeline_story_reactions WHERE story_id=?", row["id"])
-		var url, thumb, bg any
-		if truthy(row["media_url"]) {
-			url = row["media_url"]
-		}
-		if truthy(row["thumb_url"]) {
-			thumb = row["thumb_url"]
-		}
-		if truthy(row["bg"]) {
-			bg = row["bg"]
-		}
-		kind := toStr(row["kind"])
-		if kind == "" {
-			kind = "photo"
-		}
-		expired := false
-		if truthy(row["expires_at"]) {
-			expired = msOf(row["expires_at"]) <= time.Now().UnixMilli()
-		}
-		return Row{
-			"id": row["id"], "uid": row["user_id"], "kind": kind, "status": "published",
-			"url": url, "image": url, "thumb_url": thumb, "width": nil, "height": nil,
-			"duration_ms": 0, "nsfw": false, "bg": bg, "overlays": []any{},
-			"series_id": nil, "judul": nil, "cover": nil, "episode_id": nil, "episode": nil,
-			"privacy": "public", "created_at": msOf(row["created_at"]),
-			"published_at": msOf(row["created_at"]), "expires_at": msOf(row["expires_at"]),
-			"expired": expired, "seen": seen, "my_reaction": myReaction,
-			"view_count": toInt(views["n"], 0), "reaction_count": toInt(reactions["n"], 0),
-			"can_delete": viewerID != 0 && viewerID == toInt(row["user_id"], 0),
-			"can_reply":  true, "music": nil, "video": kind == "video", "unavailable": false,
-		}
-	}
-
-	_ = storyJSON
-
 	// StoryBar: me, config, users [{ author, count, unseen, latest_at, thumb, friend, close }]
 	s.Handle("GET /timeline/stories/bar", func(w http.ResponseWriter, r *http.Request) {
 		viewer := s.optionalUser(r)

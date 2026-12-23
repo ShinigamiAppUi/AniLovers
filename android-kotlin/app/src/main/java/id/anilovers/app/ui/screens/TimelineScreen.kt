@@ -64,7 +64,7 @@ import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.PillChip
-import id.anilovers.app.ui.components.StoryBar as StoryRow
+import id.anilovers.app.ui.components.StoryRow
 import id.anilovers.app.ui.components.formatRelative
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple

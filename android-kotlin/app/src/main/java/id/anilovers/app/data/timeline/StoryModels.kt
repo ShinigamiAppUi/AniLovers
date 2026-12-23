@@ -6,7 +6,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Story(
     val id: Int = 0,
-    val uid: Int = 0,
     val kind: String = "photo",
     val url: String? = null,
     @SerialName("thumb_url") val thumbUrl: String? = null,
@@ -16,7 +15,6 @@ data class Story(
     val seen: Boolean = false,
     @SerialName("my_reaction") val myReaction: String? = null,
     @SerialName("view_count") val viewCount: Int = 0,
-    @SerialName("reaction_count") val reactionCount: Int = 0,
     @SerialName("can_delete") val canDelete: Boolean = false,
     val video: Boolean = false,
 ) {
@@ -29,12 +27,8 @@ data class Story(
 @Serializable
 data class StoryBarUser(
     val author: TimelineAuthor = TimelineAuthor(),
-    val count: Int = 0,
     val unseen: Int = 0,
-    @SerialName("latest_at") val latestAt: Long = 0,
     val thumb: String? = null,
-    val friend: Boolean = false,
-    val close: Boolean = false,
 )
 
 @Serializable
@@ -53,7 +47,6 @@ data class StoryBarResponse(
 data class StoryFeedItem(
     val story: Story = Story(),
     val author: TimelineAuthor = TimelineAuthor(),
-    val friend: Boolean = false,
 )
 
 @Serializable
@@ -81,7 +74,6 @@ data class StoryViewerItem(
 @Serializable
 data class StoryViewersPage(
     val items: List<StoryViewerItem> = emptyList(),
-    val total: Int = 0,
 )
 
 @Serializable
@@ -116,7 +108,6 @@ data class StoryReplyBody(
 @Serializable
 data class StoryOkResponse(
     val ok: Boolean = false,
-    val success: Boolean = false,
 )
 
 @Serializable

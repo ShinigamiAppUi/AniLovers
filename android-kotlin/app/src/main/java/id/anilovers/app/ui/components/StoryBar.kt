@@ -34,7 +34,7 @@ import id.anilovers.app.ui.theme.BrandPurple
 
 /** Horizontal story row at the top of the Timeline tab. */
 @Composable
-fun StoryBar(
+fun StoryRow(
     me: StoryBarUser?,
     myName: String,
     myAvatar: String?,
