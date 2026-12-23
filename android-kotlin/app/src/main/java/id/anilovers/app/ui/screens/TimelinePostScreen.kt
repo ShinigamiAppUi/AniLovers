@@ -336,7 +336,7 @@ class TimelinePostViewModel(
 
 /** Post detail with poll, actions, its comment list and replies. */
 @Composable
-fun TimelinePostScreen(postId: Int, onBack: () -> Unit) {
+fun TimelinePostScreen(postId: Int, onBack: () -> Unit, onOpenProfile: (Int) -> Unit = {}) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: TimelinePostViewModel = viewModel(
         key = "timeline-post-$postId",
@@ -422,6 +422,7 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit) {
                         item(key = "post") {
                             TimelinePostCard(
                                 post = post,
+                                onOpenAuthor = { onOpenProfile(post.author.uid) },
                                 onReact = viewModel::react,
                                 onSave = viewModel::toggleSave,
                                 onVote = { optionId -> viewModel.vote(optionId) },
@@ -464,6 +465,7 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit) {
                                 CommentRow(
                                     comment = comment,
                                     expanded = state.replyTo?.id == comment.id,
+                                    onAuthor = { onOpenProfile(comment.author.uid) },
                                     onReact = { viewModel.reactComment(comment) },
                                     onReply = { viewModel.toggleReplies(comment) },
                                     onEdit = if (comment.canEdit) {
@@ -502,6 +504,7 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit) {
                                                     CommentRow(
                                                         comment = reply,
                                                         expanded = false,
+                                                        onAuthor = { onOpenProfile(reply.author.uid) },
                                                         onReact = { viewModel.reactComment(reply) },
                                                         onReply = null,
                                                         onEdit = if (reply.canEdit) {
@@ -593,6 +596,7 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit) {
 private fun CommentRow(
     comment: TimelineComment,
     expanded: Boolean,
+    onAuthor: (() -> Unit)? = null,
     onReact: () -> Unit,
     onReply: (() -> Unit)?,
     onEdit: (() -> Unit)?,
@@ -616,7 +620,11 @@ private fun CommentRow(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (onAuthor != null) Modifier.clickable { onAuthor() } else Modifier,
+                        ),
                 )
                 Text(
                     text = formatRelative(comment.createdAt),

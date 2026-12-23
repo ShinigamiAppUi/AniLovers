@@ -54,9 +54,11 @@ import id.anilovers.app.ui.screens.OfflinePlayerScreen
 import id.anilovers.app.ui.screens.PesanScreen
 import id.anilovers.app.ui.screens.ProfilScreen
 import id.anilovers.app.ui.screens.PublicChatScreen
+import id.anilovers.app.ui.screens.PublicProfileScreen
 import id.anilovers.app.ui.screens.RekapScreen
 import id.anilovers.app.ui.screens.RekomendasiScreen
 import id.anilovers.app.ui.screens.SeriesDetailScreen
+import id.anilovers.app.ui.screens.TimelinePostScreen
 import id.anilovers.app.ui.screens.TimelineScreen
 import id.anilovers.app.ui.screens.TontonScreen
 import id.anilovers.app.ui.screens.TrendingScreen
@@ -92,6 +94,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
     var offlineEpisode by remember { mutableStateOf<DownloadedEpisode?>(null) }
     var chatPeer by rememberSaveable { mutableStateOf(0) }
     var chatPeerName by rememberSaveable { mutableStateOf("") }
+    // Public profile opened from a post, comment or friend row. 0 means closed.
+    var profileUid by rememberSaveable { mutableStateOf(0) }
+    // Post detail opened from a public profile. 0 means closed.
+    var profilePostId by rememberSaveable { mutableStateOf(0) }
     // Title, description and filters of the category page.
     var categoryTitle by rememberSaveable { mutableStateOf("") }
     var categorySubtitle by rememberSaveable { mutableStateOf("") }
@@ -135,6 +141,29 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 peerId = chatPeer,
                 peerName = chatPeerName,
                 onBack = { chatPeer = 0 },
+            )
+            return@GradientBackground
+        }
+        if (profilePostId > 0) {
+            TimelinePostScreen(
+                postId = profilePostId,
+                onBack = { profilePostId = 0 },
+                onOpenProfile = { uid ->
+                    profileUid = uid
+                    profilePostId = 0
+                },
+            )
+            return@GradientBackground
+        }
+        if (profileUid > 0) {
+            PublicProfileScreen(
+                uid = profileUid,
+                onBack = { profileUid = 0 },
+                onOpenPost = { profilePostId = it },
+                onOpenChat = { peer, name ->
+                    chatPeer = peer
+                    chatPeerName = name
+                },
             )
             return@GradientBackground
         }
@@ -228,6 +257,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         chatPeer = peer
                         chatPeerName = name
                     },
+                    onOpenProfile = { uid -> profileUid = uid },
                 )
                 return@GradientBackground
             }
@@ -265,7 +295,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenSeries = { detailSeries = it },
                         onOpenVoice = { route = "voice" },
                     )
-                    2 -> TimelineScreen()
+                    2 -> TimelineScreen(onOpenProfile = { uid -> profileUid = uid })
                     3 -> KoleksiScreen(
                         onOpenSeries = { detailSeries = it },
                         onPlayOffline = { offlineEpisode = it },

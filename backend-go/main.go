@@ -169,6 +169,7 @@ func main() {
 	registerCrypto(s)
 	registerHome(s)
 	registerFriends(s)
+	registerProfile(s)
 	registerTimeline(s)
 	registerVoice(s)
 	registerCalls(s)

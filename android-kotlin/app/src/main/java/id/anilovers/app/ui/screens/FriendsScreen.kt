@@ -188,7 +188,11 @@ class FriendsViewModel(private val graph: AppGraph) : ViewModel() {
 }
 
 @Composable
-fun FriendsScreen(onBack: () -> Unit, onOpenChat: (Int, String) -> Unit) {
+fun FriendsScreen(
+    onBack: () -> Unit,
+    onOpenChat: (Int, String) -> Unit,
+    onOpenProfile: (Int) -> Unit = {},
+) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: FriendsViewModel = viewModel(factory = FriendsViewModel.factory(app.graph))
     val state = viewModel.state
@@ -294,6 +298,7 @@ fun FriendsScreen(onBack: () -> Unit, onOpenChat: (Int, String) -> Unit) {
                         tab = tab,
                         busy = state.busyId == item.id,
                         onOpenChat = { onOpenChat(item.uid, item.user.name) },
+                        onOpenProfile = { onOpenProfile(item.uid) },
                         onRemove = { removing = item },
                         onAccept = { viewModel.respond(item, "accept") },
                         onReject = { viewModel.respond(item, "reject") },
@@ -441,6 +446,7 @@ private fun FriendRow(
     tab: Int,
     busy: Boolean,
     onOpenChat: () -> Unit,
+    onOpenProfile: () -> Unit,
     onRemove: () -> Unit,
     onAccept: () -> Unit,
     onReject: () -> Unit,
@@ -454,23 +460,31 @@ private fun FriendRow(
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(name = item.user.name, url = item.user.photo, size = 52.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.user.name.ifBlank { "Pengguna" },
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = "Lv " + item.user.level + if (item.user.vip) " · VIP" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(enabled = !busy) { onOpenProfile() },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Avatar(name = item.user.name, url = item.user.photo, size = 52.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.user.name.ifBlank { "Pengguna" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Lv " + item.user.level + if (item.user.vip) " · VIP" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         when (tab) {
             0 -> {

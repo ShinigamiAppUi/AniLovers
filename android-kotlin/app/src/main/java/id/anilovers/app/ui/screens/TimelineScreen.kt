@@ -335,7 +335,7 @@ class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
 }
 
 @Composable
-fun TimelineScreen() {
+fun TimelineScreen(onOpenProfile: (Int) -> Unit = {}) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: TimelineViewModel = viewModel(factory = TimelineViewModel.factory(app.graph))
     val state = viewModel.state
@@ -376,6 +376,7 @@ fun TimelineScreen() {
     if (openPostId > 0) {
         TimelinePostScreen(
             postId = openPostId,
+            onOpenProfile = onOpenProfile,
             onBack = {
                 openPostId = 0
                 viewModel.refresh()
@@ -557,6 +558,7 @@ fun TimelineScreen() {
                     TimelinePostCard(
                         post = post,
                         onOpen = { openPostId = post.id },
+                        onOpenAuthor = { onOpenProfile(post.author.uid) },
                         onReact = { viewModel.react(post) },
                         onSave = { viewModel.toggleSave(post) },
                         onVote = { optionId -> viewModel.vote(post, optionId) },
@@ -894,6 +896,7 @@ fun TimelinePostCard(
     post: TimelinePost,
     modifier: Modifier = Modifier,
     onOpen: (() -> Unit)? = null,
+    onOpenAuthor: (() -> Unit)? = null,
     onReact: (() -> Unit)? = null,
     onSave: (() -> Unit)? = null,
     onVote: ((String) -> Unit)? = null,
@@ -912,26 +915,41 @@ fun TimelinePostCard(
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(name = post.author.name, url = post.author.photo, size = 44.dp, ringColor = BrandTeal)
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = post.author.name.ifBlank { "Pengguna" },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                val privacyLabel = when (post.privacy) {
-                    "friends" -> " · Teman"
-                    "private", "only_me" -> " · Hanya saya"
-                    else -> ""
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        if (onOpenAuthor != null) {
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { onOpenAuthor() }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(name = post.author.name, url = post.author.photo, size = 44.dp, ringColor = BrandTeal)
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = post.author.name.ifBlank { "Pengguna" },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    val privacyLabel = when (post.privacy) {
+                        "friends" -> " · Teman"
+                        "private", "only_me" -> " · Hanya saya"
+                        else -> ""
+                    }
+                    val editedLabel = if (post.editedAt != null && post.editedAt > 0) " · Diubah" else ""
+                    Text(
+                        text = formatRelative(post.createdAt) + privacyLabel + editedLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                val editedLabel = if (post.editedAt != null && post.editedAt > 0) " · Diubah" else ""
-                Text(
-                    text = formatRelative(post.createdAt) + privacyLabel + editedLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             if (post.saved) {
                 Icon(

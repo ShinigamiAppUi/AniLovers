@@ -40,6 +40,7 @@ func newTestServer(t *testing.T) *Server {
 	registerLibrary(s)
 	registerCouple(s)
 	registerFriends(s)
+	registerProfile(s)
 	registerModeration(s)
 	registerUpload(s)
 	t.Cleanup(func() {

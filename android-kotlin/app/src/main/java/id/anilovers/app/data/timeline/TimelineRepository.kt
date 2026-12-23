@@ -27,6 +27,13 @@ class TimelineRepository(
         return response.data.items
     }
 
+    /** Posts of one user, newest first. */
+    suspend fun userPosts(uid: Int, limit: Int = 20): List<TimelinePost> = api.get(
+        "timeline/users/$uid/posts?limit=$limit",
+        store.currentToken(),
+        TimelineFeedResponse.serializer(),
+    ).data.items
+
     suspend fun post(id: Int): TimelinePost? = api.get(
         "timeline/posts/$id",
         store.currentToken(),
