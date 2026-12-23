@@ -5,6 +5,7 @@ import android.content.Context
 import id.anilovers.app.core.net.ApiClient
 import id.anilovers.app.core.store.TokenStore
 import id.anilovers.app.data.auth.AuthRepository
+import id.anilovers.app.data.couple.CoupleRepository
 import id.anilovers.app.data.discover.DiscoverRepository
 import id.anilovers.app.data.family.FamilyRepository
 import id.anilovers.app.data.friends.FriendsRepository
@@ -45,6 +46,7 @@ class AppGraph(context: Context) {
     val familyRepository = FamilyRepository(api, tokenStore)
     val friendsRepository = FriendsRepository(api, tokenStore)
     val notificationRepository = NotificationRepository(api, tokenStore)
+    val coupleRepository = CoupleRepository(api, tokenStore)
 }
 
 class AniLoversApp : Application() {

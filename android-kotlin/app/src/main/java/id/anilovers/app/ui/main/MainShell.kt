@@ -42,6 +42,7 @@ import id.anilovers.app.ui.screens.AnimeListScreen
 import id.anilovers.app.ui.screens.BerandaScreen
 import id.anilovers.app.ui.screens.CategoryScreen
 import id.anilovers.app.ui.screens.ChatThreadScreen
+import id.anilovers.app.ui.screens.CoupleScreen
 import id.anilovers.app.ui.screens.CustomerServiceScreen
 import id.anilovers.app.ui.screens.FamilyScreen
 import id.anilovers.app.ui.screens.FriendsScreen
@@ -216,6 +217,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 )
                 return@GradientBackground
             }
+            "pasangan" -> {
+                CoupleScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
             "friends" -> {
                 FriendsScreen(
                     onBack = { route = "" },
@@ -275,6 +280,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenVip = { route = "vip" },
                         onOpenLevel = { route = "level" },
                         onOpenFriends = { route = "friends" },
+                        onOpenCouple = { route = "pasangan" },
                     )
                 }
                 ChatBubbleButton(

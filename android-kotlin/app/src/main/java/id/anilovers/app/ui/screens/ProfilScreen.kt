@@ -98,6 +98,7 @@ fun ProfilScreen(
     onOpenVip: () -> Unit = {},
     onOpenLevel: () -> Unit = {},
     onOpenFriends: () -> Unit = {},
+    onOpenCouple: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val scope = rememberCoroutineScope()
@@ -334,14 +335,7 @@ fun ProfilScreen(
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MenuCard(
-                MenuEntry("Pasangan", "Kartu pasangan & berbagi chat", Icons.Filled.Favorite, BrandPink) {
-                    comingSoon = MenuEntry(
-                        "Pasangan",
-                        "Kartu pasangan dan berbagi chat belum tersedia di aplikasi ini.",
-                        Icons.Filled.Favorite,
-                        BrandPink,
-                    ) {}
-                },
+                MenuEntry("Pasangan", "Kartu pasangan & berbagi chat", Icons.Filled.Favorite, BrandPink, onOpenCouple),
                 modifier = Modifier.weight(1f),
             )
             MenuCard(

@@ -37,6 +37,7 @@ func newTestServer(t *testing.T) *Server {
 	registerSupport(s)
 	registerFamilies(s)
 	registerLibrary(s)
+	registerCouple(s)
 	registerFriends(s)
 	registerModeration(s)
 	registerUpload(s)

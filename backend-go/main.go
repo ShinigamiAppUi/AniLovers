@@ -152,6 +152,7 @@ func main() {
 	registerSupport(s)
 	registerFamilies(s)
 	registerLibrary(s)
+	registerCouple(s)
 	registerUpload(s)
 
 	// Unknown paths get the same honest 404 as the Node backend.

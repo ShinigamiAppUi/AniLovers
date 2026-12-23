@@ -663,4 +663,42 @@ CREATE TABLE home_cards (
   sort INTEGER DEFAULT 0,
   active INTEGER DEFAULT 1,
   updated_at TEXT
+);CREATE TABLE couples (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_a INTEGER NOT NULL,
+  user_b INTEGER NOT NULL,
+  matched_at TEXT,
+  ended_at TEXT,
+  active INTEGER DEFAULT 1,
+  share_a INTEGER DEFAULT 1,
+  read_only_a INTEGER DEFAULT 0,
+  share_b INTEGER DEFAULT 1,
+  read_only_b INTEGER DEFAULT 0
+);
+CREATE INDEX idx_couples_users ON couples (user_a, user_b);
+CREATE TABLE couple_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_uid INTEGER NOT NULL,
+  to_uid INTEGER NOT NULL,
+  status TEXT DEFAULT 'pending',
+  created_at TEXT
+);
+CREATE INDEX idx_couple_requests_to ON couple_requests (to_uid, status);
+CREATE TABLE couple_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  couple_id INTEGER NOT NULL,
+  sender_uid INTEGER NOT NULL,
+  receiver_uid INTEGER NOT NULL,
+  message TEXT,
+  reply_to_id INTEGER,
+  created_at TEXT
+);
+CREATE INDEX idx_couple_messages_couple ON couple_messages (couple_id, id);
+CREATE TABLE couple_access_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  couple_id INTEGER NOT NULL,
+  viewer_uid INTEGER NOT NULL,
+  peer_uid INTEGER NOT NULL,
+  action TEXT,
+  created_at TEXT
 );
