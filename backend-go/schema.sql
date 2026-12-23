@@ -714,3 +714,13 @@ CREATE TABLE comment_reactions (
 );
 CREATE INDEX idx_comments_target ON comments (target_type, target_id, parent_id);
 CREATE INDEX idx_comment_reactions_comment ON comment_reactions (comment_id);
+CREATE TABLE reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reporter_uid INTEGER NOT NULL,
+  target_type TEXT,
+  target_id INTEGER,
+  reason TEXT,
+  details TEXT,
+  created_at TEXT
+);
+CREATE INDEX idx_reports_target ON reports (target_type, target_id);

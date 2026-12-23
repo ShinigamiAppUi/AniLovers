@@ -29,6 +29,22 @@ data class TimelineReactions(
 )
 
 @Serializable
+data class TimelinePollOption(
+    val id: String = "",
+    val text: String = "",
+    val votes: Int = 0,
+)
+
+@Serializable
+data class TimelinePoll(
+    val options: List<TimelinePollOption> = emptyList(),
+    val total: Int = 0,
+    @SerialName("my_vote") val myVote: String? = null,
+    @SerialName("ends_at") val endsAt: Long? = null,
+    val closed: Boolean = false,
+)
+
+@Serializable
 data class TimelinePost(
     val id: Int = 0,
     val uid: Int = 0,
@@ -37,13 +53,19 @@ data class TimelinePost(
     val media: List<TimelineMedia> = emptyList(),
     // Epoch milliseconds. The Flutter models read it as int too.
     @SerialName("created_at") val createdAt: Long = 0,
+    @SerialName("edited_at") val editedAt: Long? = null,
     @SerialName("comment_count") val commentCount: Int = 0,
     @SerialName("share_count") val shareCount: Int = 0,
     val reactions: TimelineReactions = TimelineReactions(),
     val privacy: String = "public",
     val saved: Boolean = false,
+    val shared: Boolean = false,
+    val pinned: Boolean = false,
+    val poll: TimelinePoll? = null,
     @SerialName("my_reaction") val myReaction: String? = null,
+    @SerialName("can_edit") val canEdit: Boolean = false,
     @SerialName("can_delete") val canDelete: Boolean = false,
+    @SerialName("can_share") val canShare: Boolean = false,
 )
 
 @Serializable
@@ -67,9 +89,23 @@ data class TimelinePostResponse(
 )
 
 @Serializable
+data class TimelinePollBody(
+    val options: List<String> = emptyList(),
+    @SerialName("duration_hours") val durationHours: Int = 24,
+)
+
+@Serializable
 data class TimelinePostBody(
     val text: String = "",
     val privacy: String = "public",
+    val poll: TimelinePollBody? = null,
+    @SerialName("share_of") val shareOf: Int? = null,
+)
+
+@Serializable
+data class TimelineEditBody(
+    val text: String,
+    val privacy: String,
 )
 
 @Serializable
@@ -78,9 +114,29 @@ data class TimelineReactionBody(
 )
 
 @Serializable
+data class TimelinePollVoteBody(
+    @SerialName("option_id") val optionId: String,
+)
+
+@Serializable
+data class TimelineReportBody(
+    @SerialName("target_type") val targetType: String,
+    @SerialName("target_id") val targetId: Int,
+    val reason: String,
+    val details: String = "",
+)
+
+@Serializable
+data class TimelineDeleteResponse(
+    val ok: Boolean = false,
+    val success: Boolean = false,
+)
+
+@Serializable
 data class TimelineComment(
     val id: Int = 0,
     @SerialName("post_id") val postId: Int = 0,
+    @SerialName("parent_id") val parentId: Int? = null,
     val uid: Int = 0,
     val author: TimelineAuthor = TimelineAuthor(),
     val text: String = "",
@@ -88,6 +144,7 @@ data class TimelineComment(
     val reactions: TimelineReactions = TimelineReactions(),
     @SerialName("my_reaction") val myReaction: String? = null,
     @SerialName("reply_count") val replyCount: Int = 0,
+    @SerialName("can_edit") val canEdit: Boolean = false,
     @SerialName("can_delete") val canDelete: Boolean = false,
 )
 
@@ -112,4 +169,10 @@ data class TimelineCommentResponse(
 @Serializable
 data class TimelineCommentBody(
     val text: String = "",
+    @SerialName("parent_id") val parentId: Int? = null,
+)
+
+@Serializable
+data class TimelineEditCommentBody(
+    val text: String,
 )

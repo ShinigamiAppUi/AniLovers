@@ -1,8 +1,10 @@
 package id.anilovers.app.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,7 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
@@ -26,14 +31,21 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,9 +57,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -56,6 +72,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.timeline.StoryBar
+import id.anilovers.app.data.timeline.TimelinePoll
 import id.anilovers.app.data.timeline.TimelinePost
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.CircleIcon
@@ -75,6 +92,18 @@ import id.anilovers.app.ui.theme.ChipPink
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
 import kotlinx.coroutines.launch
+
+/** Report reasons shown in the dialog, in the same order as the V3 sheet. */
+internal val timelineReportReasons = listOf(
+    "Spam atau iklan",
+    "Pelecehan atau perundungan",
+    "Ujaran kebencian",
+    "Konten seksual",
+    "Kekerasan atau ancaman",
+    "Penipuan",
+    "Informasi palsu",
+    "Lainnya",
+)
 
 data class TimelineUiState(
     val loading: Boolean = true,
@@ -186,10 +215,27 @@ class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
         }
     }
 
-    fun createPost(text: String, privacy: String, onDone: (Result<Unit>) -> Unit) {
+    /** One poll vote; options are only sent when the poll is on. */
+    fun vote(post: TimelinePost, optionId: String) {
         viewModelScope.launch {
             try {
-                val created = graph.timelineRepository.createPost(text.trim(), privacy)
+                val updated = graph.timelineRepository.votePoll(post.id, optionId)
+                if (updated != null) replace(updated)
+            } catch (e: Exception) {
+                state = state.copy(actionError = e.message ?: "Gagal memilih. Coba lagi.")
+            }
+        }
+    }
+
+    fun createPost(
+        text: String,
+        privacy: String,
+        poll: List<String>? = null,
+        onDone: (Result<Unit>) -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                val created = graph.timelineRepository.createPost(text.trim(), privacy, poll = poll)
                 if (created == null) {
                     onDone(Result.failure(IllegalStateException("Postingan tidak tersimpan.")))
                 } else {
@@ -200,6 +246,74 @@ class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
                     )
                     onDone(Result.success(Unit))
                 }
+            } catch (e: Exception) {
+                onDone(Result.failure(e))
+            }
+        }
+    }
+
+    fun editPost(postId: Int, text: String, privacy: String, onDone: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val updated = graph.timelineRepository.editPost(postId, text.trim(), privacy)
+                if (updated != null) replace(updated)
+                onDone(Result.success(Unit))
+            } catch (e: Exception) {
+                onDone(Result.failure(e))
+            }
+        }
+    }
+
+    /** Creates a new post that points at postId and bumps the original count. */
+    fun sharePost(postId: Int, text: String, onDone: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val created = graph.timelineRepository.createPost(text.trim(), "public", shareOf = postId)
+                if (created == null) {
+                    onDone(Result.failure(IllegalStateException("Postingan tidak tersimpan.")))
+                    return@launch
+                }
+                state = state.copy(
+                    posts = listOf(created) + state.posts
+                        .filterNot { it.id == created.id }
+                        .map { if (it.id == postId) it.copy(shareCount = it.shareCount + 1) else it },
+                    savedOnly = false,
+                    actionError = null,
+                )
+                onDone(Result.success(Unit))
+            } catch (e: Exception) {
+                onDone(Result.failure(e))
+            }
+        }
+    }
+
+    fun deletePost(post: TimelinePost, onDone: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                graph.timelineRepository.deletePost(post.id)
+                state = state.copy(
+                    posts = state.posts.filterNot { it.id == post.id },
+                    actionError = null,
+                )
+                onDone(Result.success(Unit))
+            } catch (e: Exception) {
+                state = state.copy(actionError = e.message ?: "Gagal menghapus. Coba lagi.")
+                onDone(Result.failure(e))
+            }
+        }
+    }
+
+    fun report(
+        targetType: String,
+        targetId: Int,
+        reason: String,
+        details: String,
+        onDone: (Result<Unit>) -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                graph.timelineRepository.report(targetType, targetId, reason, details)
+                onDone(Result.success(Unit))
             } catch (e: Exception) {
                 onDone(Result.failure(e))
             }
@@ -230,6 +344,10 @@ fun TimelineScreen() {
     var openPostId by rememberSaveable { mutableStateOf(0) }
     var openStoryUid by rememberSaveable { mutableStateOf(0) }
     var showStoryComposer by rememberSaveable { mutableStateOf(false) }
+    var editPostId by rememberSaveable { mutableStateOf(0) }
+    var sharePostId by rememberSaveable { mutableStateOf(0) }
+    var deletePostId by rememberSaveable { mutableStateOf(0) }
+    var reportPostId by rememberSaveable { mutableStateOf(0) }
 
     if (openStoryUid > 0) {
         StoryViewerScreen(
@@ -268,10 +386,45 @@ fun TimelineScreen() {
 
     if (showComposer) {
         TimelineComposerScreen(
+            title = "Buat postingan",
+            submitLabel = "Posting",
             name = state.myName,
             avatar = state.myAvatar,
+            allowPoll = true,
             onBack = { showComposer = false },
-            onSubmit = { text, privacy, onDone -> viewModel.createPost(text, privacy, onDone) },
+            onSubmit = { text, privacy, poll, onDone -> viewModel.createPost(text, privacy, poll, onDone) },
+        )
+        return
+    }
+
+    if (editPostId > 0) {
+        val editing = state.posts.firstOrNull { it.id == editPostId }
+        if (editing != null) {
+            TimelineComposerScreen(
+                title = "Ubah postingan",
+                submitLabel = "Simpan",
+                name = state.myName,
+                avatar = state.myAvatar,
+                initialText = editing.text,
+                initialPrivacy = editing.privacy,
+                onBack = { editPostId = 0 },
+                onSubmit = { text, privacy, _, onDone ->
+                    viewModel.editPost(editing.id, text, privacy, onDone)
+                },
+            )
+            return
+        }
+    }
+
+    if (sharePostId > 0) {
+        TimelineComposerScreen(
+            title = "Bagikan postingan",
+            submitLabel = "Bagikan",
+            name = state.myName,
+            avatar = state.myAvatar,
+            allowEmpty = true,
+            onBack = { sharePostId = 0 },
+            onSubmit = { text, _, _, onDone -> viewModel.sharePost(sharePostId, text, onDone) },
         )
         return
     }
@@ -406,9 +559,37 @@ fun TimelineScreen() {
                         onOpen = { openPostId = post.id },
                         onReact = { viewModel.react(post) },
                         onSave = { viewModel.toggleSave(post) },
+                        onVote = { optionId -> viewModel.vote(post, optionId) },
+                        onShare = { sharePostId = post.id },
+                        onEdit = { editPostId = post.id },
+                        onDelete = { deletePostId = post.id },
+                        onReport = { reportPostId = post.id },
                     )
                 }
             }
+        }
+
+        if (deletePostId > 0) {
+            ConfirmDialog(
+                title = "Hapus postingan?",
+                message = "Postingan ini akan dihapus.",
+                onDismiss = { deletePostId = 0 },
+                onConfirm = {
+                    val post = state.posts.firstOrNull { it.id == deletePostId }
+                    deletePostId = 0
+                    if (post != null) viewModel.deletePost(post) {}
+                },
+            )
+        }
+        if (reportPostId > 0) {
+            val target = reportPostId
+            ReportDialog(
+                targetLabel = "postingan",
+                onDismiss = { reportPostId = 0 },
+                onSubmit = { reason, details, onDone ->
+                    viewModel.report("post", target, reason, details, onDone)
+                },
+            )
         }
     }
 }
@@ -480,22 +661,44 @@ private fun ShortcutChip(
     }
 }
 
-/** Full-screen text composer. It posts with POST timeline/posts. */
+/**
+ * Full-screen composer for a new post, an edit, or a share.
+ * Poll options are only shown and sent when allowPoll is true.
+ */
 @Composable
-private fun TimelineComposerScreen(
+internal fun TimelineComposerScreen(
+    title: String,
+    submitLabel: String,
     name: String,
     avatar: String?,
+    initialText: String = "",
+    initialPrivacy: String = "public",
+    allowPoll: Boolean = false,
+    allowEmpty: Boolean = false,
     onBack: () -> Unit,
-    onSubmit: (text: String, privacy: String, onDone: (Result<Unit>) -> Unit) -> Unit,
+    onSubmit: (text: String, privacy: String, poll: List<String>?, onDone: (Result<Unit>) -> Unit) -> Unit,
 ) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var privacy by rememberSaveable { mutableStateOf("public") }
+    var text by rememberSaveable { mutableStateOf(initialText) }
+    var privacy by rememberSaveable { mutableStateOf(initialPrivacy) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var pollOn by rememberSaveable { mutableStateOf(false) }
+    var pollOptions by remember { mutableStateOf(listOf("", "")) }
+
+    val filledOptions = pollOptions.map { it.trim() }.filter { it.isNotEmpty() }
+    val pollProblem: String? = when {
+        !pollOn -> null
+        filledOptions.size < 2 -> "Isi minimal 2 pilihan."
+        filledOptions.distinct().size != filledOptions.size -> "Pilihan tidak boleh sama."
+        filledOptions.any { it.length > 100 } -> "Pilihan maksimal 100 huruf."
+        else -> null
+    }
+    val canPost = !busy && (allowEmpty || text.isNotBlank()) && pollProblem == null
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
     ) {
         Row(
@@ -507,21 +710,20 @@ private fun TimelineComposerScreen(
             CircleIcon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", onClick = onBack)
             Spacer(Modifier.width(10.dp))
             Text(
-                text = "Buat postingan",
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary,
                 modifier = Modifier.weight(1f),
             )
-            val canPost = text.isNotBlank() && !busy
             PillChip(
-                text = if (busy) "Memposting..." else "Posting",
+                text = if (busy) "Mengirim..." else submitLabel,
                 selected = canPost,
                 onClick = if (canPost) {
                     {
                         busy = true
                         error = null
-                        onSubmit(text, privacy) { result ->
+                        onSubmit(text, privacy, if (pollOn) filledOptions else null) { result ->
                             busy = false
                             result.onSuccess { onBack() }
                             result.onFailure { error = it.message ?: "Postingan belum terkirim." }
@@ -562,20 +764,12 @@ private fun TimelineComposerScreen(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Apa yang kamu pikirkan?") },
+            placeholder = {
+                Text(if (pollOn) "Tulis pertanyaan pollingmu..." else "Apa yang kamu pikirkan?")
+            },
             minLines = 5,
             maxLines = 10,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = BrandPurple,
-                unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
-                cursorColor = BrandPurple,
-                focusedTextColor = TextPrimary,
-                unfocusedTextColor = TextPrimary,
-                focusedPlaceholderColor = TextMuted,
-                unfocusedPlaceholderColor = TextMuted,
-                focusedContainerColor = Color.Transparent,
-                unfocusedContainerColor = Color.Transparent,
-            ),
+            colors = timelineFieldColors(),
         )
 
         Spacer(Modifier.height(4.dp))
@@ -585,6 +779,81 @@ private fun TimelineComposerScreen(
             color = TextMuted,
             modifier = Modifier.align(Alignment.End),
         )
+
+        if (allowPoll) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PillChip(
+                    text = if (pollOn) "Polling aktif" else "Polling",
+                    selected = pollOn,
+                    onClick = {
+                        pollOn = !pollOn
+                        error = null
+                    },
+                )
+                if (pollOn) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Pertanyaan ada di kolom teks",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+            if (pollOn) {
+                Spacer(Modifier.height(8.dp))
+                Text("Pilihan polling", color = TextMuted, style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(6.dp))
+                pollOptions.forEachIndexed { index, value ->
+                    Row(
+                        modifier = Modifier.padding(bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = value,
+                            onValueChange = { next ->
+                                if (next.length <= 100) {
+                                    pollOptions = pollOptions.toMutableList().also { it[index] = next }
+                                    error = null
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            placeholder = {
+                                Text("Pilihan ${index + 1}", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+                            },
+                            singleLine = true,
+                            colors = timelineFieldColors(),
+                        )
+                        if (pollOptions.size > 2) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Hapus",
+                                color = TextMuted,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        pollOptions = pollOptions.filterIndexed { i, _ -> i != index }
+                                        error = null
+                                    }
+                                    .padding(6.dp),
+                            )
+                        }
+                    }
+                }
+                if (pollOptions.size < 10) {
+                    PillChip(
+                        text = "Tambah pilihan",
+                        selected = false,
+                        onClick = { pollOptions = pollOptions + "" },
+                    )
+                }
+                pollProblem?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
 
         Spacer(Modifier.height(12.dp))
         Text(
@@ -615,6 +884,7 @@ private fun TimelineComposerScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -626,6 +896,11 @@ fun TimelinePostCard(
     onOpen: (() -> Unit)? = null,
     onReact: (() -> Unit)? = null,
     onSave: (() -> Unit)? = null,
+    onVote: ((String) -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    onReport: (() -> Unit)? = null,
 ) {
     val liked = post.myReaction != null
     Column(
@@ -651,8 +926,9 @@ fun TimelinePostCard(
                     "private", "only_me" -> " · Hanya saya"
                     else -> ""
                 }
+                val editedLabel = if (post.editedAt != null && post.editedAt > 0) " · Diubah" else ""
                 Text(
-                    text = formatRelative(post.createdAt) + privacyLabel,
+                    text = formatRelative(post.createdAt) + privacyLabel + editedLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -664,6 +940,16 @@ fun TimelinePostCard(
                     tint = BrandPurple,
                     modifier = Modifier.size(18.dp),
                 )
+                Spacer(Modifier.width(2.dp))
+            }
+            if (onShare != null || onEdit != null || onDelete != null || onReport != null || post.text.isNotBlank()) {
+                PostMenu(
+                    post = post,
+                    onShare = onShare,
+                    onEdit = onEdit,
+                    onDelete = onDelete,
+                    onReport = onReport,
+                )
             }
         }
 
@@ -674,6 +960,11 @@ fun TimelinePostCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+        }
+
+        val poll = post.poll
+        if (poll != null && poll.options.isNotEmpty()) {
+            TimelinePollCard(poll = poll, onVote = onVote)
         }
 
         val firstMedia = post.media.firstOrNull()
@@ -711,7 +1002,7 @@ fun TimelinePostCard(
                 tint = TextMuted,
                 count = post.shareCount,
                 label = "Bagikan",
-                onClick = null,
+                onClick = onShare,
             )
             Spacer(Modifier.weight(1f))
             if (onSave != null) {
@@ -733,6 +1024,181 @@ fun TimelinePostCard(
                         text = if (post.saved) "Tersimpan" else "Simpan",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (post.saved) BrandPurple else TextMuted,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The "Lainnya" menu: copy text, edit, delete, report. */
+@Composable
+private fun PostMenu(
+    post: TimelinePost,
+    onShare: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
+    onReport: (() -> Unit)?,
+) {
+    var open by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    Box {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .clickable { open = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.MoreVert,
+                contentDescription = "Lainnya",
+                tint = TextMuted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = Color(0xFF221B3F),
+        ) {
+            if (post.text.isNotBlank()) {
+                DropdownMenuItem(
+                    text = { Text("Salin teks", color = TextPrimary) },
+                    onClick = {
+                        open = false
+                        clipboard.setText(AnnotatedString(post.text))
+                        Toast.makeText(context, "Teks disalin", Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+            if (post.canEdit && onEdit != null) {
+                DropdownMenuItem(
+                    text = { Text("Ubah postingan", color = TextPrimary) },
+                    onClick = {
+                        open = false
+                        onEdit()
+                    },
+                )
+            }
+            if (post.canDelete && onDelete != null) {
+                DropdownMenuItem(
+                    text = { Text("Hapus postingan", color = BrandPink) },
+                    onClick = {
+                        open = false
+                        onDelete()
+                    },
+                )
+            }
+            if (!post.canDelete && onReport != null) {
+                DropdownMenuItem(
+                    text = { Text("Laporkan postingan", color = TextPrimary) },
+                    onClick = {
+                        open = false
+                        onReport()
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Poll options with vote counts. Before voting the options are plain buttons. */
+@Composable
+private fun TimelinePollCard(poll: TimelinePoll, onVote: ((String) -> Unit)?) {
+    val voted = poll.myVote != null
+    val closed = poll.closed || (poll.endsAt != null && poll.endsAt > 0 && poll.endsAt < System.currentTimeMillis())
+    val showResults = voted || closed
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.04f))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        poll.options.forEach { option ->
+            val mine = poll.myVote == option.id
+            val fraction = if (poll.total > 0) option.votes.toFloat() / poll.total else 0f
+            if (showResults) {
+                val canTap = !closed && !voted && onVote != null
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .then(if (canTap) Modifier.clickable { onVote?.invoke(option.id) } else Modifier),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                            .height(38.dp)
+                            .background(if (mine) BrandPurple.copy(alpha = 0.55f) else BrandPurple.copy(alpha = 0.25f)),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = option.text,
+                            color = TextPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (mine) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "${option.votes} suara",
+                            color = TextMuted,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .then(if (onVote != null) Modifier.clickable { onVote(option.id) } else Modifier)
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = option.text,
+                        color = TextPrimary,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "${poll.total} suara",
+                color = TextMuted,
+                fontSize = 11.sp,
+            )
+            if (closed) {
+                Text(
+                    text = " · Polling selesai",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (voted) {
+                val picked = poll.options.firstOrNull { it.id == poll.myVote }?.text
+                if (!picked.isNullOrBlank()) {
+                    Text(
+                        text = "Pilihanmu: $picked",
+                        color = BrandPurple,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -768,4 +1234,221 @@ internal fun ActionItem(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+@Composable
+private fun timelineFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = BrandPurple,
+    unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+    cursorColor = BrandPurple,
+    focusedTextColor = TextPrimary,
+    unfocusedTextColor = TextPrimary,
+    focusedPlaceholderColor = TextMuted,
+    unfocusedPlaceholderColor = TextMuted,
+    focusedContainerColor = Color.Transparent,
+    unfocusedContainerColor = Color.Transparent,
+)
+
+/** Small confirm dialog for destructive actions such as deleting a post. */
+@Composable
+internal fun ConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String = "Hapus",
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF221B3F),
+        title = { Text(title, color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = { Text(message, color = TextMuted, style = MaterialTheme.typography.bodySmall) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(confirmLabel, color = BrandPink, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal", color = TextMuted) }
+        },
+    )
+}
+
+/** Report sheet content as a dialog: one reason, optional details, send. */
+@Composable
+internal fun ReportDialog(
+    targetLabel: String,
+    onDismiss: () -> Unit,
+    onSubmit: (reason: String, details: String, onDone: (Result<Unit>) -> Unit) -> Unit,
+) {
+    val context = LocalContext.current
+    var selected by remember { mutableStateOf("") }
+    var details by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        containerColor = Color(0xFF221B3F),
+        title = { Text("Laporkan $targetLabel", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = "Kenapa kamu melaporkan $targetLabel ini?",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    text = "Laporanmu hanya terlihat oleh tim moderator.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                timelineReportReasons.forEach { reason ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                selected = reason
+                                error = null
+                            }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = selected == reason,
+                            onClick = {
+                                selected = reason
+                                error = null
+                            },
+                            colors = RadioButtonDefaults.colors(selectedColor = BrandPurple),
+                        )
+                        Text(reason, color = TextPrimary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = details,
+                    onValueChange = { if (it.length <= 500) details = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text(
+                            text = "Ceritakan lebih lanjut (opsional)",
+                            color = TextMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    },
+                    colors = timelineFieldColors(),
+                )
+                error?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    if (selected.isBlank()) {
+                        error = "Pilih alasan laporan dulu ya."
+                        return@TextButton
+                    }
+                    busy = true
+                    error = null
+                    onSubmit(selected, details.trim()) { result ->
+                        busy = false
+                        result.onSuccess {
+                            Toast.makeText(context, "Laporan terkirim. Terima kasih!", Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                        }
+                        result.onFailure { error = it.message ?: "Laporan gagal dikirim. Coba lagi." }
+                    }
+                },
+            ) {
+                Text(
+                    text = if (busy) "Mengirim..." else "Kirim laporan",
+                    color = BrandPurple,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) { Text("Batal", color = TextMuted) }
+        },
+    )
+}
+
+/** Dialog to edit the text of one comment. */
+@Composable
+internal fun CommentEditDialog(
+    initial: String,
+    onDismiss: () -> Unit,
+    onSubmit: (String, (Result<Unit>) -> Unit) -> Unit,
+) {
+    var text by remember { mutableStateOf(initial) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        containerColor = Color(0xFF221B3F),
+        title = { Text("Ubah komentar", color = TextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        if (it.length <= 1000) {
+                            text = it
+                            error = null
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = timelineFieldColors(),
+                )
+                error?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    val body = text.trim()
+                    if (body.isEmpty()) {
+                        error = "Komentar tidak boleh kosong."
+                        return@TextButton
+                    }
+                    busy = true
+                    error = null
+                    onSubmit(body) { result ->
+                        busy = false
+                        result.onSuccess { onDismiss() }
+                        result.onFailure { error = it.message ?: "Komentar tidak diubah" }
+                    }
+                },
+            ) {
+                Text(
+                    text = if (busy) "Menyimpan..." else "Simpan",
+                    color = BrandPurple,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) { Text("Batal", color = TextMuted) }
+        },
+    )
 }

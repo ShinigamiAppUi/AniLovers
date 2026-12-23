@@ -681,13 +681,18 @@ func registerHome(s *Server) {
 				hasPoll = true
 			}
 		}
-		if text == "" && len(media) == 0 && !hasPoll {
-			s.fail(w, http.StatusBadRequest, "text or media required")
-			return
-		}
 		var shareOf any
 		if v := toInt(b["share_of"], 0); v != 0 {
+			if postByID(v) == nil {
+				s.fail(w, http.StatusBadRequest, "shared post not found")
+				return
+			}
 			shareOf = v
+		}
+		// A share may have no text: the post only points at the original.
+		if text == "" && len(media) == 0 && !hasPoll && shareOf == nil {
+			s.fail(w, http.StatusBadRequest, "text or media required")
+			return
 		}
 		var pollArg any
 		if hasPoll {
@@ -1967,6 +1972,8 @@ func registerHome(s *Server) {
 			fieldRule{Key: "target_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 			fieldRule{Key: "post_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 			fieldRule{Key: "reason", MaxLen: 200},
+			fieldRule{Key: "details", MaxLen: 500},
+			fieldRule{Key: "note", MaxLen: 500},
 		)
 		if !valid {
 			return
@@ -1979,14 +1986,22 @@ func registerHome(s *Server) {
 		if targetID == 0 {
 			targetID = toInt(b["post_id"], 0)
 		}
+		if targetID <= 0 {
+			s.fail(w, http.StatusBadRequest, "target_id required")
+			return
+		}
 		var reason any
 		if truthy(b["reason"]) {
 			reason = b["reason"]
 		}
+		details := firstNonEmpty(b, "details", "note")
+		res, _ := s.exec("INSERT INTO reports (reporter_uid,target_type,target_id,reason,details,created_at) VALUES (?,?,?,?,?,?)",
+			currentUser(r).ID, targetType, targetID, nullable(reason), nullable(details), nowIso())
+		rid, _ := res.LastInsertId()
 		s.ok(w, Row{"data": Row{
-			"id": nil, "reported": true, "target_type": targetType,
-			"target_id": targetID, "reason": reason,
-		}})
+			"id": rid, "reported": true, "target_type": targetType,
+			"target_id": targetID, "reason": reason, "details": nullable(details),
+		}, "success": true})
 	}))
 
 	// ---- search ----

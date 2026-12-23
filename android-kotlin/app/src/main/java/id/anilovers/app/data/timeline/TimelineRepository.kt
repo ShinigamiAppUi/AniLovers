@@ -33,13 +33,36 @@ class TimelineRepository(
         TimelinePostResponse.serializer(),
     ).data
 
-    suspend fun createPost(text: String, privacy: String = "public"): TimelinePost? = api.post(
+    /** poll holds the poll options; shareOf points at the shared post. */
+    suspend fun createPost(
+        text: String,
+        privacy: String = "public",
+        poll: List<String>? = null,
+        shareOf: Int? = null,
+    ): TimelinePost? = api.post(
         "timeline/posts",
-        TimelinePostBody(text = text, privacy = privacy),
+        TimelinePostBody(
+            text = text,
+            privacy = privacy,
+            poll = poll?.takeIf { it.isNotEmpty() }?.let { TimelinePollBody(options = it) },
+            shareOf = shareOf,
+        ),
         TimelinePostBody.serializer(),
         store.currentToken(),
         TimelinePostResponse.serializer(),
     ).data
+
+    suspend fun editPost(postId: Int, text: String, privacy: String): TimelinePost? = api.patch(
+        "timeline/posts/$postId",
+        TimelineEditBody(text = text, privacy = privacy),
+        TimelineEditBody.serializer(),
+        store.currentToken(),
+        TimelinePostResponse.serializer(),
+    ).data
+
+    suspend fun deletePost(postId: Int) {
+        api.delete("timeline/posts/$postId", store.currentToken(), TimelineDeleteResponse.serializer())
+    }
 
     /** Tapping the same reaction again removes it in the backend. */
     suspend fun react(postId: Int, kind: String = "like"): TimelinePost? = api.post(
@@ -57,19 +80,58 @@ class TimelineRepository(
         TimelinePostResponse.serializer(),
     ).data
 
+    /** Sends one poll vote. The backend rejects a second vote. */
+    suspend fun votePoll(postId: Int, optionId: String): TimelinePost? = api.post(
+        "timeline/posts/$postId/poll/vote",
+        TimelinePollVoteBody(optionId = optionId),
+        TimelinePollVoteBody.serializer(),
+        store.currentToken(),
+        TimelinePostResponse.serializer(),
+    ).data
+
+    suspend fun report(targetType: String, targetId: Int, reason: String, details: String = "") {
+        api.post(
+            "timeline/reports",
+            TimelineReportBody(targetType = targetType, targetId = targetId, reason = reason, details = details),
+            TimelineReportBody.serializer(),
+            store.currentToken(),
+            TimelineDeleteResponse.serializer(),
+        )
+    }
+
+    /** Top-level comments, oldest first. */
     suspend fun comments(postId: Int, limit: Int = 50): List<TimelineComment> = api.get(
         "timeline/posts/$postId/comments?limit=$limit",
         store.currentToken(),
         TimelineCommentListResponse.serializer(),
     ).data.items
 
-    suspend fun addComment(postId: Int, text: String): TimelineComment? = api.post(
+    /** Replies of one comment, oldest first. */
+    suspend fun replies(commentId: Int, limit: Int = 50): List<TimelineComment> = api.get(
+        "timeline/comments/$commentId/replies?limit=$limit",
+        store.currentToken(),
+        TimelineCommentListResponse.serializer(),
+    ).data.items
+
+    suspend fun addComment(postId: Int, text: String, parentId: Int? = null): TimelineComment? = api.post(
         "timeline/posts/$postId/comments",
-        TimelineCommentBody(text = text),
+        TimelineCommentBody(text = text, parentId = parentId),
         TimelineCommentBody.serializer(),
         store.currentToken(),
         TimelineCommentResponse.serializer(),
     ).data
+
+    suspend fun editComment(commentId: Int, text: String): TimelineComment? = api.patch(
+        "timeline/comments/$commentId",
+        TimelineEditCommentBody(text = text),
+        TimelineEditCommentBody.serializer(),
+        store.currentToken(),
+        TimelineCommentResponse.serializer(),
+    ).data
+
+    suspend fun deleteComment(commentId: Int) {
+        api.delete("timeline/comments/$commentId", store.currentToken(), TimelineDeleteResponse.serializer())
+    }
 
     suspend fun reactComment(commentId: Int, kind: String = "like"): TimelineComment? = api.post(
         "timeline/comments/$commentId/reaction",

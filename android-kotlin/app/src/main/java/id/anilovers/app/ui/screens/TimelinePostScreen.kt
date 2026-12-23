@@ -69,6 +69,9 @@ data class TimelinePostUiState(
     val comments: List<TimelineComment> = emptyList(),
     val sending: Boolean = false,
     val actionError: String? = null,
+    val replyTo: TimelineComment? = null,
+    val replies: List<TimelineComment> = emptyList(),
+    val repliesLoading: Boolean = false,
 )
 
 class TimelinePostViewModel(
@@ -124,6 +127,78 @@ class TimelinePostViewModel(
         }
     }
 
+    fun vote(optionId: String) {
+        val post = state.post ?: return
+        viewModelScope.launch {
+            try {
+                val updated = graph.timelineRepository.votePoll(post.id, optionId)
+                if (updated != null) state = state.copy(post = updated, actionError = null)
+            } catch (e: Exception) {
+                state = state.copy(actionError = e.message ?: "Gagal memilih. Coba lagi.")
+            }
+        }
+    }
+
+    fun editPost(text: String, privacy: String, onDone: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val updated = graph.timelineRepository.editPost(postId, text.trim(), privacy)
+                if (updated != null) state = state.copy(post = updated, actionError = null)
+                onDone(Result.success(Unit))
+            } catch (e: Exception) {
+                onDone(Result.failure(e))
+            }
+        }
+    }
+
+    fun share(text: String, onDone: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val created = graph.timelineRepository.createPost(text.trim(), "public", shareOf = postId)
+                if (created == null) {
+                    onDone(Result.failure(IllegalStateException("Postingan tidak tersimpan.")))
+                    return@launch
+                }
+                state = state.copy(
+                    post = state.post?.let { it.copy(shareCount = it.shareCount + 1) },
+                    actionError = null,
+                )
+                onDone(Result.success(Unit))
+            } catch (e: Exception) {
+                onDone(Result.failure(e))
+            }
+        }
+    }
+
+    fun deletePost(onDone: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                graph.timelineRepository.deletePost(postId)
+                onDone(Result.success(Unit))
+            } catch (e: Exception) {
+                state = state.copy(actionError = e.message ?: "Gagal menghapus. Coba lagi.")
+                onDone(Result.failure(e))
+            }
+        }
+    }
+
+    fun report(
+        targetType: String,
+        targetId: Int,
+        reason: String,
+        details: String,
+        onDone: (Result<Unit>) -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                graph.timelineRepository.report(targetType, targetId, reason, details)
+                onDone(Result.success(Unit))
+            } catch (e: Exception) {
+                onDone(Result.failure(e))
+            }
+        }
+    }
+
     fun reactComment(comment: TimelineComment) {
         viewModelScope.launch {
             try {
@@ -131,6 +206,7 @@ class TimelinePostViewModel(
                 if (updated != null) {
                     state = state.copy(
                         comments = state.comments.map { if (it.id == updated.id) updated else it },
+                        replies = state.replies.map { if (it.id == updated.id) updated else it },
                         actionError = null,
                     )
                 }
@@ -140,25 +216,113 @@ class TimelinePostViewModel(
         }
     }
 
+    /** Opens or closes the reply list under one comment. */
+    fun toggleReplies(parent: TimelineComment) {
+        if (state.replyTo?.id == parent.id) {
+            closeReplies()
+            return
+        }
+        state = state.copy(replyTo = parent, replies = emptyList(), repliesLoading = true, actionError = null)
+        viewModelScope.launch {
+            try {
+                val replies = graph.timelineRepository.replies(parent.id)
+                if (state.replyTo?.id == parent.id) {
+                    state = state.copy(replies = replies, repliesLoading = false)
+                }
+            } catch (e: Exception) {
+                if (state.replyTo?.id == parent.id) {
+                    state = state.copy(repliesLoading = false, actionError = e.message ?: "Gagal memuat balasan.")
+                }
+            }
+        }
+    }
+
+    fun closeReplies() {
+        state = state.copy(replyTo = null, replies = emptyList(), repliesLoading = false)
+    }
+
     fun addComment(text: String, onSent: () -> Unit) {
         val body = text.trim()
         if (body.isEmpty() || state.sending) return
+        val parent = state.replyTo
         state = state.copy(sending = true, actionError = null)
         viewModelScope.launch {
             try {
-                val created = graph.timelineRepository.addComment(postId, body)
+                val created = graph.timelineRepository.addComment(postId, body, parent?.id)
                 if (created == null) {
                     state = state.copy(sending = false, actionError = "Komentar tidak terkirim.")
                     return@launch
                 }
-                state = state.copy(
-                    sending = false,
-                    comments = state.comments + created,
-                    post = state.post?.let { it.copy(commentCount = it.commentCount + 1) },
-                )
+                state = if (parent != null) {
+                    state.copy(
+                        sending = false,
+                        replies = state.replies + created,
+                        comments = state.comments.map {
+                            if (it.id == parent.id) it.copy(replyCount = it.replyCount + 1) else it
+                        },
+                        post = state.post?.let { it.copy(commentCount = it.commentCount + 1) },
+                    )
+                } else {
+                    state.copy(
+                        sending = false,
+                        comments = state.comments + created,
+                        post = state.post?.let { it.copy(commentCount = it.commentCount + 1) },
+                    )
+                }
                 onSent()
             } catch (e: Exception) {
                 state = state.copy(sending = false, actionError = e.message ?: "Komentar tidak terkirim.")
+            }
+        }
+    }
+
+    fun editComment(comment: TimelineComment, text: String, onDone: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val updated = graph.timelineRepository.editComment(comment.id, text.trim())
+                if (updated != null) {
+                    state = state.copy(
+                        comments = state.comments.map { if (it.id == updated.id) updated else it },
+                        replies = state.replies.map { if (it.id == updated.id) updated else it },
+                        actionError = null,
+                    )
+                }
+                onDone(Result.success(Unit))
+            } catch (e: Exception) {
+                onDone(Result.failure(e))
+            }
+        }
+    }
+
+    fun deleteComment(comment: TimelineComment) {
+        viewModelScope.launch {
+            try {
+                graph.timelineRepository.deleteComment(comment.id)
+                val parent = state.replyTo
+                state = when {
+                    parent != null && comment.parentId == parent.id -> state.copy(
+                        replies = state.replies.filterNot { it.id == comment.id },
+                        comments = state.comments.map {
+                            if (it.id == parent.id) it.copy(replyCount = (it.replyCount - 1).coerceAtLeast(0)) else it
+                        },
+                        post = state.post?.let { it.copy(commentCount = (it.commentCount - 1).coerceAtLeast(0)) },
+                        actionError = null,
+                    )
+                    parent != null && parent.id == comment.id -> state.copy(
+                        comments = state.comments.filterNot { it.id == comment.id },
+                        replyTo = null,
+                        replies = emptyList(),
+                        post = state.post?.let { it.copy(commentCount = (it.commentCount - 1).coerceAtLeast(0)) },
+                        actionError = null,
+                    )
+                    else -> state.copy(
+                        comments = state.comments.filterNot { it.id == comment.id },
+                        post = state.post?.let { it.copy(commentCount = (it.commentCount - 1).coerceAtLeast(0)) },
+                        actionError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                state = state.copy(actionError = e.message ?: "Gagal menghapus. Coba lagi.")
             }
         }
     }
@@ -170,7 +334,7 @@ class TimelinePostViewModel(
     }
 }
 
-/** Post detail with its comment list and a comment box. */
+/** Post detail with poll, actions, its comment list and replies. */
 @Composable
 fun TimelinePostScreen(postId: Int, onBack: () -> Unit) {
     val app = LocalContext.current.applicationContext as AniLoversApp
@@ -179,6 +343,40 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit) {
         factory = TimelinePostViewModel.factory(app.graph, postId),
     )
     val state = viewModel.state
+    var shareOpen by rememberSaveable { mutableStateOf(false) }
+    var editOpen by rememberSaveable { mutableStateOf(false) }
+    var deleteOpen by rememberSaveable { mutableStateOf(false) }
+    var reportOpen by rememberSaveable { mutableStateOf(false) }
+    var editComment by remember { mutableStateOf<TimelineComment?>(null) }
+    var deleteComment by remember { mutableStateOf<TimelineComment?>(null) }
+    var reportComment by remember { mutableStateOf<TimelineComment?>(null) }
+
+    val post = state.post
+    if (shareOpen && post != null) {
+        TimelineComposerScreen(
+            title = "Bagikan postingan",
+            submitLabel = "Bagikan",
+            name = "",
+            avatar = null,
+            allowEmpty = true,
+            onBack = { shareOpen = false },
+            onSubmit = { text, _, _, onDone -> viewModel.share(text, onDone) },
+        )
+        return
+    }
+    if (editOpen && post != null) {
+        TimelineComposerScreen(
+            title = "Ubah postingan",
+            submitLabel = "Simpan",
+            name = post.author.name,
+            avatar = post.author.photo,
+            initialText = post.text,
+            initialPrivacy = post.privacy,
+            onBack = { editOpen = false },
+            onSubmit = { text, privacy, _, onDone -> viewModel.editPost(text, privacy, onDone) },
+        )
+        return
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -207,9 +405,12 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit) {
             )
 
             else -> {
-                val post = state.post
                 if (post == null) {
-                    ErrorBox(message = "Postingan tidak ditemukan.", onRetry = viewModel::load, modifier = Modifier.fillMaxSize())
+                    ErrorBox(
+                        message = "Postingan tidak ditemukan.",
+                        onRetry = viewModel::load,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 } else {
                     LazyColumn(
                         modifier = Modifier
@@ -223,6 +424,11 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit) {
                                 post = post,
                                 onReact = viewModel::react,
                                 onSave = viewModel::toggleSave,
+                                onVote = { optionId -> viewModel.vote(optionId) },
+                                onShare = { shareOpen = true },
+                                onEdit = { editOpen = true },
+                                onDelete = { deleteOpen = true },
+                                onReport = { reportOpen = true },
                             )
                         }
                         state.actionError?.let { message ->
@@ -254,22 +460,145 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit) {
                             }
                         }
                         items(state.comments, key = { it.id }) { comment ->
-                            CommentRow(comment = comment, onReact = { viewModel.reactComment(comment) })
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                CommentRow(
+                                    comment = comment,
+                                    expanded = state.replyTo?.id == comment.id,
+                                    onReact = { viewModel.reactComment(comment) },
+                                    onReply = { viewModel.toggleReplies(comment) },
+                                    onEdit = if (comment.canEdit) {
+                                        { editComment = comment }
+                                    } else {
+                                        null
+                                    },
+                                    onDelete = if (comment.canDelete) {
+                                        { deleteComment = comment }
+                                    } else {
+                                        null
+                                    },
+                                    onReport = if (!comment.canDelete) {
+                                        { reportComment = comment }
+                                    } else {
+                                        null
+                                    },
+                                )
+                                if (state.replyTo?.id == comment.id) {
+                                    Box(modifier = Modifier.padding(start = 30.dp, top = 8.dp)) {
+                                        when {
+                                            state.repliesLoading -> Text(
+                                                text = "Memuat balasan...",
+                                                color = TextMuted,
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+
+                                            state.replies.isEmpty() -> Text(
+                                                text = "Belum ada balasan.",
+                                                color = TextMuted,
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+
+                                            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                state.replies.forEach { reply ->
+                                                    CommentRow(
+                                                        comment = reply,
+                                                        expanded = false,
+                                                        onReact = { viewModel.reactComment(reply) },
+                                                        onReply = null,
+                                                        onEdit = if (reply.canEdit) {
+                                                            { editComment = reply }
+                                                        } else {
+                                                            null
+                                                        },
+                                                        onDelete = if (reply.canDelete) {
+                                                            { deleteComment = reply }
+                                                        } else {
+                                                            null
+                                                        },
+                                                        onReport = if (!reply.canDelete) {
+                                                            { reportComment = reply }
+                                                        } else {
+                                                            null
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
                     CommentInput(
+                        replyToName = state.replyTo?.author?.name?.takeIf { it.isNotBlank() },
                         sending = state.sending,
+                        onCancelReply = viewModel::closeReplies,
                         onSend = { draft, clear -> viewModel.addComment(draft) { clear() } },
                     )
                 }
             }
         }
     }
+
+    if (deleteOpen && post != null) {
+        ConfirmDialog(
+            title = "Hapus postingan?",
+            message = "Postingan ini akan dihapus.",
+            onDismiss = { deleteOpen = false },
+            onConfirm = {
+                deleteOpen = false
+                viewModel.deletePost { result -> if (result.isSuccess) onBack() }
+            },
+        )
+    }
+    if (reportOpen && post != null) {
+        ReportDialog(
+            targetLabel = "postingan",
+            onDismiss = { reportOpen = false },
+            onSubmit = { reason, details, onDone ->
+                viewModel.report("post", post.id, reason, details, onDone)
+            },
+        )
+    }
+    editComment?.let { comment ->
+        CommentEditDialog(
+            initial = comment.text,
+            onDismiss = { editComment = null },
+            onSubmit = { text, onDone -> viewModel.editComment(comment, text, onDone) },
+        )
+    }
+    deleteComment?.let { comment ->
+        ConfirmDialog(
+            title = "Hapus komentar?",
+            message = "Komentar ini akan dihapus.",
+            onDismiss = { deleteComment = null },
+            onConfirm = {
+                deleteComment = null
+                viewModel.deleteComment(comment)
+            },
+        )
+    }
+    reportComment?.let { comment ->
+        ReportDialog(
+            targetLabel = "komentar",
+            onDismiss = { reportComment = null },
+            onSubmit = { reason, details, onDone ->
+                viewModel.report("comment", comment.id, reason, details, onDone)
+            },
+        )
+    }
 }
 
 @Composable
-private fun CommentRow(comment: TimelineComment, onReact: () -> Unit) {
+private fun CommentRow(
+    comment: TimelineComment,
+    expanded: Boolean,
+    onReact: () -> Unit,
+    onReply: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
+    onReport: (() -> Unit)?,
+) {
     val liked = comment.myReaction != null
     Row(
         modifier = Modifier
@@ -303,95 +632,162 @@ private fun CommentRow(comment: TimelineComment, onReact: () -> Unit) {
                     color = TextPrimary,
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable { onReact() }
-                    .padding(vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = if (liked) "Disukai" else "Suka",
-                    tint = if (liked) BrandPink else TextMuted,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = comment.reactions.total.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (liked) BrandPink else TextMuted,
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onReact() }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = if (liked) "Disukai" else "Suka",
+                        tint = if (liked) BrandPink else TextMuted,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = comment.reactions.total.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (liked) BrandPink else TextMuted,
+                    )
+                }
+                if (onReply != null) {
+                    CommentAction(
+                        text = when {
+                            expanded -> "Sembunyikan balasan"
+                            comment.replyCount > 0 -> "Balas (${comment.replyCount})"
+                            else -> "Balas"
+                        },
+                        onClick = onReply,
+                    )
+                }
+                onEdit?.let { CommentAction(text = "Ubah", onClick = it) }
+                onDelete?.let { CommentAction(text = "Hapus", onClick = it) }
+                onReport?.let { CommentAction(text = "Laporkan", onClick = it) }
             }
         }
     }
 }
 
 @Composable
+private fun CommentAction(text: String, onClick: () -> Unit) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = TextMuted,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable { onClick() }
+            .padding(vertical = 2.dp),
+    )
+}
+
+@Composable
 private fun CommentInput(
+    replyToName: String?,
     sending: Boolean,
+    onCancelReply: () -> Unit,
     onSend: (draft: String, clear: () -> Unit) -> Unit,
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .background(Color(0xFF171233))
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = 0.08f))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-            if (draft.isEmpty()) {
-                Text(text = "Tulis komentar...", color = TextMuted, style = MaterialTheme.typography.bodyMedium)
-            }
-            BasicTextField(
-                value = draft,
-                onValueChange = { if (it.length <= 1000) draft = it },
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                cursorBrush = SolidColor(BrandPurple),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        val canSend = draft.isNotBlank() && !sending
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(if (canSend) BrandPurple else Color.White.copy(alpha = 0.1f))
-                .then(
-                    if (canSend) {
-                        Modifier.clickable {
-                            val body = draft
-                            onSend(body) { draft = "" }
-                        }
-                    } else {
-                        Modifier
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (sending) {
+        if (replyToName != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = "...",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "Membalas ${replyToName.ifBlank { "pengguna" }}",
+                    color = BrandPink,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
                 )
-            } else {
-                Icon(
-                    Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "Kirim komentar",
-                    tint = if (canSend) Color.White else TextMuted,
-                    modifier = Modifier.size(18.dp),
+                Text(
+                    text = "Batal",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            onCancelReply()
+                            draft = ""
+                        }
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                if (draft.isEmpty()) {
+                    Text(
+                        text = if (replyToName != null) "Tulis balasan..." else "Tulis komentar...",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { if (it.length <= 1000) draft = it },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                    cursorBrush = SolidColor(BrandPurple),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            val canSend = draft.isNotBlank() && !sending
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(if (canSend) BrandPurple else Color.White.copy(alpha = 0.1f))
+                    .then(
+                        if (canSend) {
+                            Modifier.clickable {
+                                val body = draft
+                                onSend(body) { draft = "" }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (sending) {
+                    Text(
+                        text = "...",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                } else {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Send,
+                        contentDescription = if (replyToName != null) "Kirim balasan" else "Kirim komentar",
+                        tint = if (canSend) Color.White else TextMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
