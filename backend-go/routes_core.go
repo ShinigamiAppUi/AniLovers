@@ -658,48 +658,7 @@ func registerCore(s *Server) {
 		s.ok(w, Row{"data": row, "episode": row})
 	})
 
-	// ---- comments (komentar) ----
-
-	s.Handle("GET /komentar", func(w http.ResponseWriter, r *http.Request) {
-		rows, _ := s.query("SELECT * FROM comments ORDER BY id DESC")
-		s.ok(w, Row{"data": rows})
-	})
-	s.Handle("POST /komentar", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		b, valid := s.validFields(w, r,
-			fieldRule{Key: "target_type", MaxLen: 50, Enum: []string{"series", "episode", "post", "timeline", "video"}},
-			fieldRule{Key: "body", MaxLen: 2000},
-			fieldRule{Key: "comment", MaxLen: 2000},
-			fieldRule{Key: "target_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
-		)
-		if !valid {
-			return
-		}
-		targetType := toStr(b["target_type"])
-		if targetType == "" {
-			targetType = "series"
-		}
-		body := toStr(b["body"])
-		if body == "" {
-			body = toStr(b["comment"])
-		}
-		if len(body) > 2000 {
-			s.fail(w, http.StatusBadRequest, "comment too long")
-			return
-		}
-		var targetID any
-		if v, ok := b["target_id"]; ok && v != nil {
-			targetID = toInt(v, 0)
-		}
-		_, _ = s.exec("INSERT INTO comments (target_type,target_id,user_id,body) VALUES (?,?,?,?)",
-			targetType, targetID, currentUser(r).ID, body)
-		s.ok(w, Row{})
-	}))
-	s.Handle("GET /komentar/{id}/balasan", func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": []Row{}})
-	})
-	s.Handle("GET /comments", func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": []Row{}})
-	})
+	// Comments (komentar) live in routes_comments.go.
 
 	// ---- search ----
 

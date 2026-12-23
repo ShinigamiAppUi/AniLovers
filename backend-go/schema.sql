@@ -44,6 +44,8 @@ CREATE TABLE comments (
   target_id INTEGER,
   user_id INTEGER,
   body TEXT,
+  parent_id INTEGER,
+  deleted INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE friends (
@@ -702,3 +704,13 @@ CREATE TABLE couple_access_logs (
   action TEXT,
   created_at TEXT
 );
+CREATE TABLE comment_reactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  comment_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  kind TEXT DEFAULT 'like',
+  created_at TEXT,
+  UNIQUE (comment_id, user_id)
+);
+CREATE INDEX idx_comments_target ON comments (target_type, target_id, parent_id);
+CREATE INDEX idx_comment_reactions_comment ON comment_reactions (comment_id);

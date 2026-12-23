@@ -128,16 +128,16 @@ func registerCouple(s *Server) {
 			}
 		}
 		return Row{
-			"id":           row["id"],
-			"sender_uid":   sender,
-			"receiver_uid": receiver,
-			"message":      toStr(row["message"]),
-			"media":        nil,
-			"created_at":   msOf(row["created_at"]),
-			"sent_by_name": name,
+			"id":             row["id"],
+			"sender_uid":     sender,
+			"receiver_uid":   receiver,
+			"message":        toStr(row["message"]),
+			"media":          nil,
+			"created_at":     msOf(row["created_at"]),
+			"sent_by_name":   name,
 			"sent_by_couple": false,
-			"reply_to_id":  nullable(row["reply_to_id"]),
-			"reply_to":     nil,
+			"reply_to_id":    nullable(row["reply_to_id"]),
+			"reply_to":       nil,
 		}
 	}
 

@@ -84,6 +84,9 @@ func openDB(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
+	// Older comment tables lack the reply link and the soft-delete flag.
+	ensureColumn(db, "comments", "parent_id", "ALTER TABLE comments ADD COLUMN parent_id INTEGER")
+	ensureColumn(db, "comments", "deleted", "ALTER TABLE comments ADD COLUMN deleted INTEGER DEFAULT 0")
 	// Same migration as db.js: the seed account "admin" is a moderator.
 	_, _ = db.Exec("UPDATE users SET role='admin' WHERE username='admin' AND (role IS NULL OR role='' OR role='user')")
 	_, _ = db.Exec("UPDATE users SET rank='F' WHERE rank IS NULL OR TRIM(rank)=''")
@@ -97,6 +100,27 @@ func openDB(path string) (*sql.DB, error) {
 		created_at TEXT NOT NULL
 	)`)
 	return db, nil
+}
+
+// ensureColumn runs one ALTER TABLE when an old database lacks the column.
+func ensureColumn(db *sql.DB, table, column, alter string) {
+	rows, err := db.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return
+	}
+	found := false
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var dflt any
+		if rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk) == nil && name == column {
+			found = true
+		}
+	}
+	rows.Close()
+	if !found {
+		_, _ = db.Exec(alter)
+	}
 }
 
 func main() {
@@ -141,6 +165,7 @@ func main() {
 	}
 
 	registerCore(s)
+	registerComments(s)
 	registerCrypto(s)
 	registerHome(s)
 	registerFriends(s)

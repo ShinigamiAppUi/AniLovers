@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -191,6 +192,17 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
 
         PlayerArea(episode = state.selected, seriesTitle = state.series?.title)
 
+        var tab by rememberSaveable(seriesId) { mutableStateOf("episode") }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TontonTab("Episode", tab == "episode") { tab = "episode" }
+            TontonTab("Komentar", tab == "komentar") { tab = "komentar" }
+        }
+
         when {
             state.loading -> Box(
                 modifier = Modifier
@@ -208,7 +220,19 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
 
-            else -> LazyColumn(
+            else -> if (tab == "komentar") {
+                val episodeId = state.selected?.id ?: 0
+                if (episodeId > 0) {
+                    EpisodeCommentsSection(episodeId = episodeId, modifier = Modifier.fillMaxSize())
+                } else {
+                    Text(
+                        text = "Pilih episode dulu untuk melihat komentar.",
+                        color = TextMuted,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
+            } else LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 40.dp),
             ) {
@@ -246,6 +270,24 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TontonTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) BrandPurple else Color.White.copy(alpha = 0.08f))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else TextMuted,
+            fontSize = 12.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
     }
 }
 

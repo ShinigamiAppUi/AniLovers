@@ -30,6 +30,7 @@ func newTestServer(t *testing.T) *Server {
 	s := &Server{DB: db, secret: []byte("test-secret"), mux: http.NewServeMux()}
 	t.Setenv("UPLOAD_DIR", t.TempDir())
 	registerCore(s)
+	registerComments(s)
 	registerHome(s)
 	registerTimeline(s)
 	registerCalls(s)
