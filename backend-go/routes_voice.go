@@ -22,7 +22,7 @@ func registerVoice(s *Server) {
 	}
 
 	userJSON := func(userID any) any {
-		u, found := s.queryOne("SELECT id,username,display_name,avatar_url,vip FROM users WHERE id=?", userID)
+		u, found := s.queryOne("SELECT id,username,display_name,avatar_url,avatar_frame,vip FROM users WHERE id=?", userID)
 		if !found {
 			return nil
 		}
@@ -34,7 +34,8 @@ func registerVoice(s *Server) {
 			"id": u["id"], "uid": u["id"], "user_id": u["id"], "username": u["username"],
 			"name": name, "display_name": name,
 			"photo": nullable(u["avatar_url"]), "avatar": nullable(u["avatar_url"]),
-			"vip": truthy(u["vip"]),
+			"avatar_frame": nullable(u["avatar_frame"]),
+			"vip":          truthy(u["vip"]),
 		}
 	}
 	members := func(roomID any) []Row {
@@ -56,7 +57,8 @@ func registerVoice(s *Server) {
 		isHost := role == "host"
 		return Row{
 			"uid": m["user_id"], "user_id": m["user_id"], "id": m["user_id"],
-			"name": nullable(u["name"]), "photo": nullable(u["photo"]), "user": u,
+			"name": nullable(u["name"]), "photo": nullable(u["photo"]),
+			"avatar_frame": nullable(u["avatar_frame"]), "user": u,
 			"role": role, "on_stage": onStage, "onStage": onStage, "is_host": isHost, "isHost": isHost,
 			"micOn": toInt(m["mic_on"], 0) == 1, "camOn": toInt(m["cam_on"], 0) == 1,
 			"hand": toInt(m["hand"], 0) == 1, "handRaised": toInt(m["hand"], 0) == 1,
@@ -123,7 +125,8 @@ func registerVoice(s *Server) {
 			"id": row["id"], "cid": row["id"], "message": row["message"], "text": row["message"],
 			"reply_to": nullable(row["reply_to"]), "reply": nullable(row["reply_to"]),
 			"user": u, "uid": row["user_id"], "name": nullable(u["name"]), "photo": nullable(u["photo"]),
-			"ts": row["created_at"], "created_at": row["created_at"],
+			"avatar_frame": nullable(u["avatar_frame"]),
+			"ts":           row["created_at"], "created_at": row["created_at"],
 		}
 	}
 	pollJSON := func(row Row) Row {

@@ -395,7 +395,7 @@ private fun VoiceRoomCard(room: VoiceRoom, busy: Boolean, onClick: () -> Unit) {
                     )
                 }
             } else {
-                Avatar(name = owner.ifBlank { name }, url = room.owner?.photo, size = 58.dp)
+                Avatar(name = owner.ifBlank { name }, url = room.owner?.photo, size = 58.dp, frameKey = room.owner?.avatarFrame)
             }
             if (!room.pinCode.isNullOrBlank()) {
                 Box(

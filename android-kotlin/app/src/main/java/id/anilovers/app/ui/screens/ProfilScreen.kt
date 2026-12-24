@@ -1,5 +1,6 @@
 package id.anilovers.app.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +80,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.data.auth.AuthUser
+import id.anilovers.app.data.timeline.StoryFeedItem
+import id.anilovers.app.data.timeline.StoryHighlight
+import id.anilovers.app.data.timeline.TimelineAuthor
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
@@ -138,6 +144,10 @@ fun ProfilScreen(
     var claimFailed by remember { mutableStateOf(false) }
 
     var showView by rememberSaveable { mutableStateOf(false) }
+    var highlights by remember { mutableStateOf<List<StoryHighlight>>(emptyList()) }
+    var viewerItems by remember { mutableStateOf<List<StoryFeedItem>?>(null) }
+    var viewerKey by remember { mutableStateOf("") }
+    var highlightBusy by remember { mutableStateOf(false) }
 
     fun load() {
         scope.launch {
@@ -147,6 +157,7 @@ fun ProfilScreen(
                 user = fresh
                 error = null
                 if (!claimTouched && fresh != null) claimDraft = fresh.username
+                highlights = runCatching { app.graph.storyRepository.myHighlights() }.getOrDefault(highlights)
             } catch (e: Exception) {
                 error = e.message ?: "Gagal memuat profil."
             }
@@ -154,7 +165,51 @@ fun ProfilScreen(
         }
     }
 
+    fun openHighlight(highlight: StoryHighlight) {
+        val current = user ?: return
+        if (highlightBusy) return
+        highlightBusy = true
+        scope.launch {
+            try {
+                val detail = app.graph.storyRepository.highlight(highlight.id)
+                val items = detail?.items.orEmpty()
+                if (items.isEmpty()) {
+                    Toast.makeText(app, "Highlight ini belum berisi story.", Toast.LENGTH_SHORT).show()
+                } else {
+                    val author = TimelineAuthor(
+                        uid = current.id,
+                        name = current.name,
+                        photo = current.avatarUrl,
+                        avatarFrame = current.avatarFrame,
+                        bgKomentar = current.bgKomentar,
+                        bgShadow = current.bgShadow,
+                    )
+                    viewerItems = items.map { StoryFeedItem(story = it, author = author) }
+                    viewerKey = "profile-highlight-${highlight.id}"
+                }
+            } catch (e: Exception) {
+                Toast.makeText(app, "Highlight gagal dimuat.", Toast.LENGTH_SHORT).show()
+            }
+            highlightBusy = false
+        }
+    }
+
     LaunchedEffect(Unit) { load() }
+
+    val activeViewer = viewerItems
+    if (activeViewer != null) {
+        StoryViewerScreen(
+            ownerUid = user?.id ?: 0,
+            initialItems = activeViewer,
+            viewerKey = viewerKey,
+            onBack = {
+                viewerItems = null
+                viewerKey = ""
+                load()
+            },
+        )
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -244,6 +299,34 @@ fun ProfilScreen(
                         fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.error,
                     )
+                }
+            }
+        }
+
+        if (highlights.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color.White.copy(alpha = 0.045f))
+                    .border(1.dp, CardStroke, RoundedCornerShape(24.dp))
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    text = "Highlight",
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(highlights, key = { it.id }) { hl ->
+                        HighlightBubble(
+                            highlight = hl,
+                            onOpen = { openHighlight(hl) },
+                        )
+                    }
                 }
             }
         }

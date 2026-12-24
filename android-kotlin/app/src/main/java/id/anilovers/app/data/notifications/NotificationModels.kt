@@ -15,6 +15,7 @@ data class NotificationItem(
     @SerialName("uid_sender") val uidSender: Int? = null,
     val name: String? = null,
     val profile: String? = null,
+    @SerialName("avatar_frame") val avatarFrame: String? = null,
     @SerialName("associated_id") val associatedId: Int? = null,
     @SerialName("comment_id") val commentId: Int? = null,
     @SerialName("is_read") val isRead: Boolean = false,

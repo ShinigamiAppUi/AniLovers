@@ -115,6 +115,7 @@ data class VoiceUser(
     /** The backend can send null for a user row that lost its name. */
     val name: String? = null,
     val photo: String? = null,
+    @SerialName("avatar_frame") val avatarFrame: String? = null,
 )
 
 /** One row of GET voice/rooms. */
@@ -198,6 +199,7 @@ data class VoiceMessage(
     val message: String = "",
     val name: String? = null,
     val photo: String? = null,
+    @SerialName("avatar_frame") val avatarFrame: String? = null,
     val uid: Int = 0,
 )
 

@@ -458,10 +458,11 @@ func registerHome(s *Server) {
 		data := []Row{}
 		for _, row := range rows {
 			sender, _ := author(row["uid_sender"]).(Row)
-			var name, profile any
+			var name, profile, avatarFrame any
 			if sender != nil {
 				name = sender["name"]
 				profile = sender["photo"]
+				avatarFrame = sender["avatar_frame"]
 			}
 			isRead := truthy(row["is_read"])
 			created := row["created_at"]
@@ -469,7 +470,7 @@ func registerHome(s *Server) {
 				"id": row["id"], "notification_id": row["id"],
 				"notification_type": row["notification_type"], "category": row["category"],
 				"title": row["title"], "text": row["text"], "image": row["image"],
-				"uid_sender": row["uid_sender"], "name": name, "profile": profile,
+				"uid_sender": row["uid_sender"], "name": name, "profile": profile, "avatar_frame": avatarFrame,
 				"associated_id": row["associated_id"], "comment_id": row["comment_id"],
 				"is_read": isRead, "unread": !isRead, "created_at": created, "time": created,
 			})

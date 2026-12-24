@@ -1327,3 +1327,52 @@ Yang belum: unggah foto/video dari composer timeline belum ada di aplikasi
 Kotlin, sehingga giveaway Timeline hanya memakai teks caption sebagai pesan;
 lembar pengklaim belum dibuka dari layar Giveaway VIP (hanya dari kartu); UI
 belum dicoba di perangkat atau emulator.
+
+### Pembaruan 24 Desember 2026: Sisa kustomisasi yang belum tampil
+
+Sumber kontrak: `flutter-app/src/services/voice_service.dart`,
+`family_service.dart`, `widgets/story/profile_highlights.dart`, dan
+`pages/home/screen_support/1/notifikasi_page.dart`.
+
+Audit aplikasi asli:
+
+- Model pengguna voice room (`voice_service.dart`) membaca `avatar_frame`
+  bersama `level` dan `rank`; model `FamilyPerson` juga membaca `avatar_frame`.
+- `ProfileStoryHighlights` dipakai di `profile_details.dart`; aplikasi Kotlin
+  baru menampilkannya di profil publik, belum di layar Profil sendiri.
+- Notifikasi memakai data pengirim (`name`, `profile`); backend Go belum
+  mengirim `avatar_frame` untuk pengirim notifikasi.
+- Backend Go `routes_voice.go` belum memilih kolom `avatar_frame` untuk objek
+  pengguna, peserta, dan pengirim chat voice. Backend `routes_families.go`
+  sudah mengirim `avatar_frame` di `personJSON`.
+
+Perubahan backend `backend-go/`:
+
+| Perubahan | Keterangan |
+|---|---|
+| `GET /notifications` | Tiap item membawa `avatar_frame` pengirim (`uid_sender`). |
+| `routes_voice.go` `userJSON` | Query memilih `avatar_frame`; objek pengguna (owner, host, dll.) membawa `avatar_frame`. |
+| `routes_voice.go` `participantJSON` dan `chatJSON` | Peserta room dan pesan chat membawa `avatar_frame` di tingkat atas; objek `user` ikut membawa. |
+
+Tes baru `avatar_display_test.go` (`TestAvatarFrameInNotificationsAndVoice`)
+menguji bingkai avatar pengirim notifikasi, owner room, peserta, dan pengirim
+chat voice.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `NotificationModels.kt` menambah `avatarFrame`; `NotificationsScreen`
+  memakai `frameKey` pada avatar baris notifikasi.
+- `DiscoverModels.kt`: `VoiceUser` dan `VoiceMessage` menambah `avatarFrame`.
+- `VoiceRoomScreen`: avatar pemilik room memakai `frameKey`.
+- `VoiceRoomDetailScreen`: avatar peserta panggung dan avatar pengirim chat
+  memakai `frameKey`.
+- `ProfilScreen`: memuat `GET timeline/highlights` (highlight milik sendiri)
+  lewat `myHighlights()`, menampilkan deretan `HighlightBubble` di bawah kartu
+  profil, dan membuka `StoryViewerScreen` saat diketuk. Setelah penonton
+  ditutup, profil dan highlight dimuat ulang.
+
+Yang belum: `FamilyScreen` belum punya layar daftar anggota (baru daftar
+family), sehingga border avatar anggota keluarga belum punya tempat tampil;
+`ProfilScreen` belum punya tombol kelola highlight di kartu profil (kelola
+masih lewat layar Arsip Story); animasi partikel tema chat belum ditiru; UI
+belum dicoba di perangkat atau emulator.

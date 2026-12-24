@@ -294,7 +294,7 @@ private fun NotificationRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
-            Avatar(name = item.name ?: "?", url = item.profile, size = 50.dp)
+            Avatar(name = item.name ?: "?", url = item.profile, size = 50.dp, frameKey = item.avatarFrame)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

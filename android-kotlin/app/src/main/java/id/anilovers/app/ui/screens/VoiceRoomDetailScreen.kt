@@ -265,6 +265,7 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
                             level = 1,
                             micOn = false,
                             isMe = false,
+                            frameKey = person.avatarFrame,
                         )
                     }
                 }
@@ -389,6 +390,7 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
                                     name = message.name.orEmpty().ifBlank { "?" },
                                     url = message.photo,
                                     size = 28.dp,
+                                    frameKey = message.avatarFrame,
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Column {
@@ -797,6 +799,7 @@ private fun StagePerson(
     level: Int,
     micOn: Boolean,
     isMe: Boolean,
+    frameKey: String? = null,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(contentAlignment = Alignment.BottomEnd) {
@@ -805,6 +808,7 @@ private fun StagePerson(
                 url = photo,
                 size = 76.dp,
                 ringColor = if (isMe) Color(0xFF8B7BFF) else null,
+                frameKey = frameKey,
             )
             Box(
                 modifier = Modifier
