@@ -51,6 +51,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.comments.EpisodeComment
+import id.anilovers.app.data.moderation.moderationWriteError
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
@@ -189,7 +190,7 @@ class EpisodeCommentsViewModel(
                 }
                 onSent()
             } catch (e: Exception) {
-                state = state.copy(sending = false, actionError = e.message ?: "Komentar tidak terkirim. Coba lagi.")
+                state = state.copy(sending = false, actionError = moderationWriteError(e, "Komentar tidak terkirim. Coba lagi."))
             }
         }
     }

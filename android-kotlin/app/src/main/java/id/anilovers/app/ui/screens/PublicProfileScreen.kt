@@ -62,6 +62,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.data.moderation.ModerationStatus
 import id.anilovers.app.data.profile.PublicProfile
 import id.anilovers.app.data.timeline.TimelinePost
 import id.anilovers.app.ui.components.Avatar
@@ -88,6 +89,11 @@ data class PublicProfileUiState(
     val busy: Boolean = false,
     val actionError: String? = null,
     val message: String? = null,
+    val canModerate: Boolean = false,
+    val moderationOpen: Boolean = false,
+    val moderationBusy: Boolean = false,
+    val moderationError: String? = null,
+    val moderation: ModerationStatus? = null,
 )
 
 class PublicProfileViewModel(
@@ -114,12 +120,14 @@ class PublicProfileViewModel(
                     return@launch
                 }
                 val posts = runCatching { graph.timelineRepository.userPosts(uid) }.getOrNull()
+                val canModerate = graph.moderationRepository.canModerate()
                 state = state.copy(
                     loading = false,
                     error = null,
                     profile = profile,
                     posts = posts ?: state.posts,
                     postsError = if (posts == null) "Postingan gagal dimuat. Coba lagi ya." else null,
+                    canModerate = canModerate,
                 )
             } catch (e: Exception) {
                 state = state.copy(loading = false, error = e.message ?: "Gagal memuat profil.")
@@ -210,6 +218,59 @@ class PublicProfileViewModel(
         state = state.copy(message = null)
     }
 
+    fun openModeration() {
+        if (!state.canModerate) return
+        state = state.copy(moderationOpen = true, moderationBusy = true, moderationError = null)
+        viewModelScope.launch {
+            try {
+                val status = graph.moderationRepository.status(uid)
+                state = state.copy(moderation = status, moderationBusy = false, moderationError = null)
+            } catch (e: Exception) {
+                state = state.copy(moderationBusy = false, moderationError = moderationError(e))
+            }
+        }
+    }
+
+    fun closeModeration() {
+        state = state.copy(moderationOpen = false, moderationError = null)
+    }
+
+    private fun moderationError(e: Throwable?): String = when (e?.message) {
+        "moderator only" -> "Hanya moderator yang bisa melakukan ini."
+        "cannot ban a moderator" -> "Moderator tidak bisa diban."
+        "user not found" -> "Pengguna tidak ditemukan."
+        else -> e?.message?.takeIf { it.isNotBlank() } ?: "Permintaan gagal. Coba lagi."
+    }
+
+    private fun moderationAct(success: String, block: suspend () -> ModerationStatus) {
+        if (state.moderationBusy) return
+        state = state.copy(moderationBusy = true, moderationError = null)
+        viewModelScope.launch {
+            try {
+                val status = block()
+                state = state.copy(moderationBusy = false, moderation = status, message = success)
+            } catch (e: Exception) {
+                state = state.copy(moderationBusy = false, moderationError = moderationError(e))
+            }
+        }
+    }
+
+    fun banUser(reason: String) = moderationAct("Akun diblokir.") {
+        graph.moderationRepository.ban(uid, reason)
+    }
+
+    fun unbanUser() = moderationAct("Ban akun dicabut.") {
+        graph.moderationRepository.unban(uid)
+    }
+
+    fun muteUser(minutes: Int, reason: String) = moderationAct("Pengguna dibisukan.") {
+        graph.moderationRepository.mute(uid, minutes, reason)
+    }
+
+    fun unmuteUser() = moderationAct("Bisukan dicabut.") {
+        graph.moderationRepository.unmute(uid)
+    }
+
     companion object {
         fun factory(graph: AppGraph, uid: Int) = viewModelFactory {
             initializer { PublicProfileViewModel(graph, uid) }
@@ -273,6 +334,15 @@ fun PublicProfileScreen(
                         onDismissRequest = { menuOpen = false },
                         containerColor = Color(0xFF221B3F),
                     ) {
+                        if (state.canModerate) {
+                            DropdownMenuItem(
+                                text = { Text("Moderasi", color = BrandPink) },
+                                onClick = {
+                                    menuOpen = false
+                                    viewModel.openModeration()
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Salin UID", color = TextPrimary) },
                             onClick = {
@@ -550,6 +620,19 @@ fun PublicProfileScreen(
                 confirmRemoveFriend = false
                 viewModel.removeFriend()
             },
+        )
+    }
+    if (state.moderationOpen && profile != null) {
+        ModerationSheet(
+            name = profile.name,
+            status = state.moderation,
+            loading = state.moderationBusy,
+            error = state.moderationError,
+            onDismiss = viewModel::closeModeration,
+            onBan = viewModel::banUser,
+            onUnban = viewModel::unbanUser,
+            onMute = viewModel::muteUser,
+            onUnmute = viewModel::unmuteUser,
         )
     }
 }

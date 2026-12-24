@@ -7,47 +7,77 @@ import (
 	"time"
 )
 
-// Moderation routes (moderation.js) and sticker packs (sticker-packs.js).
-func registerModeration(s *Server) {
-	modRoles := map[string]bool{"admin": true, "owner": true, "moderator": true, "mod": true}
-	roleOf := func(u Row) string {
-		role := "user"
-		if u != nil {
-			role = strings.ToLower(toStr(u["role"]))
-			if role == "" {
-				role = "user"
-			}
-		}
-		if !modRoles[role] {
-			return "user"
-		}
+var moderationRoles = map[string]bool{"admin": true, "owner": true, "moderator": true, "mod": true}
+
+// userRole returns the lower-case role stored in users.role, or "user".
+func (s *Server) userRole(uid int) string {
+	role := "user"
+	if uid == 0 {
 		return role
 	}
+	if row, found := s.queryOne("SELECT role FROM users WHERE id=?", uid); found {
+		if r := strings.ToLower(strings.TrimSpace(toStr(row["role"]))); r != "" {
+			role = r
+		}
+	}
+	return role
+}
+
+// isModerator reports whether the user holds a moderator role.
+func (s *Server) isModerator(uid int) bool {
+	return uid != 0 && moderationRoles[s.userRole(uid)]
+}
+
+// isBanned reports whether the user has an active ban.
+func (s *Server) isBanned(uid int) bool {
+	if uid == 0 {
+		return false
+	}
+	_, found := s.queryOne("SELECT id FROM moderation_bans WHERE target_uid=? AND (expires_at IS NULL OR expires_at='' OR expires_at > ?) ORDER BY id DESC LIMIT 1", uid, nowIso())
+	return found
+}
+
+// isMuted reports whether the user has an active mute.
+func (s *Server) isMuted(uid int) bool {
+	if uid == 0 {
+		return false
+	}
+	_, found := s.queryOne("SELECT id FROM moderation_mutes WHERE target_uid=? AND (expires_at IS NULL OR expires_at='' OR expires_at > ?) ORDER BY id DESC LIMIT 1", uid, nowIso())
+	return found
+}
+
+// blockModerated refuses a write from a banned or muted user with the error
+// code the app expects (USER_BANNED / USER_MUTED).
+func (s *Server) blockModerated(w http.ResponseWriter, uid int) bool {
+	if s.isBanned(uid) {
+		s.fail(w, http.StatusForbidden, "USER_BANNED")
+		return true
+	}
+	if s.isMuted(uid) {
+		s.fail(w, http.StatusForbidden, "USER_MUTED")
+		return true
+	}
+	return false
+}
+
+// Moderation routes (moderation.js) and sticker packs (sticker-packs.js).
+func registerModeration(s *Server) {
 	userRow := func(uid int) Row {
 		row, _ := s.queryOne("SELECT * FROM users WHERE id=?", uid)
 		return row
 	}
-	isModerator := func(uid int) bool {
-		return modRoles[roleOf(userRow(uid))]
-	}
 	activeBan := func(uid int) Row {
-		row, found := s.queryOne("SELECT * FROM moderation_bans WHERE target_uid=? ORDER BY id DESC LIMIT 1", uid)
-		if !found {
+		if !s.isBanned(uid) {
 			return nil
 		}
-		if truthy(row["expires_at"]) && msOf(row["expires_at"]) < time.Now().UnixMilli() {
-			return nil
-		}
+		row, _ := s.queryOne("SELECT * FROM moderation_bans WHERE target_uid=? AND (expires_at IS NULL OR expires_at='' OR expires_at > ?) ORDER BY id DESC LIMIT 1", uid, nowIso())
 		return row
 	}
 	activeMute := func(uid int) Row {
-		row, found := s.queryOne("SELECT * FROM moderation_mutes WHERE target_uid=? ORDER BY id DESC LIMIT 1", uid)
-		if !found {
+		if !s.isMuted(uid) {
 			return nil
 		}
-		if truthy(row["expires_at"]) && msOf(row["expires_at"]) < time.Now().UnixMilli() {
-			return nil
-		}
+		row, _ := s.queryOne("SELECT * FROM moderation_mutes WHERE target_uid=? AND (expires_at IS NULL OR expires_at='' OR expires_at > ?) ORDER BY id DESC LIMIT 1", uid, nowIso())
 		return row
 	}
 	nameHistory := func(uid int) []Row {
@@ -83,8 +113,8 @@ func registerModeration(s *Server) {
 			}
 		}
 		return Row{
-			"uid": u["id"], "role": roleOf(u), "banned": banned, "is_banned": banned,
-			"banned_until": bannedUntil, "can_ban": !isModerator(uid), "can_mute": !isModerator(uid),
+			"uid": u["id"], "role": s.userRole(uid), "banned": banned, "is_banned": banned,
+			"banned_until": bannedUntil, "can_ban": !s.isModerator(uid), "can_mute": !s.isModerator(uid),
 			"muted_until": mutedUntil, "mute_reason": muteReason, "name_history": nameHistory(uid),
 		}
 	}
@@ -107,7 +137,7 @@ func registerModeration(s *Server) {
 	}))
 	s.Handle("POST /moderation/ban", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		if !isModerator(me) {
+		if !s.isModerator(me) {
 			s.fail(w, http.StatusForbidden, "moderator only")
 			return
 		}
@@ -127,7 +157,7 @@ func registerModeration(s *Server) {
 			s.fail(w, http.StatusNotFound, "user not found")
 			return
 		}
-		if isModerator(uid) {
+		if s.isModerator(uid) {
 			s.fail(w, http.StatusForbidden, "cannot ban a moderator")
 			return
 		}
@@ -137,7 +167,7 @@ func registerModeration(s *Server) {
 	}))
 	s.Handle("POST /moderation/unban", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		if !isModerator(me) {
+		if !s.isModerator(me) {
 			s.fail(w, http.StatusForbidden, "moderator only")
 			return
 		}
@@ -157,7 +187,7 @@ func registerModeration(s *Server) {
 	}))
 	s.Handle("POST /moderation/mute", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		if !isModerator(me) {
+		if !s.isModerator(me) {
 			s.fail(w, http.StatusForbidden, "moderator only")
 			return
 		}
@@ -186,7 +216,7 @@ func registerModeration(s *Server) {
 	}))
 	s.Handle("DELETE /moderation/mute/{uid}", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		if !isModerator(me) {
+		if !s.isModerator(me) {
 			s.fail(w, http.StatusForbidden, "moderator only")
 			return
 		}

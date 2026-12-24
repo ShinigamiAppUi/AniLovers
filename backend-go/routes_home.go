@@ -215,6 +215,7 @@ func registerHome(s *Server) {
 			return nil
 		}
 		isMine := viewerID != 0 && viewerID == toInt(row["user_id"], 0)
+		canDelete := isMine || s.isModerator(viewerID)
 		saved := false
 		var myReaction any
 		if viewerID != 0 {
@@ -251,7 +252,7 @@ func registerHome(s *Server) {
 			"series": seriesTag(row["series_id"], row["episode_id"]), "tagged": tagged,
 			"media": media, "reactions": reactionsFor(row["id"]), "my_reaction": myReaction,
 			"comment_count": toInt(cc["n"], 0), "share_count": toInt(row["share_count"], 0),
-			"reactors": []any{}, "can_edit": isMine, "can_delete": isMine, "can_share": true,
+			"reactors": []any{}, "can_edit": isMine, "can_delete": canDelete, "can_share": true,
 			"is_mine": isMine, "pinned": truthy(row["pinned"]),
 			"poll":  pollJSON(parseJSON(row["poll_json"]), viewerID, row["id"]),
 			"saved": saved, "giveaway": nil, "shared": truthy(row["share_of"]), "unavailable": false,
@@ -260,6 +261,7 @@ func registerHome(s *Server) {
 
 	commentJSON := func(row Row, viewerID int) Row {
 		isMine := viewerID != 0 && viewerID == toInt(row["user_id"], 0)
+		canDelete := isMine || s.isModerator(viewerID)
 		var myReaction any
 		if viewerID != 0 {
 			if r, found := s.queryOne("SELECT kind FROM timeline_reactions WHERE post_id=? AND user_id=?", -toInt(row["id"], 0), viewerID); found {
@@ -277,7 +279,7 @@ func registerHome(s *Server) {
 			"media_url": nil, "reply_to": nil, "reactions": reactionsFor(-toInt(row["id"], 0)),
 			"my_reaction": myReaction, "reply_count": toInt(rc["n"], 0),
 			"created_at": msOf(row["created_at"]), "edited_at": nil,
-			"deleted": truthy(row["deleted"]), "can_edit": isMine, "can_delete": isMine,
+			"deleted": truthy(row["deleted"]), "can_edit": isMine, "can_delete": canDelete,
 		}
 	}
 
@@ -646,6 +648,9 @@ func registerHome(s *Server) {
 
 	s.Handle("POST /timeline/posts", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
+		if s.blockModerated(w, me) {
+			return
+		}
 		b, valid := s.validFields(w, r,
 			fieldRule{Key: "text", MaxLen: 2000},
 			fieldRule{Key: "privacy", MaxLen: 20, Enum: []string{"public", "friends", "private", "close_friends", "only_me"}},
@@ -841,7 +846,7 @@ func registerHome(s *Server) {
 			s.fail(w, http.StatusNotFound, "post not found")
 			return
 		}
-		if toInt(row["user_id"], 0) != me {
+		if toInt(row["user_id"], 0) != me && !s.isModerator(me) {
 			s.fail(w, http.StatusForbidden, "not authorized to delete this post")
 			return
 		}
@@ -1152,6 +1157,9 @@ func registerHome(s *Server) {
 
 	s.Handle("POST /timeline/posts/{id}/comments", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
+		if s.blockModerated(w, me) {
+			return
+		}
 		postID := toInt(r.PathValue("id"), 0)
 		row := postByID(postID)
 		if row == nil {
@@ -1235,7 +1243,7 @@ func registerHome(s *Server) {
 			s.fail(w, http.StatusNotFound, "comment not found")
 			return
 		}
-		if toInt(row["user_id"], 0) != me {
+		if toInt(row["user_id"], 0) != me && !s.isModerator(me) {
 			s.fail(w, http.StatusForbidden, "not authorized to delete this comment")
 			return
 		}
@@ -1620,6 +1628,9 @@ func registerHome(s *Server) {
 
 	s.Handle("POST /timeline/stories", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
+		if s.blockModerated(w, me) {
+			return
+		}
 		b, valid := s.validFields(w, r,
 			fieldRule{Key: "kind", MaxLen: 20, Enum: []string{"photo", "image", "video", "text"}},
 			fieldRule{Key: "url", MaxLen: 1000},

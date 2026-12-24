@@ -139,7 +139,7 @@ func registerComments(s *Server) {
 			"created_at":  msOf(row["created_at"]),
 			"edited_at":   nil,
 			"can_edit":    isMine,
-			"can_delete":  isMine,
+			"can_delete":  isMine || s.isModerator(viewer),
 		}
 	}
 
@@ -251,6 +251,9 @@ func registerComments(s *Server) {
 
 	s.Handle("POST /komentar", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
+		if s.blockModerated(w, me) {
+			return
+		}
 		b, valid := s.validFields(w, r,
 			fieldRule{Key: "target_type", MaxLen: 30},
 			fieldRule{Key: "post_type", MaxLen: 10},
@@ -377,7 +380,7 @@ func registerComments(s *Server) {
 			s.fail(w, http.StatusNotFound, "comment not found")
 			return
 		}
-		if toInt(row["user_id"], 0) != me {
+		if toInt(row["user_id"], 0) != me && !s.isModerator(me) {
 			s.fail(w, http.StatusForbidden, "not authorized to delete this comment")
 			return
 		}

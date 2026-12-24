@@ -698,3 +698,56 @@ Yang belum: pembayaran QRIS belum terhubung ke gateway/webhook asli; invoice
 hanya berubah aktif lewat route alat uji atau gateway yang akan ditambahkan.
 Giveaway belum membuat kartu di Obrolan Publik/Timeline, dan UI belum dicoba di
 perangkat.
+
+### Pembaruan 24 Desember 2026: Moderasi (ban, mute, kelola komentar)
+
+Sumber kontrak: `flutter-app/src/services/moderation_service.dart`,
+`services/permission_store.dart`, `widgets/moderation/moderation_sheets.dart`,
+`pages/home/screen_support/5/profile_details.dart`, dan teks galat `USER_MUTED`
+di halaman komentar/timeline/chat publik.
+
+Kontrak aplikasi asli:
+
+- Enam route moderasi sudah ada di `backend-go/routes_admin.go` (tidak ada route baru):
+  `GET moderation/me`, `GET moderation/users/{id}`, `POST moderation/ban`,
+  `POST moderation/unban`, `POST moderation/mute`, `DELETE moderation/mute/{uid}`.
+- Peran moderator: `admin`, `owner`, `moderator`, `mod`. Izin yang dicek aplikasi:
+  `user.mute`, `user.ban`, `voice.moderate`, `chat.channel_mod`.
+- Menu moderasi muncul di profil pengguna lain. Isinya: status sanksi
+  (`banned_until`, `muted_until`, `mute_reason`), aksi bisukan/ban beserta
+  pencabutannya, alasan opsional, lama bisukan 1 jam / 6 jam / 1 hari / 7 hari
+  (60, 360, 1440, 10080 menit), dan riwayat nama.
+- Akun yang dibanned ditolak dengan `USER_BANNED`; akun yang dibisukan ditolak
+  dengan `USER_MUTED` saat mengirim chat publik, komentar, balasan, dan postingan.
+  Moderator dapat menghapus komentar dan postingan pengguna lain.
+
+Perubahan backend `backend-go/`:
+
+| Route / perilaku | Perubahan |
+|---|---|
+| `GET users/me/permissions` | Sebelumnya selalu `["user"]`. Sekarang mengikuti peran: moderator mendapat `roles: [peran]` dan izin `user.mute`, `user.ban`, `voice.moderate`, `chat.channel_mod`; pengguna biasa tetap `["user"]`. |
+| `POST komentar` | Menolak akun dibanned/dibisukan dengan `USER_BANNED` / `USER_MUTED`. `can_delete` bernilai `true` juga untuk moderator. |
+| `DELETE komentar/{id}` | Boleh oleh pemilik atau moderator. |
+| `POST public-chats` | Menolak akun dibanned/dibisukan dengan `USER_BANNED` / `USER_MUTED`. |
+| `POST timeline/posts`, `POST timeline/posts/{id}/comments`, `POST timeline/stories` | Menolak akun dibanned/dibisukan dengan `USER_BANNED` / `USER_MUTED`. |
+| `can_delete` timeline | `can_delete` pada postingan, komentar timeline, dan komentar episode bernilai `true` untuk moderator. |
+| `DELETE timeline/posts/{id}`, `DELETE timeline/comments/{id}` | Boleh oleh pemilik atau moderator. |
+
+Helper bersama (`userRole`, `isModerator`, `isBanned`, `isMuted`, `blockModerated`)
+ada di `routes_admin.go`. Tes `TestModerationBanMuteAndCommentManagement` di
+`moderation_test.go` menguji izin, ban/unban, mute/unmute, penolakan tulis, dan
+hapus komentar/postingan oleh moderator.
+
+Aplikasi Kotlin menambah `data/moderation/ModerationModels.kt` dan
+`ModerationRepository.kt`. Di `PublicProfileScreen`, menu titik tiga menampilkan
+"Moderasi" bila pengguna yang masuk punya izin/peran moderator. Lembar
+`ModerationSheet.kt` menampilkan status sanksi, aksi bisukan/cabut bisukan,
+ban/cabut ban, pilihan lama bisukan, alasan, konfirmasi, dan riwayat nama dengan
+waktu WIB. Tombol hapus komentar/postingan memakai `can_delete` dari backend.
+Galat `USER_MUTED` dan `USER_BANNED` pada komentar dan chat publik ditampilkan
+sebagai pesan Indonesia.
+
+Yang belum: menu moderasi hanya lewat profil pengguna lain (sama seperti aplikasi
+asli), label khusus "Hapus (moderator)" pada postingan belum dibedakan, halaman
+`manage_komentar.dart` asli adalah personalisasi komentar (bukan moderasi) dan
+masih belum ada di aplikasi Kotlin, dan UI belum dicoba di perangkat.

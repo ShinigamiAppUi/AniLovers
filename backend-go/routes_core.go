@@ -290,7 +290,17 @@ func registerCore(s *Server) {
 	}))
 
 	s.Handle("GET /users/me/permissions", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": Row{"permissions": []string{"user"}}})
+		me := currentUser(r).ID
+		role := s.userRole(me)
+		roles := []string{}
+		permissions := []string{"user"}
+		if role != "user" {
+			roles = append(roles, role)
+		}
+		if s.isModerator(me) {
+			permissions = append(permissions, "user.mute", "user.ban", "voice.moderate", "chat.channel_mod")
+		}
+		s.ok(w, Row{"data": Row{"permissions": permissions, "roles": roles}})
 	}))
 	s.Handle("GET /users/settings", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		s.ok(w, Row{"data": Row{}})

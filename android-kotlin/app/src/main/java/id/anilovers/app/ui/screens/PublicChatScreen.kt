@@ -53,6 +53,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.discover.PublicChat
+import id.anilovers.app.data.moderation.moderationWriteError
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
@@ -107,7 +108,7 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
                 )
                 if (sent == null) load(channel)
             } catch (e: Exception) {
-                state = state.copy(sending = false, sendError = e.message ?: "Gagal mengirim pesan.")
+                state = state.copy(sending = false, sendError = moderationWriteError(e, "Gagal mengirim pesan."))
             }
         }
     }

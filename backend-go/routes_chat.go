@@ -191,6 +191,9 @@ func registerChat(s *Server) {
 
 	s.Handle("POST /public-chats", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
+		if s.blockModerated(w, me) {
+			return
+		}
 		b, valid := s.validFields(w, r,
 			fieldRule{Key: "chat", MaxLen: 2000},
 			fieldRule{Key: "media", MaxLen: 1000},
