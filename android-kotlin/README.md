@@ -15,7 +15,7 @@ tangkapan layar Anime Lovers V3.
 | Bottom nav 5 tab, gaya Dantotsu | ada |
 | Tab Beranda | profil, chip menu, banner, story, riwayat, tombol cari |
 | Tab Rekomendasi | daftar `GET series`, tab Jadwal (`GET series/schedule`) dan Nobar (`GET voice/rooms`) |
-| Tab Timeline | feed `GET timeline/feed`, filter Semua/Teman, composer, komentar, reaksi, story |
+| Tab Timeline | feed `GET timeline/feed`, filter Semua/Teman, composer (teks, foto, video, polling, stiker, giveaway), komentar, reaksi, story |
 | Tab Koleksi | filter Tersimpan (pin) dan Download (antrian + unduhan offline) |
 | Tab Profil | profil, menu sosial, tampilan, progres, unduhan offline, pendukung, keluar |
 | Pencarian | `GET search`, `GET search/users`, riwayat `users/search-history` |
@@ -135,6 +135,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Giveaway | `POST giveaways`, `GET giveaways/{id}` |
 | Koin & Pendapatan | `GET coins/balance`, `GET coins/transactions`, `POST coins/topup`, `GET coins/topup/{ref}`, `POST coins/withdraw`, `GET coins/withdrawals` |
 | Customize | `GET avatar-frames`, `GET users/theme-preferences`, `GET users/bg-komentar` |
+| Media Timeline | `POST upload/image?purpose=timeline`, `POST timeline/videos`, `POST timeline/videos/{id}/chunk?offset=` |
 
 Semua waktu timeline adalah epoch milidetik. `created_at` di model timeline
 bertipe `Long`.

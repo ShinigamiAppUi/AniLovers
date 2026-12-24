@@ -214,6 +214,12 @@ CREATE TABLE timeline_videos (
   thumb TEXT,
   duration_ms INTEGER,
   caption TEXT,
+  status TEXT DEFAULT 'ready',
+  size INTEGER DEFAULT 0,
+  received INTEGER DEFAULT 0,
+  w INTEGER,
+  h INTEGER,
+  purpose TEXT,
   deleted INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now'))
 );

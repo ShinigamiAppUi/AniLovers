@@ -40,13 +40,14 @@ class TimelineRepository(
         TimelinePostResponse.serializer(),
     ).data
 
-    /** poll holds the poll options; shareOf points at the shared post. */
+    /** poll holds the poll options; media holds uploaded image/video items. */
     suspend fun createPost(
         text: String,
         privacy: String = "public",
         poll: List<String>? = null,
         shareOf: Int? = null,
         stickerId: Int? = null,
+        media: List<TimelineMediaBody>? = null,
     ): TimelinePost? = api.post(
         "timeline/posts",
         TimelinePostBody(
@@ -54,12 +55,82 @@ class TimelineRepository(
             stickerId = stickerId,
             privacy = privacy,
             poll = poll?.takeIf { it.isNotEmpty() }?.let { TimelinePollBody(options = it) },
+            media = media?.takeIf { it.isNotEmpty() },
             shareOf = shareOf,
         ),
         TimelinePostBody.serializer(),
         store.currentToken(),
         TimelinePostResponse.serializer(),
     ).data
+
+    /** Uploads one image for a timeline post, like ProfileService.uploadImageV2. */
+    suspend fun uploadImage(bytes: ByteArray, filename: String, mime: String): String {
+        val response = api.upload(
+            path = "upload/image?purpose=timeline",
+            partName = "image",
+            bytes = bytes,
+            filename = filename,
+            mime = mime,
+            token = store.currentToken(),
+            serializer = UploadResponse.serializer(),
+        )
+        val url = response.data?.url.orEmpty()
+        if (url.isBlank()) error("Foto gagal diunggah. Coba posting lagi.")
+        return url
+    }
+
+    /**
+     * Uploads a video in chunks, like TimelineService.uploadVideo:
+     * POST timeline/videos, then POST timeline/videos/{id}/chunk?offset=.
+     * Returns the video id to put in the post media list.
+     */
+    suspend fun uploadVideo(
+        bytes: ByteArray,
+        filename: String,
+        durationMs: Int = 0,
+        onProgress: (Int) -> Unit = {},
+    ): Int {
+        val created = api.post(
+            "timeline/videos",
+            TimelineVideoCreateBody(size = bytes.size, name = filename.ifBlank { "video.mp4" }, durationMs = durationMs),
+            TimelineVideoCreateBody.serializer(),
+            store.currentToken(),
+            TimelineVideoResponse.serializer(),
+        ).data ?: error("Video gagal diunggah. Coba posting lagi.")
+        var state = created
+        val chunkSize = state.chunkSize.takeIf { it > 0 } ?: (1 shl 20)
+        var offset = state.received.coerceIn(0, bytes.size)
+        while (state.status == "uploading" || state.status == "processing") {
+            if (offset >= bytes.size) break
+            val end = minOf(offset + chunkSize, bytes.size)
+            val chunk = bytes.copyOfRange(offset, end)
+            state = api.upload(
+                path = "timeline/videos/${state.id}/chunk?offset=$offset",
+                partName = "chunk",
+                bytes = chunk,
+                filename = "chunk",
+                mime = "application/octet-stream",
+                token = store.currentToken(),
+                serializer = TimelineVideoResponse.serializer(),
+            ).data ?: error("Video gagal diunggah. Coba posting lagi.")
+            offset = if (state.received > offset) state.received else end
+            onProgress(((offset * 100) / bytes.size.coerceAtLeast(1)).coerceIn(0, 100))
+            if (state.status == "failed") error(state.error ?: "Video gagal diunggah. Coba posting lagi.")
+        }
+        if (state.status == "failed") error(state.error ?: "Video gagal diunggah. Coba posting lagi.")
+        return state.id
+    }
+
+    /** Cancels an unfinished video upload (DELETE timeline/videos/{id}). */
+    suspend fun cancelVideo(videoId: Int) {
+        runCatching {
+            api.delete(
+                "timeline/videos/$videoId",
+                store.currentToken(),
+                TimelineVideoResponse.serializer(),
+            )
+        }
+    }
 
     suspend fun editPost(postId: Int, text: String, privacy: String): TimelinePost? = api.patch(
         "timeline/posts/$postId",

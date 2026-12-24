@@ -75,6 +75,28 @@ data class TimelinePost(
 )
 
 @Serializable
+data class TimelineVideoState(
+    val id: Int = 0,
+    val status: String = "",
+    val received: Int = 0,
+    val size: Int = 0,
+    val url: String? = null,
+    val thumb: String? = null,
+    val w: Int = 0,
+    val h: Int = 0,
+    @SerialName("duration_ms") val durationMs: Int = 0,
+    val error: String? = null,
+    @SerialName("chunk_size") val chunkSize: Int = 1048576,
+    @SerialName("max_size") val maxSize: Int = 52428800,
+)
+
+@Serializable
+data class TimelineVideoResponse(
+    val ok: Boolean = false,
+    val data: TimelineVideoState? = null,
+)
+
+@Serializable
 data class TimelineFeed(
     val items: List<TimelinePost> = emptyList(),
     @SerialName("next_before_id") val nextBeforeId: Int = 0,
@@ -101,11 +123,29 @@ data class TimelinePollBody(
 )
 
 @Serializable
+data class TimelineMediaBody(
+    val type: String = "image",
+    val url: String? = null,
+    val id: Int? = null,
+    val w: Int? = null,
+    val h: Int? = null,
+)
+
+@Serializable
+data class TimelineVideoCreateBody(
+    val size: Int,
+    val name: String = "video.mp4",
+    val purpose: String = "timeline",
+    @SerialName("duration_ms") val durationMs: Int = 0,
+)
+
+@Serializable
 data class TimelinePostBody(
     val text: String = "",
     @SerialName("sticker_id") val stickerId: Int? = null,
     val privacy: String = "public",
     val poll: TimelinePollBody? = null,
+    val media: List<TimelineMediaBody>? = null,
     @SerialName("share_of") val shareOf: Int? = null,
 )
 

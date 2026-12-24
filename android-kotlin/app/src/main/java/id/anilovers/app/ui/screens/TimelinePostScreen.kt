@@ -368,7 +368,7 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit, onOpenProfile: (Int) -> 
             avatar = null,
             allowEmpty = true,
             onBack = { shareOpen = false },
-            onSubmit = { text, _, _, _, onDone -> viewModel.share(text, onDone) },
+            onSubmit = { text, _, _, _, _, onDone -> viewModel.share(text, onDone) },
         )
         return
     }
@@ -381,7 +381,7 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit, onOpenProfile: (Int) -> 
             initialText = post.text,
             initialPrivacy = post.privacy,
             onBack = { editOpen = false },
-            onSubmit = { text, privacy, _, _, onDone -> viewModel.editPost(text, privacy, onDone) },
+            onSubmit = { text, privacy, _, _, _, onDone -> viewModel.editPost(text, privacy, onDone) },
         )
         return
     }

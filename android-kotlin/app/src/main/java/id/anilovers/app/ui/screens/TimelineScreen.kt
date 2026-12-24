@@ -1,7 +1,13 @@
 package id.anilovers.app.ui.screens
 
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +39,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.AlertDialog
@@ -80,6 +87,8 @@ import id.anilovers.app.data.giveaways.GiveawayCreateRequest
 import id.anilovers.app.data.giveaways.GiveawayInfo
 import id.anilovers.app.data.stickers.Sticker
 import id.anilovers.app.data.timeline.StoryBar
+import id.anilovers.app.data.timeline.TimelineMedia
+import id.anilovers.app.data.timeline.TimelineMediaBody
 import id.anilovers.app.data.timeline.TimelinePoll
 import id.anilovers.app.data.timeline.TimelinePost
 import id.anilovers.app.ui.components.Avatar
@@ -105,7 +114,9 @@ import id.anilovers.app.ui.theme.ChipBlue
 import id.anilovers.app.ui.theme.ChipPink
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Report reasons shown in the dialog, in the same order as the V3 sheet. */
 internal val timelineReportReasons = listOf(
@@ -246,11 +257,12 @@ class TimelineViewModel(private val graph: AppGraph, initialSaved: Boolean = fal
         privacy: String,
         poll: List<String>? = null,
         stickerId: Int? = null,
+        media: List<TimelineMediaBody>? = null,
         onDone: (Result<Unit>) -> Unit,
     ) {
         viewModelScope.launch {
             try {
-                val created = graph.timelineRepository.createPost(text.trim(), privacy, poll = poll, stickerId = stickerId)
+                val created = graph.timelineRepository.createPost(text.trim(), privacy, poll = poll, stickerId = stickerId, media = media)
                 if (created == null) {
                     onDone(Result.failure(IllegalStateException("Postingan tidak tersimpan.")))
                 } else {
@@ -415,9 +427,10 @@ fun TimelineScreen(
             avatar = state.myAvatar,
             allowPoll = true,
             allowSticker = true,
+            allowMedia = true,
             allowGiveaway = true,
             onBack = { showComposer = false },
-            onSubmit = { text, privacy, poll, stickerId, onDone -> viewModel.createPost(text, privacy, poll, stickerId, onDone) },
+            onSubmit = { text, privacy, poll, stickerId, media, onDone -> viewModel.createPost(text, privacy, poll, stickerId, media, onDone) },
             onGiveawayPaid = {
                 showComposer = false
                 viewModel.refresh()
@@ -437,7 +450,7 @@ fun TimelineScreen(
                 initialText = editing.text,
                 initialPrivacy = editing.privacy,
                 onBack = { editPostId = 0 },
-                onSubmit = { text, privacy, _, _, onDone ->
+                onSubmit = { text, privacy, _, _, _, onDone ->
                     viewModel.editPost(editing.id, text, privacy, onDone)
                 },
             )
@@ -453,7 +466,7 @@ fun TimelineScreen(
             avatar = state.myAvatar,
             allowEmpty = true,
             onBack = { sharePostId = 0 },
-            onSubmit = { text, _, _, _, onDone -> viewModel.sharePost(sharePostId, text, onDone) },
+            onSubmit = { text, _, _, _, _, onDone -> viewModel.sharePost(sharePostId, text, onDone) },
         )
         return
     }
@@ -696,6 +709,51 @@ private fun ShortcutChip(
  * Poll options are only shown and sent when allowPoll is true.
  */
 @Composable
+/** One photo or video chosen in the Timeline composer before it is uploaded. */
+private data class ComposerMedia(
+    val uri: Uri,
+    val video: Boolean,
+    val name: String,
+    val mime: String,
+    val size: Int,
+    val durationMs: Int = 0,
+)
+
+private const val COMPOSER_MAX_MEDIA = 9
+private const val COMPOSER_MAX_IMAGE_BYTES = 5 * 1024 * 1024
+private const val COMPOSER_MAX_VIDEO_BYTES = 50 * 1024 * 1024
+private const val COMPOSER_MAX_VIDEO_MS = 180_000
+
+private fun readComposerMedia(context: Context, uri: Uri, video: Boolean): ComposerMedia {
+    val resolver = context.contentResolver
+    val mime = resolver.getType(uri) ?: if (video) "video/mp4" else "image/jpeg"
+    val size = resolver.openAssetFileDescriptor(uri, "r")?.use { fd ->
+        if (fd.length > 0) fd.length.toInt() else 0
+    } ?: 0
+    var durationMs = 0
+    if (video) {
+        val mmr = MediaMetadataRetriever()
+        try {
+            mmr.setDataSource(context, uri)
+            durationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.toInt() ?: 0
+        } catch (_: Exception) {
+            durationMs = 0
+        } finally {
+            runCatching { mmr.release() }
+        }
+    }
+    val ext = when {
+        video -> "mp4"
+        mime.contains("png") -> "png"
+        mime.contains("gif") -> "gif"
+        mime.contains("webp") -> "webp"
+        else -> "jpg"
+    }
+    val rawName = uri.lastPathSegment.orEmpty().substringAfterLast('/').ifBlank { if (video) "video" else "foto" }
+    val name = if (rawName.contains('.')) rawName else "$rawName.$ext"
+    return ComposerMedia(uri = uri, video = video, name = name, mime = mime, size = size, durationMs = durationMs)
+}
+
 internal fun TimelineComposerScreen(
     title: String,
     submitLabel: String,
@@ -706,12 +764,14 @@ internal fun TimelineComposerScreen(
     allowPoll: Boolean = false,
     allowEmpty: Boolean = false,
     allowSticker: Boolean = false,
+    allowMedia: Boolean = false,
     allowGiveaway: Boolean = false,
     onBack: () -> Unit,
-    onSubmit: (text: String, privacy: String, poll: List<String>?, stickerId: Int?, onDone: (Result<Unit>) -> Unit) -> Unit,
+    onSubmit: (text: String, privacy: String, poll: List<String>?, stickerId: Int?, media: List<TimelineMediaBody>?, onDone: (Result<Unit>) -> Unit) -> Unit,
     onGiveawayPaid: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf(initialText) }
     var privacy by rememberSaveable { mutableStateOf(initialPrivacy) }
@@ -722,6 +782,37 @@ internal fun TimelineComposerScreen(
     var sticker by remember { mutableStateOf<Sticker?>(null) }
     var showStickers by remember { mutableStateOf(false) }
     var giveawayOn by rememberSaveable { mutableStateOf(false) }
+    var pickedMedia by remember { mutableStateOf(listOf<ComposerMedia>()) }
+    var progressLabel by remember { mutableStateOf<String?>(null) }
+
+    val addPickedMedia: (Uri, Boolean) -> Unit = { uri, video ->
+        scope.launch {
+            val info = withContext(Dispatchers.IO) { runCatching { readComposerMedia(context, uri, video) }.getOrNull() }
+            when {
+                info == null -> error = if (video) "Video tidak terbaca." else "Gambar tidak terbaca."
+                pickedMedia.size >= COMPOSER_MAX_MEDIA ->
+                    error = "Satu postingan maksimal berisi $COMPOSER_MAX_MEDIA foto atau video."
+                !video && info.size > COMPOSER_MAX_IMAGE_BYTES ->
+                    error = if (info.mime == "image/gif") "GIF terlalu besar (maksimal 5 MB)" else "Gambar terlalu besar (maksimal 5 MB)"
+                video && info.size > COMPOSER_MAX_VIDEO_BYTES ->
+                    error = "Video terlalu besar (maksimal 50 MB)"
+                video && info.durationMs > COMPOSER_MAX_VIDEO_MS ->
+                    error = "Video terlalu panjang (maksimal 3 menit)"
+                pollOn -> error = "Polling tidak bisa digabung dengan foto atau video."
+                giveawayOn && video -> error = "Postingan giveaway hanya bisa dengan foto. Hapus videonya dulu."
+                else -> {
+                    pickedMedia = pickedMedia + info
+                    error = null
+                }
+            }
+        }
+    }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) addPickedMedia(uri, false)
+    }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) addPickedMedia(uri, true)
+    }
     var giveawayConfig by remember { mutableStateOf<GiveawayConfig?>(null) }
     var giveawayConfigFailed by remember { mutableStateOf(false) }
     var giveawayConfigReload by remember { mutableStateOf(0) }
@@ -761,7 +852,7 @@ internal fun TimelineComposerScreen(
         else -> null
     }
     val canPost = !busy && !giveawayBusy && pollProblem == null && giveawayIssue == null &&
-        (if (giveawayOn) true else allowEmpty || text.isNotBlank() || sticker != null)
+        (if (giveawayOn) true else allowEmpty || text.isNotBlank() || sticker != null || pickedMedia.isNotEmpty())
 
     val submitPost: (() -> Unit)? = if (!canPost) null else {
         {
@@ -787,10 +878,51 @@ internal fun TimelineComposerScreen(
             } else {
                 busy = true
                 error = null
-                onSubmit(text, privacy, if (pollOn) filledOptions else null, sticker?.id) { result ->
-                    busy = false
-                    result.onSuccess { onBack() }
-                    result.onFailure { error = it.message ?: "Postingan belum terkirim." }
+                val chosen = pickedMedia.toList()
+                val sharePoll = if (pollOn) filledOptions else null
+                scope.launch {
+                    val bodies = mutableListOf<TimelineMediaBody>()
+                    val uploadedVideos = mutableListOf<Int>()
+                    var failedIndex = -1
+                    var failedVideo = false
+                    try {
+                        chosen.forEachIndexed { index, item ->
+                            failedIndex = index
+                            failedVideo = item.video
+                            val bytes = withContext(Dispatchers.IO) {
+                                context.contentResolver.openInputStream(item.uri)?.use { it.readBytes() }
+                            } ?: error(if (item.video) "Video tidak terbaca." else "Gambar tidak terbaca.")
+                            if (item.video) {
+                                progressLabel = "Mengunggah video 0%"
+                                val id = app.graph.timelineRepository.uploadVideo(bytes, item.name, item.durationMs) { pct ->
+                                    progressLabel = "Mengunggah video $pct%"
+                                }
+                                uploadedVideos += id
+                                bodies += TimelineMediaBody(type = "video", id = id)
+                            } else {
+                                progressLabel = if (chosen.size > 1) "Mengunggah foto ${index + 1}/${chosen.size}..." else "Mengunggah foto..."
+                                val url = app.graph.timelineRepository.uploadImage(bytes, item.name, item.mime)
+                                bodies += TimelineMediaBody(type = "image", url = url)
+                            }
+                        }
+                        progressLabel = "Memposting..."
+                        onSubmit(text, privacy, sharePoll, sticker?.id, bodies.takeIf { it.isNotEmpty() }) { result ->
+                            busy = false
+                            progressLabel = null
+                            result.onSuccess { onBack() }
+                            result.onFailure { error = it.message ?: "Postingan belum terkirim." }
+                        }
+                    } catch (e: Exception) {
+                        uploadedVideos.forEach { runCatching { app.graph.timelineRepository.cancelVideo(it) } }
+                        busy = false
+                        progressLabel = null
+                        val fallback = when {
+                            failedVideo -> "Video gagal diunggah. Coba posting lagi."
+                            chosen.size > 1 && failedIndex > 0 -> "Foto ke-${failedIndex + 1} gagal diunggah. Coba posting lagi."
+                            else -> "Foto gagal diunggah. Coba posting lagi."
+                        }
+                        error = fallback
+                    }
                 }
             }
         }
@@ -818,7 +950,7 @@ internal fun TimelineComposerScreen(
                 modifier = Modifier.weight(1f),
             )
             PillChip(
-                text = if (busy || giveawayBusy) "Mengirim..." else if (giveawayOn) "Bayar" else submitLabel,
+                text = progressLabel ?: if (busy || giveawayBusy) "Mengirim..." else if (giveawayOn) "Bayar" else submitLabel,
                 selected = canPost,
                 onClick = submitPost,
             )
@@ -910,6 +1042,85 @@ internal fun TimelineComposerScreen(
             }
         }
 
+        if (allowMedia) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PillChip(
+                    text = "Foto",
+                    selected = false,
+                    onClick = { if (!busy) imagePicker.launch("image/*") },
+                )
+                Spacer(Modifier.width(8.dp))
+                PillChip(
+                    text = "Video",
+                    selected = false,
+                    onClick = { if (!busy) videoPicker.launch("video/*") },
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "${pickedMedia.size}/$COMPOSER_MAX_MEDIA",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            if (pickedMedia.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    pickedMedia.forEach { item ->
+                        Box(
+                            modifier = Modifier
+                                .size(88.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.Black.copy(alpha = 0.35f)),
+                        ) {
+                            if (item.video) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = "Video", tint = Color.White)
+                                    Text(
+                                        text = item.name,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                    )
+                                }
+                            } else {
+                                AsyncImage(
+                                    model = item.uri,
+                                    contentDescription = "Foto terpilih",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            Text(
+                                text = "Hapus",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(3.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.Black.copy(alpha = 0.6f))
+                                    .clickable(enabled = !busy) {
+                                        pickedMedia = pickedMedia.filter { it !== item }
+                                        error = null
+                                    }
+                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (allowPoll) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -919,6 +1130,8 @@ internal fun TimelineComposerScreen(
                     onClick = {
                         if (!pollOn && giveawayOn) {
                             error = "Giveaway tidak bisa digabung dengan polling."
+                        } else if (!pollOn && pickedMedia.isNotEmpty()) {
+                            error = "Polling tidak bisa digabung dengan foto atau video."
                         } else {
                             pollOn = !pollOn
                             error = null
@@ -998,6 +1211,8 @@ internal fun TimelineComposerScreen(
                     onClick = {
                         if (giveawayOn) {
                             giveawayOn = false
+                        } else if (pickedMedia.any { it.video }) {
+                            error = "Postingan giveaway hanya bisa dengan foto. Hapus videonya dulu."
                         } else {
                             giveawayOn = true
                             pollOn = false
@@ -1270,16 +1485,9 @@ fun TimelinePostCard(
             TimelinePollCard(poll = poll, onVote = onVote)
         }
 
-        val firstMedia = post.media.firstOrNull()
-        if (firstMedia != null) {
+        if (post.media.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            CoverBox(
-                title = post.author.name,
-                url = firstMedia.thumb ?: firstMedia.url,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp),
-            )
+            TimelineMediaGrid(post.media)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -1328,6 +1536,73 @@ fun TimelinePostCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = if (post.saved) BrandPurple else TextMuted,
                     )
+                }
+            }
+        }
+    }
+}
+
+/** Media grid for a post: one large item, or rows of two thumbnails. */
+@Composable
+private fun TimelineMediaGrid(media: List<TimelineMedia>) {
+    val shown = media.take(COMPOSER_MAX_MEDIA)
+    if (shown.size == 1) {
+        val item = shown[0]
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp),
+        ) {
+            CoverBox(
+                title = "Media",
+                url = item.thumb ?: item.url,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (item.video) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = "Video", tint = Color.White)
+                }
+            }
+        }
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        shown.chunked(2).forEach { rowItems ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowItems.forEach { item ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(120.dp),
+                    ) {
+                        CoverBox(
+                            title = "Media",
+                            url = item.thumb ?: item.url,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (item.video) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.55f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = "Video", tint = Color.White)
+                            }
+                        }
+                    }
+                }
+                if (rowItems.size == 1) {
+                    Spacer(Modifier.weight(1f))
                 }
             }
         }

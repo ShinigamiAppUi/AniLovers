@@ -188,6 +188,24 @@ func extractUpload(r *http.Request, kind string, limit int64) (*uploadFile, bool
 	return nil, false, nil
 }
 
+func publicBase(r *http.Request) string {
+	base := strings.TrimRight(os.Getenv("PUBLIC_BASE_URL"), "/")
+	if base != "" {
+		return base
+	}
+	scheme := "http"
+	if r.Header.Get("X-Forwarded-Proto") != "" {
+		scheme = r.Header.Get("X-Forwarded-Proto")
+	} else if r.TLS != nil {
+		scheme = "https"
+	}
+	host := r.Host
+	if host == "" {
+		host = "localhost:" + env("PORT", "3002")
+	}
+	return scheme + "://" + host
+}
+
 func registerUpload(s *Server) {
 	root := env("UPLOAD_DIR", "uploads")
 	if abs, err := filepath.Abs(root); err == nil {

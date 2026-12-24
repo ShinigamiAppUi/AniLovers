@@ -1505,3 +1505,71 @@ Yang belum: library Play Install Referrer tidak ada di proyek, jadi
 belum ada parsing parameter UTM; status debug UTM (`utm_debug_card.dart`) belum
 ditampilkan di aplikasi Kotlin; lagu profil belum diputar (hanya tampil);
 UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 24 Desember 2026: Unggah foto dan video dari composer Timeline
+
+Sumber kontrak: `flutter-app/src/pages/timeline/timeline_composer_page.dart`
+(`_pickImage`, `_pickVideo`, `_prepareVideo`, `_uploadMedia`, tombol kirim),
+`flutter-app/src/services/timeline_service.dart` (`uploadImage`, `uploadVideo`,
+`createPost`), `flutter-app/src/services/profile_service.dart`
+(`uploadImageV2`), `flutter-app/src/services/api_client.dart`
+(`sendMultipartBytesDecrypt`), dan `flutter-app/src/models/timeline.dart`
+(`TimelineMedia`, `TimelineVideoState`).
+
+Audit aplikasi asli:
+
+- Composer punya chip **Media** untuk foto (`pickMultiImage`) dan video
+  (`pickVideo`). Batas dari `GET timeline/config`: `max_media` 9,
+  `max_video_seconds` 180, `max_video_mb` 50. Foto dibatasi 5 MB (GIF juga 5 MB)
+  dan disiapkan lewat `GalleryImage.prepareForUpload`.
+- **Foto**: `POST upload/image?purpose=...` multipart bagian `image` (lewat
+  `ProfileService.uploadImageV2`), balasan `data.url`. Di `POST timeline/posts`,
+  media foto ditulis `{type:"image", url, w, h}`.
+- **Video**: unggah bertahap. `POST timeline/videos` (JSON `{size, name,
+  purpose}`) membuat state `TimelineVideoState` berisi `id, status, received,
+  size, url, thumb, w, h, duration_ms, error`. Lalu tiap potongan 1 MB dikirim
+  ke `POST timeline/videos/{id}/chunk?offset=N` sebagai multipart bagian
+  `chunk` bertipe `application/octet-stream`. `status` berubah `uploading` ->
+  `ready`. Batal memanggil `DELETE timeline/videos/{id}`.
+- Di `POST timeline/posts`, media video ditulis `{type:"video", id:<id video>}`.
+  Backend mengisi `url`, `thumb`, `w`, `h`, `duration_ms` dari baris video.
+- Aturan: media tidak bisa digabung dengan polling ("Polling tidak bisa
+  digabung dengan foto atau video."); giveaway hanya boleh dengan foto
+  ("Postingan giveaway hanya bisa dengan foto. Hapus videonya dulu.").
+
+Perubahan backend `backend-go/` (+1 route, total 306):
+
+| Route / perilaku | Perubahan |
+|---|---|
+| `POST timeline/videos` | Menerima `size` > 0 (unggah bertahap) selain `url` langsung. Kolom baru `status`, `size`, `received`, `w`, `h`, `purpose`. |
+| `POST timeline/videos/{id}/chunk?offset=` | Route baru. Multipart bagian `chunk` (atau body biner). Menulis di offset, mengubah `received`; saat `received >= size` file disimpan ke `uploads/videos/`, `url` diisi, `status=ready`. |
+| `DELETE timeline/videos/{id}` | Menghapus file sementara `tmp-<id>.part`. |
+| `videoJSON` | Mengirim `status`, `received`, `size`, `w`, `h`, `url` nullable. |
+| `POST timeline/posts` | Media `{type:"video", id}` diisi dari `timeline_videos`; video yang belum `ready` ditolak `400 video not ready`. |
+
+Kolom baru ditambahkan lewat `ensureColumn` di `main.go` dan `schema.sql`. Tes
+`timeline_media_test.go`: `TestTimelineVideoChunkUploadAndPost` (mulai unggah,
+dua potongan, posting memakai id video, tolak video belum selesai, batal) dan
+`TestTimelinePostImageMedia`.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `TimelineModels.kt`: `TimelineMediaBody`, `TimelineVideoCreateBody`,
+  `TimelineVideoState`, `TimelineVideoResponse`; `TimelinePostBody.media`.
+- `TimelineRepository.kt`: `uploadImage` (`upload/image`), `uploadVideo`
+  (potongan 1 MB ke `timeline/videos/{id}/chunk`), `cancelVideo`, dan
+  `createPost(..., media = ...)`.
+- `TimelineComposerScreen`: chip "Foto" dan "Video" (hanya composer postingan
+  baru), pratinjau dan tombol "Hapus", batas 9 media / 5 MB foto / 50 MB dan
+  3 menit video, larangan gabung polling dan video giveaway. Saat kirim, foto
+  diunggah berurutan lalu video per potongan dengan label "Mengunggah foto...",
+  "Mengunggah video N%", "Memposting...". Bila gagal, video yang sudah mulai
+  dibatalkan.
+- `TimelinePostCard`: memakai `TimelineMediaGrid`, menampilkan semua media
+  (satu media besar atau grid dua kolom) dengan ikon putar untuk video.
+
+Yang belum: editor tidak bisa menambah atau menghapus media (sama seperti
+aplikasi asli: "Foto dan video tidak bisa diubah."); tidak ada pemotongan video
+(trim) di aplikasi; pratinjau video di composer hanya nama file, bukan bingkai
+video; unggahan belum bisa dilanjutkan setelah aplikasi ditutup; UI belum dicoba
+di perangkat atau emulator.

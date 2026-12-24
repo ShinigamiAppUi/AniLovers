@@ -2,7 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -116,16 +119,40 @@ func registerHome(s *Server) {
 		if mm, ok := raw.(map[string]any); ok {
 			m = Row(mm)
 		}
-		url := firstNonEmpty(m, "url", "media_url", "src", "image")
-		if url == "" {
-			return nil
-		}
 		typ := firstNonEmpty(m, "type", "media_type")
 		if typ == "" && truthy(m["video"]) {
 			typ = "video"
 		}
 		if typ != "video" {
 			typ = "image"
+		}
+		url := firstNonEmpty(m, "url", "media_url", "src", "image")
+		// The V3 composer sends uploaded videos as {type:"video", id:<video id>}.
+		if typ == "video" && url == "" {
+			if vid := toInt(m["id"], 0); vid > 0 {
+				if vrow, found := s.queryOne("SELECT * FROM timeline_videos WHERE id=? AND deleted=0", vid); found && truthy(vrow["url"]) {
+					m["url"] = vrow["url"]
+					if !truthy(m["thumb"]) {
+						m["thumb"] = vrow["thumb"]
+					}
+					if !truthy(m["w"]) {
+						m["w"] = vrow["w"]
+					}
+					if !truthy(m["h"]) {
+						m["h"] = vrow["h"]
+					}
+					if !truthy(m["duration_ms"]) {
+						m["duration_ms"] = vrow["duration_ms"]
+					}
+					if typ == "" {
+						typ = "video"
+					}
+				}
+			}
+		}
+		url = firstNonEmpty(m, "url", "media_url", "src", "image")
+		if url == "" {
+			return nil
 		}
 		id := toStr(m["id"])
 		if id == "" {
@@ -721,6 +748,11 @@ func registerHome(s *Server) {
 		for i, m := range rawMedia {
 			if item, ok := mediaItem(m, i).(Row); ok && item != nil {
 				media = append(media, item)
+				continue
+			}
+			if mm, ok := m.(map[string]any); ok && firstNonEmpty(mm, "type", "media_type") == "video" {
+				s.fail(w, http.StatusBadRequest, "video not ready")
+				return
 			}
 		}
 		if len(media) > 9 {
@@ -2020,16 +2052,26 @@ func registerHome(s *Server) {
 	// ---- timeline: videos ----
 
 	videoJSON := func(row Row) Row {
-		ready := truthy(row["url"])
-		status := "failed"
-		var errVal any = "video has no url"
-		if ready {
+		status := toStr(row["status"])
+		if status == "" {
+			if truthy(row["url"]) {
+				status = "ready"
+			} else {
+				status = "failed"
+			}
+		}
+		if status == "uploading" && truthy(row["url"]) {
 			status = "ready"
-			errVal = nil
+		}
+		var errVal any
+		if status == "failed" {
+			errVal = "video has no url"
 		}
 		return Row{
 			"id": row["id"], "uid": row["user_id"], "author": author(row["user_id"]),
-			"status": status, "url": row["url"], "thumb": nullable(row["thumb"]),
+			"status": status, "url": nullable(row["url"]), "thumb": nullable(row["thumb"]),
+			"received": toInt(row["received"], 0), "size": toInt(row["size"], 0),
+			"w": toInt(row["w"], 0), "h": toInt(row["h"], 0),
 			"duration_ms": toInt(row["duration_ms"], 0), "caption": toStr(row["caption"]),
 			"error": errVal, "chunk_size": 1048576, "max_size": 52428800,
 			"created_at": msOf(row["created_at"]),
@@ -2074,6 +2116,11 @@ func registerHome(s *Server) {
 			fieldRule{Key: "url", MaxLen: 1000},
 			fieldRule{Key: "media_url", MaxLen: 1000},
 			fieldRule{Key: "thumb", MaxLen: 1000},
+			fieldRule{Key: "name", MaxLen: 255},
+			fieldRule{Key: "purpose", MaxLen: 50},
+			fieldRule{Key: "size", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 52428800},
+			fieldRule{Key: "w", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 100000},
+			fieldRule{Key: "h", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 100000},
 			fieldRule{Key: "duration_ms", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 600000},
 			fieldRule{Key: "caption", MaxLen: 500},
 		)
@@ -2081,21 +2128,112 @@ func registerHome(s *Server) {
 			return
 		}
 		url := firstNonEmpty(b, "url", "media_url")
-		if url == "" {
+		size := toInt(b["size"], 0)
+		if url == "" && size <= 0 {
 			s.fail(w, http.StatusBadRequest, "url required")
 			return
 		}
-		var urlArg, thumbArg any
+		var urlArg, thumbArg, wArg, hArg, purposeArg any
 		if url != "" {
 			urlArg = url
 		}
 		if truthy(b["thumb"]) {
 			thumbArg = b["thumb"]
 		}
-		res, _ := s.exec("INSERT INTO timeline_videos (user_id,url,thumb,duration_ms,caption) VALUES (?,?,?,?,?)",
-			currentUser(r).ID, urlArg, thumbArg, toInt(b["duration_ms"], 0), toStr(b["caption"]))
+		if truthy(b["w"]) {
+			wArg = toInt(b["w"], 0)
+		}
+		if truthy(b["h"]) {
+			hArg = toInt(b["h"], 0)
+		}
+		if truthy(b["purpose"]) {
+			purposeArg = toStr(b["purpose"])
+		}
+		status := "uploading"
+		if url != "" {
+			status = "ready"
+		}
+		res, _ := s.exec(`INSERT INTO timeline_videos
+			(user_id,url,thumb,duration_ms,caption,status,size,received,w,h,purpose)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+			currentUser(r).ID, urlArg, thumbArg, toInt(b["duration_ms"], 0), toStr(b["caption"]),
+			status, size, 0, wArg, hArg, purposeArg)
 		id, _ := res.LastInsertId()
 		row, _ := s.queryOne("SELECT * FROM timeline_videos WHERE id=?", id)
+		s.ok(w, Row{"data": videoJSON(row)})
+	}))
+	s.Handle("POST /timeline/videos/{id}/chunk", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		me := currentUser(r).ID
+		id := toInt(r.PathValue("id"), 0)
+		row, found := s.queryOne("SELECT * FROM timeline_videos WHERE id=? AND deleted=0", id)
+		if !found {
+			s.fail(w, http.StatusNotFound, "video not found")
+			return
+		}
+		if toInt(row["user_id"], 0) != me {
+			s.fail(w, http.StatusForbidden, "not authorized to upload this video")
+			return
+		}
+		if toStr(row["status"]) == "ready" && truthy(row["url"]) {
+			s.ok(w, Row{"data": videoJSON(row)})
+			return
+		}
+		file, tooLarge, err := extractUpload(r, "video", 2<<20)
+		if tooLarge {
+			s.fail(w, http.StatusRequestEntityTooLarge, "chunk too large")
+			return
+		}
+		if err != nil || file == nil || len(file.data) == 0 {
+			s.fail(w, http.StatusBadRequest, "chunk required")
+			return
+		}
+		size := toInt(row["size"], 0)
+		received := toInt(row["received"], 0)
+		offset := toInt(r.URL.Query().Get("offset"), -1)
+		if offset < 0 {
+			offset = received
+		}
+		if size > 0 && offset > size {
+			s.fail(w, http.StatusBadRequest, "offset out of range")
+			return
+		}
+		root := env("UPLOAD_DIR", "uploads")
+		if abs, err := filepath.Abs(root); err == nil {
+			root = abs
+		}
+		dir := filepath.Join(root, "videos")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			s.fail(w, http.StatusInternalServerError, "cannot store video")
+			return
+		}
+		tmp := filepath.Join(dir, fmt.Sprintf("tmp-%d.part", id))
+		f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			s.fail(w, http.StatusInternalServerError, "cannot store video")
+			return
+		}
+		if _, err := f.WriteAt(file.data, int64(offset)); err != nil {
+			f.Close()
+			s.fail(w, http.StatusInternalServerError, "cannot store video")
+			return
+		}
+		f.Close()
+		newReceived := offset + len(file.data)
+		if newReceived < received {
+			newReceived = received
+		}
+		if size > 0 && newReceived >= size {
+			name := fmt.Sprintf("%d-%s.mp4", id, randHexToken(6))
+			if err := os.Rename(tmp, filepath.Join(dir, name)); err != nil {
+				s.fail(w, http.StatusInternalServerError, "cannot store video")
+				return
+			}
+			fileURL := publicBase(r) + "/uploads/videos/" + name
+			_, _ = s.exec("UPDATE timeline_videos SET url=?, status='ready', received=? WHERE id=?", fileURL, newReceived, id)
+		} else {
+			_, _ = s.exec("UPDATE timeline_videos SET received=? WHERE id=?", newReceived, id)
+		}
+		row, _ = s.queryOne("SELECT * FROM timeline_videos WHERE id=?", id)
 		s.ok(w, Row{"data": videoJSON(row)})
 	}))
 	s.Handle("GET /timeline/videos/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -2119,6 +2257,11 @@ func registerHome(s *Server) {
 			return
 		}
 		_, _ = s.exec("UPDATE timeline_videos SET deleted=1 WHERE id=?", id)
+		root := env("UPLOAD_DIR", "uploads")
+		if abs, err := filepath.Abs(root); err == nil {
+			root = abs
+		}
+		_ = os.Remove(filepath.Join(root, "videos", fmt.Sprintf("tmp-%d.part", id)))
 		s.ok(w, Row{"success": true, "data": Row{"id": id, "deleted": true}})
 	}))
 
