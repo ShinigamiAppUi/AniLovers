@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -18,6 +19,8 @@ func TestGiveawayCreatePaidClaimFlow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+
+	webhook := setupFakeTripay(t, s)
 
 	// Config is public and carries the limits the app reads.
 	rr := doReq(s, "GET", "/giveaways/config", "", nil)
@@ -72,10 +75,18 @@ func TestGiveawayCreatePaidClaimFlow(t *testing.T) {
 		t.Fatalf("want GIVEAWAY_NOT_ACTIVE, got %d %s", rr.Code, rr.Body.String())
 	}
 
-	// Owner cannot claim own giveaway after it is active.
-	rr = doReq(s, "POST", fmt.Sprintf("/giveaways/%d/paid", id), "", callAuth(s, 2))
-	if rr.Code != http.StatusOK {
-		t.Fatalf("paid: %d %s", rr.Code, rr.Body.String())
+	// Wrong amount in the callback leaves the giveaway pending.
+	if code := webhook("PAID", fmt.Sprintf("GVW-%d", id), 999).Code; code != http.StatusOK {
+		t.Fatalf("mismatch webhook: %d", code)
+	}
+	rr = doReq(s, "GET", fmt.Sprintf("/giveaways/%d", id), "", callAuth(s, 2))
+	if !strings.Contains(rr.Body.String(), `"status":"pending"`) {
+		t.Fatalf("wrong amount activated giveaway: %s", rr.Body.String())
+	}
+
+	// Signed PAID callback activates the giveaway.
+	if code := webhook("PAID", fmt.Sprintf("GVW-%d", id), 3000).Code; code != http.StatusOK {
+		t.Fatalf("paid webhook: %d", code)
 	}
 	rr = doReq(s, "POST", fmt.Sprintf("/giveaways/%d/claim", id), "", callAuth(s, 2))
 	if rr.Code != http.StatusForbidden || callErrorCode(t, rr.Body.Bytes()) != "GIVEAWAY_OWN" {
@@ -165,7 +176,9 @@ func TestGiveawayCreatePaidClaimFlow(t *testing.T) {
 	if second.Data.ID == 0 {
 		t.Fatalf("second create failed: %s", rr.Body.String())
 	}
-	_ = doReq(s, "POST", fmt.Sprintf("/giveaways/%d/paid", second.Data.ID), "", callAuth(s, 2))
+	if code := webhook("PAID", fmt.Sprintf("GVW-%d", second.Data.ID), 1000).Code; code != http.StatusOK {
+		t.Fatalf("second paid webhook: %d", code)
+	}
 	rr = doReq(s, "POST", fmt.Sprintf("/giveaways/%d/claim", second.Data.ID), "", callAuth(s, 3))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("second claim: %d %s", rr.Code, rr.Body.String())

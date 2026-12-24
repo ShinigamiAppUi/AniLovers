@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -66,6 +67,7 @@ import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 data class VipUiState(
@@ -127,7 +129,21 @@ class VipViewModel(private val graph: AppGraph) : ViewModel() {
                 val invoice = graph.discoverRepository.requestInvoice(sku)
                 state = state.copy(paying = false, invoice = invoice)
             } catch (e: Exception) {
-                state = state.copy(paying = false, paymentError = e.message ?: "Pembayaran gagal.")
+                state = state.copy(paying = false, paymentError = vipPaymentError(e))
+            }
+        }
+    }
+
+    /** Reads the invoice again while the Tripay payment is still pending. */
+    fun refreshInvoice() {
+        val id = state.invoice?.id ?: return
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val fresh = graph.discoverRepository.invoice(id) ?: return@launch
+                if (state.invoice?.id == id) state = state.copy(invoice = fresh)
+            } catch (_: Exception) {
+                // Polling again on the next tick.
             }
         }
     }
@@ -156,6 +172,29 @@ private val vipBenefits = listOf(
     VipBenefit(Icons.Filled.Groups, "Buat room nonton bareng"),
 )
 
+private fun vipPaymentError(e: Throwable?): String {
+    return when (e?.message.orEmpty()) {
+        "PAYMENT_GATEWAY_NOT_CONFIGURED" -> "Pembayaran QRIS belum dikonfigurasi di server."
+        "PAYMENT_GATEWAY_ERROR" -> "Gateway pembayaran sedang bermasalah. Coba lagi nanti."
+        else -> e?.message.orEmpty().ifBlank { "Pembayaran gagal." }
+    }
+}
+
+private fun vipInvoicePending(invoice: VipInvoice): Boolean {
+    val status = invoice.status.trim().lowercase()
+    return status.isBlank() || status == "unpaid" || status == "pending"
+}
+
+private fun vipInvoiceLabel(invoice: VipInvoice): String {
+    return when (invoice.status.trim().uppercase()) {
+        "PAID" -> "Pembayaran diterima. VIP aktif."
+        "EXPIRED" -> "Pembayaran kedaluwarsa. Buat invoice baru."
+        "FAILED" -> "Pembayaran gagal. Buat invoice baru."
+        "CANCELLED", "CANCELED" -> "Invoice dibatalkan."
+        else -> "Menunggu pembayaran. Status diperiksa otomatis."
+    }
+}
+
 private fun rupiah(value: Int): String {
     val digits = value.toString()
     val out = StringBuilder()
@@ -172,6 +211,19 @@ fun VipScreen(onBack: () -> Unit) {
     val viewModel: VipViewModel = viewModel(factory = VipViewModel.factory(app.graph))
     val state = viewModel.state
     val selected = state.products.firstOrNull { it.sku == state.selectedSku }
+
+    // Poll the gateway status while the QRIS invoice is pending. The Tripay
+    // webhook marks the invoice paid and grants VIP on the server.
+    LaunchedEffect(state.invoice?.id, state.invoice?.status) {
+        val invoice = state.invoice ?: return@LaunchedEffect
+        if (!vipInvoicePending(invoice)) return@LaunchedEffect
+        while (true) {
+            delay(3000)
+            viewModel.refreshInvoice()
+            val fresh = viewModel.state.invoice ?: break
+            if (!vipInvoicePending(fresh)) break
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         DiscoverHero(
@@ -481,13 +533,14 @@ private fun InvoiceDialog(invoice: VipInvoice, onClose: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Status: ${invoice.status.ifBlank { "UNPAID" }}",
+                    text = vipInvoiceLabel(invoice),
                     color = TextMuted,
                     fontSize = 11.sp,
                 )
                 Spacer(Modifier.height(10.dp))
+                val pending = vipInvoicePending(invoice)
                 val qr = invoice.qrUrl
-                if (!qr.isNullOrBlank()) {
+                if (pending && !qr.isNullOrBlank()) {
                     Box(
                         modifier = Modifier
                             .size(200.dp)
@@ -504,7 +557,7 @@ private fun InvoiceDialog(invoice: VipInvoice, onClose: () -> Unit) {
                     }
                 } else {
                     Icon(
-                        Icons.Filled.Bolt,
+                        if (pending) Icons.Filled.Bolt else Icons.Filled.Check,
                         contentDescription = null,
                         tint = TextMuted,
                         modifier = Modifier.size(48.dp),

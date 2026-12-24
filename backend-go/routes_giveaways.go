@@ -2,7 +2,6 @@ package main
 
 import (
 	"net/http"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -439,45 +438,34 @@ func registerGiveaways(s *Server) {
 			return
 		}
 		now := time.Now().UTC()
-		expiresAt := now.Add(payWindow * time.Minute).Format("2006-01-02T15:04:05.000Z")
+		expiresAt := now.Add(payWindow * time.Minute)
+		expires := expiresAt.Format("2006-01-02T15:04:05.000Z")
 		res, err := s.exec(`INSERT INTO giveaways
 			(user_id,slots,days,claimed,status,message,target,channel,total_amount,expires_at,created_at,updated_at)
 			VALUES (?,?,?,0,'pending',?,?,?,?,?,?,?)`,
-			me, slots, days, message, target, channel, total, expiresAt, nowIso(), nowIso())
+			me, slots, days, message, target, channel, total, expires, nowIso(), nowIso())
 		if err != nil {
 			s.fail(w, http.StatusInternalServerError, "giveaway create failed")
 			return
 		}
 		id, _ := res.LastInsertId()
-		qrString := "ANIMELOVERS-GIVEAWAY:" + strconv.FormatInt(id, 10) + ":" + strconv.Itoa(total)
-		qrURL := "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" + url.QueryEscape(qrString)
-		_, _ = s.exec("UPDATE giveaways SET qr_string=?, qr_url=? WHERE id=?", qrString, qrURL, id)
+		ref := "GVW-" + strconv.FormatInt(id, 10)
+		custName, custEmail, custPhone := s.gatewayUserInfo(me)
+		charge, err := createQrisCharge(r.Context(), gatewayConfigFromEnv(), qrisChargeRequest{
+			MerchantRef: ref, SKU: "giveaway",
+			ItemName: "Giveaway VIP " + strconv.Itoa(days) + " hari x " + strconv.Itoa(slots) + " orang",
+			Amount:   total, CustomerName: custName, CustomerEmail: custEmail,
+			CustomerPhone: custPhone, ExpiresAt: expiresAt,
+		})
+		if err != nil {
+			_, _ = s.exec("DELETE FROM giveaways WHERE id=? AND status='pending'", id)
+			s.writeGatewayError(w, err)
+			return
+		}
+		_, _ = s.exec("UPDATE giveaways SET qr_string=?, qr_url=? WHERE id=?", charge.QRString, charge.QRURL, id)
 		row, _ := getGiveaway(id)
 		item := giveawayJSON(row, me)
 		s.ok(w, Row{"success": true, "data": item, "invoice": item})
-	}))
-
-	// ---- dev helper: mark pending giveaway paid so it becomes active ----
-
-	s.Handle("POST /giveaways/{id}/paid", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		me := currentUser(r).ID
-		row, found := getGiveaway(r.PathValue("id"))
-		if !found {
-			s.fail(w, http.StatusNotFound, "GIVEAWAY_NOT_FOUND")
-			return
-		}
-		if toInt(row["user_id"], 0) != me {
-			s.fail(w, http.StatusForbidden, "GIVEAWAY_FORBIDDEN")
-			return
-		}
-		if strings.ToLower(toStr(row["status"])) == "pending" {
-			now := time.Now().UTC()
-			claimExpires := now.Add(claimWindow * time.Hour).Format("2006-01-02T15:04:05.000Z")
-			_, _ = s.exec("UPDATE giveaways SET status='active', paid_at=?, claim_expires_at=?, updated_at=? WHERE id=?",
-				now.Format("2006-01-02T15:04:05.000Z"), claimExpires, nowIso(), row["id"])
-		}
-		updated, _ := getGiveaway(row["id"])
-		s.ok(w, Row{"success": true, "data": giveawayJSON(updated, me)})
 	}))
 
 	// ---- claim ----

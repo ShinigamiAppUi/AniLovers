@@ -103,6 +103,8 @@ private fun giveawayError(e: Throwable?): String {
         "GIVEAWAY_MIN_AMOUNT" -> "Total bayar masih di bawah minimal transaksi."
         "GIVEAWAY_SLOTS_RANGE" -> "Jumlah orang di luar batas."
         "GIVEAWAY_DAYS_RANGE" -> "Durasi VIP di luar batas."
+        "PAYMENT_GATEWAY_NOT_CONFIGURED" -> "Pembayaran QRIS belum dikonfigurasi di server."
+        "PAYMENT_GATEWAY_ERROR" -> "Gateway pembayaran sedang bermasalah. Coba lagi nanti."
         else -> if (code.isBlank()) "Permintaan gagal. Coba lagi." else code
     }
 }
@@ -748,6 +750,7 @@ private fun CreatedInvoice(
 ) {
     val active = giveaway.status == "active" || giveaway.status == "finished"
     val expired = giveaway.status == "expired"
+    val failed = giveaway.status == "canceled" || giveaway.status == "failed"
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -758,6 +761,7 @@ private fun CreatedInvoice(
                 text = when {
                     active -> "Giveaway aktif"
                     expired -> "Transaksi kedaluwarsa"
+                    failed -> "Pembayaran gagal"
                     else -> "Menunggu pembayaran"
                 },
                 color = TextPrimary,
@@ -769,13 +773,14 @@ private fun CreatedInvoice(
                 text = when {
                     active -> "Giveaway VIP ${giveaway.days} hari untuk ${giveaway.slots} orang sudah tayang."
                     expired -> "Batas waktu pembayaran sudah lewat. Buat transaksi baru untuk mencoba lagi."
+                    failed -> "Pembayaran ditolak atau dibatalkan. Buat transaksi baru untuk mencoba lagi."
                     else -> "Scan dengan aplikasi bank atau e-wallet apa pun. Kartu giveaway langsung tayang begitu pembayaran diterima."
                 },
                 color = TextMuted,
                 fontSize = 12.sp,
             )
         }
-        if (!active && !expired && !giveaway.qrUrl.isNullOrBlank()) {
+        if (!active && !expired && !failed && !giveaway.qrUrl.isNullOrBlank()) {
             item {
                 Box(
                     modifier = Modifier
@@ -820,7 +825,7 @@ private fun CreatedInvoice(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!active && !expired) {
+                if (!active && !expired && !failed) {
                     Button(
                         onClick = onCheck,
                         modifier = Modifier.weight(1f).height(44.dp),
@@ -835,7 +840,7 @@ private fun CreatedInvoice(
         }
         item {
             Text(
-                "Catatan: status dibayar otomatis saat pembayaran QRIS dikonfirmasi server.",
+                "Catatan: status dibayar otomatis dari webhook Tripay setelah pembayaran QRIS dikonfirmasi.",
                 color = TextMuted,
                 fontSize = 11.sp,
             )

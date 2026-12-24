@@ -946,3 +946,32 @@ ini, tetapi UI belum dicoba di perangkat atau emulator. WebView web app hanya
 diuji kompilasi. Stiker belum bisa dikirim dari composer chat/timeline (baru
 katalog). Pengguna belum bisa mengikuti series dari layar lain selain detail
 series. Halaman profil publik belum menampilkan highlight milik pengguna lain.
+
+### Pembaruan 24 Desember 2026: Tripay untuk invoice VIP dan giveaway
+
+Invoice VIP (`POST /payment/request`) dan giveaway (`POST /giveaways`) sekarang
+memakai gateway QRIS Tripay yang sama dengan border avatar, tema chat, dan VIP
+gift. Tanpa kunci Tripay, kedua endpoint membalas `503
+PAYMENT_GATEWAY_NOT_CONFIGURED`; bila Tripay menolak, `502
+PAYMENT_GATEWAY_ERROR`.
+
+| Route / perilaku | Perubahan |
+|---|---|
+| `POST /payment/request` | Membuat transaksi QRIS di Tripay dengan `merchant_ref` = id invoice (`INV-...`), lalu menyimpan `qr_string` dan `qr_url` dari Tripay. |
+| `POST /giveaways` | Membuat baris giveaway `pending`, memanggil Tripay dengan `merchant_ref` = `GVW-<id>`, lalu menyimpan QR. Bila Tripay gagal, baris `pending` dihapus. |
+| `POST /payments/webhook/tripay` | Status `PAID` pada invoice VIP menandai invoice lunas dan memberi VIP (sekali walau callback diulang). Status `PAID` pada giveaway mengaktifkan giveaway dan membuka jendela klaim 24 jam. `EXPIRED`/`FAILED` menandai invoice kedaluwarsa/dibatalkan dan giveaway kedaluwarsa/dibatalkan. Nominal tetap dicocokkan dengan nominal invoice/giveaway. |
+| `POST /payment/invoice/{id}/paid`, `POST /giveaways/{id}/paid` | Dihapus. Pembayaran hanya tercatat lewat webhook Tripay bertanda tangan. |
+
+Tes: `payment_gateway_test.go` (`TestVipInvoiceUsesTripayWebhook`) menguji
+invoice VIP lewat gateway Tripay palsu, nominal salah, callback `PAID` berulang,
+dan `EXPIRED`. `giveaways_test.go` sekarang mengaktifkan giveaway lewat webhook
+bertanda tangan. `TestQrisPurchaseRequiresGateway` ikut memeriksa invoice VIP dan
+giveaway saat kunci gateway kosong.
+
+Aplikasi Kotlin: `VipScreen` memeriksa status invoice tiap 3 detik selama
+belum lunas, menyembunyikan QR setelah lunas/kedaluwarsa, dan menampilkan pesan
+galat gateway. `GiveawayScreen` menangani status `canceled` dan pesan galat
+gateway. `GiveawayRepository.markPaid` dihapus.
+
+Yang belum: gateway asli masih diuji dengan server Tripay palsu di tes, belum
+dengan kunci sandbox/produksi; UI belum dicoba di perangkat atau emulator.

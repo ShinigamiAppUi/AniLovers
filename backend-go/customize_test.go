@@ -401,4 +401,17 @@ func TestQrisPurchaseRequiresGateway(t *testing.T) {
 	if rr.Code != http.StatusServiceUnavailable || callErrorCode(t, rr.Body.Bytes()) != "PAYMENT_GATEWAY_NOT_CONFIGURED" {
 		t.Fatalf("want PAYMENT_GATEWAY_NOT_CONFIGURED, got %d %s", rr.Code, rr.Body.String())
 	}
+	rr = doReq(s, "POST", "/payment/request", `{"product":"vip_1m"}`, callAuth(s, 1))
+	if rr.Code != http.StatusServiceUnavailable || callErrorCode(t, rr.Body.Bytes()) != "PAYMENT_GATEWAY_NOT_CONFIGURED" {
+		t.Fatalf("want PAYMENT_GATEWAY_NOT_CONFIGURED for VIP invoice, got %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doReq(s, "POST", "/giveaways", `{"slots":2,"days":3}`, callAuth(s, 1))
+	if rr.Code != http.StatusServiceUnavailable || callErrorCode(t, rr.Body.Bytes()) != "PAYMENT_GATEWAY_NOT_CONFIGURED" {
+		t.Fatalf("want PAYMENT_GATEWAY_NOT_CONFIGURED for giveaway, got %d %s", rr.Code, rr.Body.String())
+	}
+	var pending int
+	_ = s.DB.QueryRow("SELECT COUNT(*) FROM giveaways").Scan(&pending)
+	if pending != 0 {
+		t.Fatalf("failed gateway left a giveaway row: %d", pending)
+	}
 }

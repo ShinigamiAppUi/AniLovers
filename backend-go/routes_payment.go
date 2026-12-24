@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -145,21 +144,6 @@ func registerPayment(s *Server) {
 		return row
 	}
 
-	grantVip := func(userID any, sku string) any {
-		p, found := s.queryOne("SELECT * FROM payment_products WHERE sku=?", sku)
-		if !found {
-			return nil
-		}
-		cur, _ := s.queryOne("SELECT vip_until FROM users WHERE id=?", userID)
-		base := time.Now().UnixMilli()
-		if cur != nil && truthy(cur["vip_until"]) && msOf(cur["vip_until"]) > base {
-			base = msOf(cur["vip_until"])
-		}
-		until := time.UnixMilli(base + int64(toInt(p["duration_days"], 0))*24*60*60*1000).UTC().Format("2006-01-02T15:04:05.000Z")
-		_, _ = s.exec("UPDATE users SET vip=1, vip_until=? WHERE id=?", until, userID)
-		return until
-	}
-
 	// ---- products ----
 
 	s.Handle("GET /payment/products", func(w http.ResponseWriter, r *http.Request) {
@@ -205,21 +189,26 @@ func registerPayment(s *Server) {
 			s.fail(w, http.StatusBadRequest, "unknown product")
 			return
 		}
-		method := strings.TrimSpace(firstStr(b, "method", "payment_method"))
-		if method == "" {
-			method = "QRIS2"
-		}
 		randBytes := make([]byte, 3)
 		_, _ = rand.Read(randBytes)
 		id := "INV-" + strings.ToUpper(strconv.FormatInt(time.Now().UnixMilli(), 36)) + "-" + strings.ToUpper(hex.EncodeToString(randBytes))
-		expiresAt := time.Now().Add(15 * time.Minute).UTC().Format("2006-01-02T15:04:05.000Z")
-		qrString := "ANIMELOVERS:" + id + ":" + toStr(prod["price"])
-		qrURL := "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" + url.QueryEscape(qrString)
+		expiresAt := time.Now().UTC().Add(15 * time.Minute)
+		custName, custEmail, custPhone := s.gatewayUserInfo(me)
+		charge, err := createQrisCharge(r.Context(), gatewayConfigFromEnv(), qrisChargeRequest{
+			MerchantRef: id, SKU: toStr(prod["sku"]), ItemName: toStr(prod["name"]),
+			Amount: toInt(prod["price"], 0), CustomerName: custName,
+			CustomerEmail: custEmail, CustomerPhone: custPhone, ExpiresAt: expiresAt,
+		})
+		if err != nil {
+			s.writeGatewayError(w, err)
+			return
+		}
+		expires := expiresAt.Format("2006-01-02T15:04:05.000Z")
 		_, _ = s.exec(`INSERT INTO payment_invoices
 			(id,user_id,sku,name,amount,currency,status,method,qr_string,qr_url,payment_url,expires_at,created_at)
 			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			id, me, prod["sku"], prod["name"], prod["price"], defaultStr(prod["currency"], "IDR"),
-			"pending", method, qrString, qrURL, qrURL, expiresAt, nowIso())
+			"pending", "QRIS", charge.QRString, charge.QRURL, charge.QRURL, expires, nowIso())
 		row, _ := getInvoice(id)
 		inv := invoiceJSON(row)
 		s.ok(w, Row{"success": true, "data": inv, "invoice": inv})
@@ -247,19 +236,6 @@ func registerPayment(s *Server) {
 		if toStr(row["status"]) == "pending" {
 			_, _ = s.exec("UPDATE payment_invoices SET status=? WHERE id=?", "cancelled", row["id"])
 		}
-		updated, _ := getInvoice(toStr(row["id"]))
-		s.ok(w, Row{"success": true, "data": invoiceJSON(updated)})
-	}))
-
-	// Dev helper: mark an invoice as paid so polling ends.
-	s.Handle("POST /payment/invoice/{id}/paid", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		row, found := getInvoice(r.PathValue("id"))
-		if !found {
-			s.fail(w, http.StatusNotFound, "invoice not found")
-			return
-		}
-		_, _ = s.exec("UPDATE payment_invoices SET status=?, paid_at=? WHERE id=?", "paid", nowIso(), row["id"])
-		grantVip(currentUser(r).ID, toStr(row["sku"]))
 		updated, _ := getInvoice(toStr(row["id"]))
 		s.ok(w, Row{"success": true, "data": invoiceJSON(updated)})
 	}))
@@ -305,7 +281,7 @@ func registerPayment(s *Server) {
 			}})
 			return
 		}
-		until := grantVip(me, sku)
+		until := s.grantVipForSku(me, sku)
 		var purchaseID any
 		if hasExisting {
 			_, _ = s.exec("UPDATE iap_purchases SET status=?, credited=1, credited_at=? WHERE id=?", "verified", nowIso(), existing["id"])

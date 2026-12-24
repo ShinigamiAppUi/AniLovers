@@ -49,6 +49,17 @@ Episode diunduh dari layar tonton, masuk antrian, lalu bisa diputar lewat
 `OfflinePlayerScreen` tanpa internet. File tersimpan di folder aplikasi
 lewat `OfflineStore`.
 
+## Pembayaran QRIS
+
+Invoice VIP (`payment/request`), giveaway, border avatar, tema chat, dan VIP
+gift dibuat lewat Tripay. Aplikasi memeriksa status invoice berkala, dan
+status berubah otomatis dari webhook `POST payments/webhook/tripay`.
+
+Server butuh variabel `TRIPAY_API_KEY`, `TRIPAY_PRIVATE_KEY`,
+`TRIPAY_MERCHANT_CODE`, dan `PUBLIC_BASE_URL` (atau `PAYMENT_CALLBACK_URL`).
+Tanpa kunci itu, endpoint pembayaran membalas `503
+PAYMENT_GATEWAY_NOT_CONFIGURED`.
+
 ## Bottom bar
 
 Gayanya diambil dari `itsmechinmoy/Dantotsu` (`res/layout/item_navbar.xml`):
@@ -111,6 +122,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Login | `POST auth/login`, `POST auth/refresh` |
 | Splash / Profil | `GET users/profile` |
 | Beranda | `GET histories?page=0&limit=20`, `GET home/cards`, `GET genres`, `GET characters`, `GET home-banners` |
+| Webhook pembayaran | `POST payments/webhook/tripay` |
 | Pencarian | `GET search?q=&page=&limit=`, `GET search/users?q=` |
 | Riwayat pencarian | `GET/POST/DELETE users/search-history` |
 | Rekomendasi | `GET series`, `GET series/ongoing`, `GET series/trending`, `GET series/movie`, `GET series/recommendation` |
@@ -120,7 +132,8 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Komentar | `GET komentar`, `POST komentar`, `POST komentar/{id}/react` |
 | Pesan / teman | `GET messages`, `GET friends`, `GET search/users` (tambah teman) |
 | Voice / panggilan | `GET voice/rooms`, `GET calls`, `POST calls` |
-| VIP | `GET payment/products`, `POST payment/request` |
+| VIP | `GET payment/products`, `POST payment/request`, `GET payment/invoice/{id}` |
+| Giveaway | `POST giveaways`, `GET giveaways/{id}` |
 | Customize | `GET avatar-frames`, `GET users/theme-preferences`, `GET users/bg-komentar` |
 
 Semua waktu timeline adalah epoch milidetik. `created_at` di model timeline

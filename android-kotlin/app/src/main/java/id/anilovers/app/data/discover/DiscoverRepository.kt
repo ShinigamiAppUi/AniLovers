@@ -52,6 +52,16 @@ class DiscoverRepository(
         return response.data ?: response.invoice
     }
 
+    /** Reads one VIP invoice, used to poll the Tripay status until it is paid. */
+    suspend fun invoice(id: String): VipInvoice? {
+        val response = api.get(
+            "payment/invoice/$id",
+            store.currentToken(),
+            VipInvoiceResponse.serializer(),
+        )
+        return response.data ?: response.invoice
+    }
+
     suspend fun voiceRooms(): List<VoiceRoom> =
         api.get("voice/rooms", store.currentToken(), VoiceRoomsResponse.serializer()).data.channels
 

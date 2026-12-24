@@ -16,17 +16,18 @@ import (
 	"time"
 )
 
-// QRIS payment gateway (Tripay closed payment) for avatar frames, chat themes
-// and VIP gifts.
+// QRIS payment gateway (Tripay closed payment) for avatar frames, chat themes,
+// VIP gifts, VIP invoices and giveaways.
 //
 // Flow:
-//  1. The app calls the purchase endpoint. The server creates a Tripay closed
-//     payment transaction with method QRIS and stores the QR in the purchase row.
+//  1. The app calls the purchase endpoint (or POST /payment/request for VIP and
+//     POST /giveaways for a giveaway). The server creates a Tripay closed
+//     payment transaction with method QRIS and stores the QR in the row.
 //  2. The user scans the QR with any bank or e-wallet app.
 //  3. Tripay sends POST /payments/webhook/tripay with X-Callback-Signature
 //     (HMAC-SHA256 of the raw body with the private key) and X-Callback-Event
-//     "payment_status". The webhook marks the purchase paid and, for a VIP gift,
-//     sends the VIP and the notification.
+//     "payment_status". The webhook marks the row paid and grants the VIP or
+//     activates the giveaway.
 //
 // Environment:
 //
@@ -258,9 +259,91 @@ func (s *Server) grantVipGiftOnce(row Row) bool {
 	return true
 }
 
+// grantVipForSku extends one user's VIP by the duration of a payment_products
+// row. It returns the new vip_until value, or nil when the SKU is unknown.
+func (s *Server) grantVipForSku(userID any, sku string) any {
+	p, found := s.queryOne("SELECT * FROM payment_products WHERE sku=?", sku)
+	if !found {
+		return nil
+	}
+	cur, _ := s.queryOne("SELECT vip_until FROM users WHERE id=?", userID)
+	base := time.Now().UnixMilli()
+	if cur != nil && truthy(cur["vip_until"]) && msOf(cur["vip_until"]) > base {
+		base = msOf(cur["vip_until"])
+	}
+	until := time.UnixMilli(base + int64(toInt(p["duration_days"], 0))*24*60*60*1000).UTC().Format("2006-01-02T15:04:05.000Z")
+	_, _ = s.exec("UPDATE users SET vip=1, vip_until=? WHERE id=?", until, userID)
+	return until
+}
+
+// markInvoicePaidOnce marks one VIP invoice paid and grants the VIP period.
+// The conditional UPDATE makes a repeated callback a no-op.
+func (s *Server) markInvoicePaidOnce(row Row) bool {
+	res, err := s.exec(
+		"UPDATE payment_invoices SET status='paid', paid_at=? WHERE id=? AND status!='paid'",
+		time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), row["id"])
+	if err != nil {
+		return false
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false
+	}
+	s.grantVipForSku(row["user_id"], toStr(row["sku"]))
+	return true
+}
+
+// activateGiveawayOnce moves a paid giveaway from pending to active and opens
+// the 24-hour claim window. A repeated callback does nothing.
+func (s *Server) activateGiveawayOnce(row Row) bool {
+	now := time.Now().UTC()
+	res, err := s.exec(
+		"UPDATE giveaways SET status='active', paid_at=?, claim_expires_at=?, updated_at=? WHERE id=? AND status='pending'",
+		now.Format("2006-01-02T15:04:05.000Z"),
+		now.Add(24*time.Hour).Format("2006-01-02T15:04:05.000Z"), nowIso(), row["id"])
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n > 0
+}
+
 // applyGatewayStatus marks one purchase row paid, expired or failed. It returns
-// found=true when merchant_ref belongs to that purchase table.
+// found=true when merchant_ref belongs to a known purchase, invoice or giveaway.
 func (s *Server) applyGatewayStatus(status string, merchantRef string, amount int) bool {
+	// Giveaways use the deterministic merchant_ref GVW-<id>.
+	if strings.HasPrefix(merchantRef, "GVW-") {
+		row, found := s.queryOne("SELECT * FROM giveaways WHERE id=?", strings.TrimPrefix(merchantRef, "GVW-"))
+		if !found {
+			return false
+		}
+		if amount > 0 && amount != toInt(row["total_amount"], 0) {
+			return true
+		}
+		switch status {
+		case "PAID":
+			s.activateGiveawayOnce(row)
+		case "EXPIRED":
+			_, _ = s.exec("UPDATE giveaways SET status='expired', updated_at=? WHERE id=? AND status='pending'", nowIso(), row["id"])
+		case "FAILED":
+			_, _ = s.exec("UPDATE giveaways SET status='canceled', updated_at=? WHERE id=? AND status='pending'", nowIso(), row["id"])
+		}
+		return true
+	}
+	// VIP invoices use the invoice id as merchant_ref.
+	if row, found := s.queryOne("SELECT * FROM payment_invoices WHERE id=?", merchantRef); found {
+		if amount > 0 && amount != toInt(row["amount"], 0) {
+			return true
+		}
+		switch status {
+		case "PAID":
+			s.markInvoicePaidOnce(row)
+		case "EXPIRED":
+			_, _ = s.exec("UPDATE payment_invoices SET status='expired' WHERE id=? AND status='pending'", row["id"])
+		case "FAILED":
+			_, _ = s.exec("UPDATE payment_invoices SET status='cancelled' WHERE id=? AND status='pending'", row["id"])
+		}
+		return true
+	}
 	tables := []string{"avatar_frame_purchases", "theme_preference_purchases", "vip_gifts"}
 	for _, table := range tables {
 		row, found := s.queryOne("SELECT * FROM "+table+" WHERE reference=?", merchantRef)

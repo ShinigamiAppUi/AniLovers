@@ -54,8 +54,6 @@ class GiveawayRepository(
     }
 
     /** Dev helper: marks a pending giveaway paid so it becomes active. */
-    suspend fun markPaid(id: Int): GiveawayInfo =
-        api.postEmpty("giveaways/$id/paid", store.currentToken(), GiveawayResponse.serializer()).data
 }
 
 @kotlinx.serialization.Serializable
