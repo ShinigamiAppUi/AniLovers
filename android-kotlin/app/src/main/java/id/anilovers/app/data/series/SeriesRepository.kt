@@ -39,6 +39,29 @@ class SeriesRepository(
         return rows.sortedBy { it.number }
     }
 
+    /** Series followed by the signed-in user, with their details. */
+    suspend fun subscriptions(): List<SeriesSubscription> = api.get(
+        "users/series-subscriptions",
+        store.currentToken(),
+        SeriesSubscriptionsResponse.serializer(),
+    ).data.items
+
+    suspend fun subscribe(seriesId: Int, notify: Boolean = true): SeriesSubscription? = api.put(
+        "users/series-subscriptions/$seriesId",
+        SubscriptionNotifyBody(notify = notify),
+        SubscriptionNotifyBody.serializer(),
+        store.currentToken(),
+        SeriesSubscriptionResponse.serializer(),
+    ).data
+
+    suspend fun unsubscribe(seriesId: Int) {
+        api.delete(
+            "users/series-subscriptions/$seriesId",
+            store.currentToken(),
+            SubscriptionDeleteResponse.serializer(),
+        )
+    }
+
     private suspend fun fetch(path: String): List<SeriesItem> {
         val response = api.get(path, store.currentToken(), SeriesListResponse.serializer())
         return if (response.data.isNotEmpty()) response.data else response.series

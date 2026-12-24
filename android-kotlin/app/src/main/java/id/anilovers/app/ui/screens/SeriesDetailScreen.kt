@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.ViewList
@@ -87,6 +89,10 @@ data class SeriesDetailUiState(
     val expanded: Boolean = false,
     /** Episode section in grid mode instead of list mode. */
     val grid: Boolean = false,
+    /** Series is in GET users/series-subscriptions. */
+    val followed: Boolean = false,
+    val followBusy: Boolean = false,
+    val followMessage: String? = null,
 )
 
 /**
@@ -118,6 +124,9 @@ class SeriesDetailViewModel(
             val pin = runCatching { graph.pinRepository.list() }
                 .getOrNull()
                 ?.firstOrNull { it.seriesId == seriesId }
+            val followed = runCatching { graph.seriesRepository.subscriptions() }
+                .getOrNull()
+                ?.any { it.seriesId == seriesId } ?: false
             state = SeriesDetailUiState(
                 loading = false,
                 error = if (series == null) "Series tidak bisa dimuat." else null,
@@ -126,8 +135,32 @@ class SeriesDetailViewModel(
                 history = history,
                 pinned = pin != null,
                 pinId = pin?.id ?: 0,
+                followed = followed,
             )
         }
+    }
+
+    fun toggleFollow() {
+        val current = state
+        if (current.followBusy) return
+        state = current.copy(followBusy = true, followMessage = null)
+        viewModelScope.launch {
+            try {
+                if (current.followed) {
+                    graph.seriesRepository.unsubscribe(seriesId)
+                    state = state.copy(followBusy = false, followed = false, followMessage = "Berhenti mengikuti series ini.")
+                } else {
+                    graph.seriesRepository.subscribe(seriesId)
+                    state = state.copy(followBusy = false, followed = true, followMessage = "Series diikuti. Kamu akan diberi tahu saat episode baru tayang.")
+                }
+            } catch (e: Exception) {
+                state = state.copy(followBusy = false, followMessage = "Gagal mengikuti series. Coba lagi.")
+            }
+        }
+    }
+
+    fun clearFollowMessage() {
+        state = state.copy(followMessage = null)
     }
 
     fun toggleSave() {
@@ -175,12 +208,22 @@ fun SeriesDetailScreen(
         factory = SeriesDetailViewModel.factory(app.graph, seriesId),
     )
     val state = viewModel.state
+    val context = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(state.followMessage) {
+        state.followMessage?.let {
+            android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
+            viewModel.clearFollowMessage()
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         DetailHeader(
             pinned = state.pinned,
+            followed = state.followed,
+            followBusy = state.followBusy,
             onBack = onBack,
             onToggleSave = viewModel::toggleSave,
+            onToggleFollow = viewModel::toggleFollow,
             onOpenNotifications = onOpenNotifications,
         )
 
@@ -267,8 +310,11 @@ fun SeriesDetailScreen(
 @Composable
 private fun DetailHeader(
     pinned: Boolean,
+    followed: Boolean,
+    followBusy: Boolean,
     onBack: () -> Unit,
     onToggleSave: () -> Unit,
+    onToggleFollow: () -> Unit,
     onOpenNotifications: () -> Unit,
 ) {
     Row(
@@ -301,7 +347,22 @@ private fun DetailHeader(
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(if (followed) BrandPurple.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f))
+                .clickable(enabled = !followBusy) { onToggleFollow() }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Icon(
+                imageVector = if (followed) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
+                contentDescription = if (followed) "Berhenti mengikuti series" else "Ikuti series",
+                tint = if (followed) BrandPurple else TextPrimary,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
         CircleIcon(Icons.Filled.Notifications, "Notifikasi", onClick = onOpenNotifications)
     }
 }

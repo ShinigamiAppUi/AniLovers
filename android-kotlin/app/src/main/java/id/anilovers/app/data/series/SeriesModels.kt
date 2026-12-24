@@ -57,3 +57,42 @@ data class SeriesListResponse(
     val data: List<SeriesItem> = emptyList(),
     val series: List<SeriesItem> = emptyList(),
 )
+
+@Serializable
+data class SeriesSubscription(
+    @SerialName("series_id") val seriesId: Int = 0,
+    val title: String = "",
+    val cover: String? = null,
+    val status: String = "",
+    val type: String = "",
+    val notify: Boolean = true,
+    @SerialName("created_at") val createdAt: Long = 0,
+)
+
+@Serializable
+data class SeriesSubscriptionsData(
+    val items: List<SeriesSubscription> = emptyList(),
+    val total: Int = 0,
+)
+
+@Serializable
+data class SeriesSubscriptionsResponse(
+    val ok: Boolean = false,
+    val data: SeriesSubscriptionsData = SeriesSubscriptionsData(),
+)
+
+@Serializable
+data class SeriesSubscriptionResponse(
+    val ok: Boolean = false,
+    val data: SeriesSubscription? = null,
+)
+
+@Serializable
+data class SubscriptionNotifyBody(
+    val notify: Boolean = true,
+)
+
+@Serializable
+data class SubscriptionDeleteResponse(
+    val ok: Boolean = false,
+)

@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -227,26 +228,74 @@ func registerGiveaways(s *Server) {
 	// ---- top donors ----
 
 	s.Handle("GET /giveaways/top", func(w http.ResponseWriter, r *http.Request) {
-		limit := toInt(r.URL.Query().Get("limit"), 20)
+		q := r.URL.Query()
+		limit := toInt(q.Get("limit"), 20)
 		if limit < 1 {
 			limit = 1
 		}
 		if limit > 100 {
 			limit = 100
 		}
-		rows, _ := s.query(`SELECT user_id, SUM(days * slots) AS total_vip_days,
-			SUM(total_amount) AS total_amount, COUNT(*) AS total_giveaways
-			FROM giveaways WHERE status != 'pending'
-			GROUP BY user_id ORDER BY total_vip_days DESC, user_id ASC LIMIT ?`, limit)
-		items := []Row{}
+		// period or days limits the leaderboard to recent giveaways:
+		// `period=7d|30d|all` or `days=7|30|0` (0 / all = all time).
+		days := toInt(q.Get("days"), 0)
+		if period := strings.ToLower(strings.TrimSpace(q.Get("period"))); period != "" && days == 0 {
+			period = strings.TrimSuffix(period, "d")
+			if period != "all" {
+				days = toInt(period, 0)
+			}
+		}
+		if days < 0 {
+			days = 0
+		}
+		rows, _ := s.query(`SELECT user_id, days, slots, total_amount, created_at
+			FROM giveaways WHERE status != 'pending' AND status != 'canceled'`)
+		cutoff := int64(0)
+		if days > 0 {
+			cutoff = time.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
+		}
+		type donor struct {
+			uid, vipDays, amount, count int
+		}
+		byUser := map[int]*donor{}
+		order := []int{}
 		for _, row := range rows {
-			p := person(row["user_id"])
+			if cutoff > 0 && msOf(row["created_at"]) < cutoff {
+				continue
+			}
+			uid := toInt(row["user_id"], 0)
+			d, ok := byUser[uid]
+			if !ok {
+				d = &donor{uid: uid}
+				byUser[uid] = d
+				order = append(order, uid)
+			}
+			d.vipDays += toInt(row["days"], 1) * toInt(row["slots"], 1)
+			d.amount += toInt(row["total_amount"], 0)
+			d.count++
+		}
+		donors := make([]*donor, 0, len(byUser))
+		for _, uid := range order {
+			donors = append(donors, byUser[uid])
+		}
+		sort.Slice(donors, func(i, j int) bool {
+			if donors[i].vipDays != donors[j].vipDays {
+				return donors[i].vipDays > donors[j].vipDays
+			}
+			return donors[i].uid < donors[j].uid
+		})
+		if len(donors) > limit {
+			donors = donors[:limit]
+		}
+		items := []Row{}
+		for _, d := range donors {
+			p := person(d.uid)
 			if len(p) == 0 {
 				continue
 			}
-			p["total_vip_days"] = toInt(row["total_vip_days"], 0)
-			p["total_amount"] = toInt(row["total_amount"], 0)
-			p["total_giveaways"] = toInt(row["total_giveaways"], 0)
+			p["total_vip_days"] = d.vipDays
+			p["total_amount"] = d.amount
+			p["total_giveaways"] = d.count
 			items = append(items, p)
 		}
 		s.list(w, items)
@@ -488,7 +537,7 @@ func registerGiveaways(s *Server) {
 		_, _ = s.exec(`INSERT INTO notifications (user_id,notification_type,category,title,text,uid_sender,associated_id,created_at)
 			VALUES (?,?,?,?,?,?,?,?)`,
 			row["user_id"], "giveaway_claimed", "giveaway", "Giveaway diklaim",
-			"Giveaway VIP " + strconv.Itoa(days) + " hari milikmu sudah diklaim.", me, row["id"], nowIso())
+			"Giveaway VIP "+strconv.Itoa(days)+" hari milikmu sudah diklaim.", me, row["id"], nowIso())
 		updated, _ := getGiveaway(row["id"])
 		item := giveawayJSON(updated, me)
 		item["vip_expired_after"] = until

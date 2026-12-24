@@ -116,7 +116,7 @@ data class TimelineUiState(
     val storyBar: StoryBar = StoryBar(),
 )
 
-class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
+class TimelineViewModel(private val graph: AppGraph, initialSaved: Boolean = false) : ViewModel() {
 
     var state by mutableStateOf(TimelineUiState())
         private set
@@ -124,7 +124,7 @@ class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
     private var tab: String = "all"
 
     init {
-        load("all")
+        if (initialSaved) loadSaved() else load("all")
     }
 
     fun load(nextTab: String = tab) {
@@ -328,16 +328,23 @@ class TimelineViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     companion object {
-        fun factory(graph: AppGraph) = viewModelFactory {
-            initializer { TimelineViewModel(graph) }
+        fun factory(graph: AppGraph, initialSaved: Boolean = false) = viewModelFactory {
+            initializer { TimelineViewModel(graph, initialSaved) }
         }
     }
 }
 
 @Composable
-fun TimelineScreen(onOpenProfile: (Int) -> Unit = {}) {
+fun TimelineScreen(
+    onOpenProfile: (Int) -> Unit = {},
+    initialSaved: Boolean = false,
+    onBack: (() -> Unit)? = null,
+) {
     val app = LocalContext.current.applicationContext as AniLoversApp
-    val viewModel: TimelineViewModel = viewModel(factory = TimelineViewModel.factory(app.graph))
+    val viewModel: TimelineViewModel = viewModel(
+        key = if (initialSaved) "timeline-saved" else "timeline",
+        factory = TimelineViewModel.factory(app.graph, initialSaved),
+    )
     val state = viewModel.state
     var friendsOnly by rememberSaveable { mutableStateOf(false) }
     var showComposer by rememberSaveable { mutableStateOf(false) }
@@ -441,7 +448,7 @@ fun TimelineScreen(onOpenProfile: (Int) -> Unit = {}) {
                 CircleIcon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     "Kembali",
-                    onClick = { viewModel.load(if (friendsOnly) "friends" else "all") },
+                    onClick = { if (onBack != null) onBack() else viewModel.load(if (friendsOnly) "friends" else "all") },
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(

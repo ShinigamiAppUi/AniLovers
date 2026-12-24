@@ -184,6 +184,7 @@ func main() {
 	registerModeration(s)
 	registerCustomize(s)
 	registerPaymentWebhook(s)
+	registerExtras(s)
 	registerStickerPacks(s)
 	registerSupport(s)
 	registerFamilies(s)

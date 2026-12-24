@@ -80,16 +80,27 @@ data class StoryViewerUiState(
 class StoryViewerViewModel(
     private val graph: AppGraph,
     private val ownerUid: Int,
+    private val preset: List<StoryFeedItem>? = null,
 ) : ViewModel() {
 
     var state by mutableStateOf(StoryViewerUiState())
         private set
 
     init {
-        load()
+        if (preset != null) {
+            state = StoryViewerUiState(loading = false, stories = preset, index = 0)
+            markSeen()
+        } else {
+            load()
+        }
     }
 
     fun load() {
+        if (preset != null) {
+            state = state.copy(loading = false, error = null, stories = preset, index = 0, actionError = null)
+            markSeen()
+            return
+        }
         state = state.copy(loading = true, error = null, actionError = null)
         viewModelScope.launch {
             try {
@@ -209,19 +220,24 @@ class StoryViewerViewModel(
     }
 
     companion object {
-        fun factory(graph: AppGraph, ownerUid: Int) = viewModelFactory {
-            initializer { StoryViewerViewModel(graph, ownerUid) }
+        fun factory(graph: AppGraph, ownerUid: Int, preset: List<StoryFeedItem>? = null) = viewModelFactory {
+            initializer { StoryViewerViewModel(graph, ownerUid, preset) }
         }
     }
 }
 
-/** Full-screen story reel for one user. */
+/** Full-screen story reel for one user, or for archive/highlight items. */
 @Composable
-fun StoryViewerScreen(ownerUid: Int, onBack: () -> Unit) {
+fun StoryViewerScreen(
+    ownerUid: Int,
+    onBack: () -> Unit,
+    initialItems: List<StoryFeedItem>? = null,
+    viewerKey: String = "",
+) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: StoryViewerViewModel = viewModel(
-        key = "story-viewer-$ownerUid",
-        factory = StoryViewerViewModel.factory(app.graph, ownerUid),
+        key = "story-viewer-$ownerUid-$viewerKey-${initialItems?.size ?: 0}",
+        factory = StoryViewerViewModel.factory(app.graph, ownerUid, initialItems),
     )
     val state = viewModel.state
     val item = state.stories.getOrNull(state.index)

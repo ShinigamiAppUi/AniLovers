@@ -76,6 +76,65 @@ class StoryRepository(
         )
     }
 
+    /** Own stories, including expired ones, for the archive screen. */
+    suspend fun archive(limit: Int = 30, before: Int = 0): List<Story> {
+        val path = if (before > 0) "timeline/stories/archive?limit=$limit&before=$before" else "timeline/stories/archive?limit=$limit"
+        return api.get(
+            path,
+            store.currentToken(),
+            StoryArchiveResponse.serializer(),
+        ).data.items
+    }
+
+    /** Highlights shown on one profile. */
+    suspend fun highlights(uid: Int): List<StoryHighlight> = api.get(
+        "timeline/users/$uid/highlights",
+        store.currentToken(),
+        StoryHighlightListResponse.serializer(),
+    ).data.items
+
+    /** Highlights of the signed-in user. */
+    suspend fun myHighlights(): List<StoryHighlight> = api.get(
+        "timeline/highlights",
+        store.currentToken(),
+        StoryHighlightListResponse.serializer(),
+    ).data.items
+
+    suspend fun highlight(id: Int): StoryHighlightDetail? = api.get(
+        "timeline/highlights/$id",
+        store.currentToken(),
+        StoryHighlightDetailResponse.serializer(),
+    ).data
+
+    suspend fun createHighlight(title: String, storyIds: List<Int>): StoryHighlight? = api.post(
+        "timeline/highlights",
+        HighlightCreateBody(title = title, storyIds = storyIds),
+        HighlightCreateBody.serializer(),
+        store.currentToken(),
+        StoryHighlightResponse.serializer(),
+    ).data
+
+    suspend fun updateHighlight(
+        id: Int,
+        title: String? = null,
+        addStoryIds: List<Int>? = null,
+        removeStoryIds: List<Int>? = null,
+    ): StoryHighlight? = api.put(
+        "timeline/highlights/$id",
+        HighlightUpdateBody(title = title, addStoryIds = addStoryIds, removeStoryIds = removeStoryIds),
+        HighlightUpdateBody.serializer(),
+        store.currentToken(),
+        StoryHighlightResponse.serializer(),
+    ).data
+
+    suspend fun deleteHighlight(id: Int) {
+        api.delete(
+            "timeline/highlights/$id",
+            store.currentToken(),
+            StoryOkResponse.serializer(),
+        )
+    }
+
     /** Uploads one image file and returns its public URL. */
     suspend fun uploadImage(bytes: ByteArray, filename: String, mime: String): String {
         val response = api.upload(

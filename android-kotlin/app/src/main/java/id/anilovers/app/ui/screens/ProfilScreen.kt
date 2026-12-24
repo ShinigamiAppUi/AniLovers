@@ -25,6 +25,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Web
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.Call
@@ -107,6 +113,13 @@ fun ProfilScreen(
     onOpenFrames: () -> Unit = {},
     onOpenThemes: () -> Unit = {},
     onOpenCommentStyle: () -> Unit = {},
+    onOpenStickers: () -> Unit = {},
+    onOpenStoryArchive: () -> Unit = {},
+    onOpenSaved: () -> Unit = {},
+    onOpenBlocked: () -> Unit = {},
+    onOpenTopDonatur: () -> Unit = {},
+    onOpenFollowed: () -> Unit = {},
+    onOpenWebApp: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val scope = rememberCoroutineScope()
@@ -364,14 +377,7 @@ fun ProfilScreen(
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MenuCard(
-                MenuEntry("Stiker saya", "Buat & atur stiker untuk chat dan story", Icons.Filled.EmojiEmotions, Color(0xFFB388FF)) {
-                    comingSoon = MenuEntry(
-                        "Stiker saya",
-                        "Stiker untuk chat dan story belum tersedia di aplikasi ini.",
-                        Icons.Filled.EmojiEmotions,
-                        Color(0xFFB388FF),
-                    ) {}
-                },
+                MenuEntry("Stiker", "Katalog stiker untuk chat dan story", Icons.Filled.EmojiEmotions, Color(0xFFB388FF), onOpenStickers),
                 modifier = Modifier.weight(1f),
             )
             MenuCard(
@@ -428,6 +434,42 @@ fun ProfilScreen(
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.weight(1f))
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        SectionLabel("Pendukung")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MenuCard(
+                MenuEntry("Arsip Story", "Story lama & highlight yang kamu simpan", Icons.Filled.History, Color(0xFF7BD5F5), onOpenStoryArchive),
+                modifier = Modifier.weight(1f),
+            )
+            MenuCard(
+                MenuEntry("Postingan Tersimpan", "Postingan timeline yang kamu simpan", Icons.Filled.Bookmark, Color(0xFF8B7BFF), onOpenSaved),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MenuCard(
+                MenuEntry("Akun Diblokir", "Daftar akun yang kamu blokir", Icons.Filled.Block, Color(0xFFFF8A80), onOpenBlocked),
+                modifier = Modifier.weight(1f),
+            )
+            MenuCard(
+                MenuEntry("Top Donatur VIP", "Leaderboard pemberi giveaway VIP", Icons.Filled.EmojiEvents, Color(0xFFFFC24B), onOpenTopDonatur),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MenuCard(
+                MenuEntry("Series Diikuti", "Series yang kamu ikuti & episode baru", Icons.Filled.NotificationsActive, Color(0xFF3ED6A5), onOpenFollowed),
+                modifier = Modifier.weight(1f),
+            )
+            MenuCard(
+                MenuEntry("Web App", "Buka web app dengan akun AnimeLovers", Icons.Filled.Web, Color(0xFF4FC3F7), onOpenWebApp),
+                modifier = Modifier.weight(1f),
+            )
         }
 
         Spacer(Modifier.height(22.dp))

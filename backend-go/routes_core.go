@@ -460,9 +460,6 @@ func registerCore(s *Server) {
 	s.Handle("GET /users/leveling/ledger", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		s.ok(w, Row{"data": []Row{}})
 	}))
-	s.Handle("GET /users/series-subscriptions", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": []Row{}})
-	}))
 
 	// Rekap Aktivitas: watch history, genre and activity counts for one period.
 	s.Handle("GET /users/recap", s.authed(func(w http.ResponseWriter, r *http.Request) {

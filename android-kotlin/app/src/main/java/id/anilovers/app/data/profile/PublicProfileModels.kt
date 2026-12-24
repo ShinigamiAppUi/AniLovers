@@ -62,3 +62,23 @@ data class BlockBody(val uid: Int)
 
 @Serializable
 data class SimpleOkResponse(val ok: Boolean = false)
+
+@Serializable
+data class BlockedUser(
+    val uid: Int = 0,
+    val name: String = "",
+    val photo: String? = null,
+    @SerialName("created_at") val createdAt: Long = 0,
+)
+
+@Serializable
+data class BlockedUsersData(
+    val items: List<BlockedUser> = emptyList(),
+    val total: Int = 0,
+)
+
+@Serializable
+data class BlockedUsersResponse(
+    val ok: Boolean = false,
+    val data: BlockedUsersData = BlockedUsersData(),
+)

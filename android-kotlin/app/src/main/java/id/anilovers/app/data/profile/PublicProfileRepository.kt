@@ -27,4 +27,11 @@ class PublicProfileRepository(
     suspend fun unblock(uid: Int) {
         api.delete("blocks/$uid", store.currentToken(), SimpleOkResponse.serializer())
     }
+
+    /** GET blocks: accounts blocked by the signed-in user. */
+    suspend fun blocked(): List<BlockedUser> = api.get(
+        "blocks",
+        store.currentToken(),
+        BlockedUsersResponse.serializer(),
+    ).data.items
 }

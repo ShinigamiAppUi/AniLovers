@@ -1702,15 +1702,63 @@ func registerHome(s *Server) {
 	// ---- timeline: highlights ----
 
 	highlightJSON := func(row Row) Row {
-		countRow, _ := s.queryOne("SELECT COUNT(*) AS n FROM timeline_highlights h JOIN timeline_stories s ON s.user_id=h.user_id WHERE h.id=?", row["id"])
+		countRow, _ := s.queryOne("SELECT COUNT(*) AS n FROM timeline_highlight_stories hs JOIN timeline_stories st ON st.id=hs.story_id AND st.deleted=0 WHERE hs.highlight_id=?", row["id"])
 		title := toStr(row["title"])
 		if title == "" {
 			title = "Highlight"
 		}
+		cover := nullable(row["cover"])
+		if cover == nil {
+			if st, found := s.queryOne(`SELECT COALESCE(NULLIF(st.media_url,''), NULLIF(st.thumb_url,'')) AS media
+				FROM timeline_highlight_stories hs JOIN timeline_stories st ON st.id=hs.story_id AND st.deleted=0
+				WHERE hs.highlight_id=? ORDER BY hs.id ASC LIMIT 1`, row["id"]); found && truthy(st["media"]) {
+				cover = nullable(st["media"])
+			}
+		}
 		return Row{
-			"id": row["id"], "title": title, "cover": nullable(row["cover"]),
+			"id": row["id"], "title": title, "cover": cover,
 			"count": toInt(countRow["n"], 0), "updated_at": msOf(row["created_at"]),
 		}
+	}
+	// linkHighlightStories stores story ids that belong to the user.
+	linkHighlightStories := func(highlightID, ownerID int, ids []int) int {
+		added := 0
+		for _, sid := range ids {
+			if sid <= 0 {
+				continue
+			}
+			if _, found := s.queryOne("SELECT id FROM timeline_stories WHERE id=? AND user_id=? AND deleted=0", sid, ownerID); !found {
+				continue
+			}
+			res, err := s.exec("INSERT OR IGNORE INTO timeline_highlight_stories (highlight_id,story_id,created_at) VALUES (?,?,?)", highlightID, sid, nowIso())
+			if err == nil {
+				if n, _ := res.RowsAffected(); n > 0 {
+					added++
+				}
+			}
+		}
+		return added
+	}
+	storyIDList := func(v any) ([]int, bool) {
+		arr, ok := v.([]any)
+		if !ok {
+			if v == nil {
+				return nil, true
+			}
+			return nil, false
+		}
+		if len(arr) > 100 {
+			return nil, false
+		}
+		out := make([]int, 0, len(arr))
+		for _, item := range arr {
+			id := toInt(item, 0)
+			if id <= 0 {
+				return nil, false
+			}
+			out = append(out, id)
+		}
+		return out, true
 	}
 	highlightsFor := func(uid int) []Row {
 		out := []Row{}
@@ -1737,36 +1785,110 @@ func registerHome(s *Server) {
 		s.ok(w, Row{"data": Row{"items": highlightsFor(uid)}})
 	})
 	s.Handle("POST /timeline/highlights", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		me := currentUser(r).ID
 		b, valid := s.validFields(w, r,
 			fieldRule{Key: "title", MaxLen: 50},
 			fieldRule{Key: "cover", MaxLen: 1000},
 			fieldRule{Key: "cover_url", MaxLen: 1000},
+			fieldRule{Key: "story_ids", Type: "array", MaxItems: 100},
 		)
 		if !valid {
 			return
 		}
-		title := toStr(b["title"])
+		title := strings.TrimSpace(toStr(b["title"]))
 		if title == "" {
 			title = "Highlight"
+		}
+		storyIDs, ok := storyIDList(b["story_ids"])
+		if !ok {
+			s.fail(w, http.StatusBadRequest, "story_ids must be a list of positive ids")
+			return
 		}
 		cover := firstNonEmpty(b, "cover", "cover_url")
 		var coverArg any
 		if cover != "" {
 			coverArg = cover
 		}
-		res, _ := s.exec("INSERT INTO timeline_highlights (user_id,title,cover) VALUES (?,?,?)", currentUser(r).ID, title, coverArg)
+		res, _ := s.exec("INSERT INTO timeline_highlights (user_id,title,cover) VALUES (?,?,?)", me, title, coverArg)
 		id, _ := res.LastInsertId()
+		linkHighlightStories(int(id), me, storyIDs)
 		row, _ := s.queryOne("SELECT * FROM timeline_highlights WHERE id=?", id)
-		s.ok(w, Row{"data": highlightJSON(row)})
+		s.ok(w, Row{"success": true, "data": highlightJSON(row)})
 	}))
+	updateHighlight := func(w http.ResponseWriter, r *http.Request) {
+		me := currentUser(r).ID
+		id := toInt(r.PathValue("id"), 0)
+		row, found := s.queryOne("SELECT * FROM timeline_highlights WHERE id=? AND deleted=0", id)
+		if !found {
+			s.fail(w, http.StatusNotFound, "highlight not found")
+			return
+		}
+		if toInt(row["user_id"], 0) != me {
+			s.fail(w, http.StatusForbidden, "not authorized to edit this highlight")
+			return
+		}
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "title", MaxLen: 50},
+			fieldRule{Key: "cover", MaxLen: 1000},
+			fieldRule{Key: "add_story_ids", Type: "array", MaxItems: 100},
+			fieldRule{Key: "remove_story_ids", Type: "array", MaxItems: 100},
+			fieldRule{Key: "story_ids", Type: "array", MaxItems: 100},
+		)
+		if !valid {
+			return
+		}
+		if title := strings.TrimSpace(toStr(b["title"])); title != "" {
+			_, _ = s.exec("UPDATE timeline_highlights SET title=? WHERE id=?", title, id)
+		}
+		if cover := strings.TrimSpace(toStr(b["cover"])); cover != "" {
+			_, _ = s.exec("UPDATE timeline_highlights SET cover=? WHERE id=?", cover, id)
+		}
+		if raw, ok := b["story_ids"]; ok {
+			ids, validIDs := storyIDList(raw)
+			if !validIDs {
+				s.fail(w, http.StatusBadRequest, "story_ids must be a list of positive ids")
+				return
+			}
+			_, _ = s.exec("DELETE FROM timeline_highlight_stories WHERE highlight_id=?", id)
+			linkHighlightStories(id, me, ids)
+		}
+		if raw, ok := b["add_story_ids"]; ok {
+			ids, validIDs := storyIDList(raw)
+			if !validIDs {
+				s.fail(w, http.StatusBadRequest, "add_story_ids must be a list of positive ids")
+				return
+			}
+			linkHighlightStories(id, me, ids)
+		}
+		if raw, ok := b["remove_story_ids"]; ok {
+			ids, validIDs := storyIDList(raw)
+			if !validIDs {
+				s.fail(w, http.StatusBadRequest, "remove_story_ids must be a list of positive ids")
+				return
+			}
+			for _, sid := range ids {
+				_, _ = s.exec("DELETE FROM timeline_highlight_stories WHERE highlight_id=? AND story_id=?", id, sid)
+			}
+		}
+		fresh, _ := s.queryOne("SELECT * FROM timeline_highlights WHERE id=?", id)
+		s.ok(w, Row{"success": true, "data": highlightJSON(fresh)})
+	}
+	s.Handle("PUT /timeline/highlights/{id}", s.authed(updateHighlight))
+	s.Handle("PATCH /timeline/highlights/{id}", s.authed(updateHighlight))
 	s.Handle("GET /timeline/highlights/{id}", func(w http.ResponseWriter, r *http.Request) {
-		row, found := s.queryOne("SELECT * FROM timeline_highlights WHERE id=? AND deleted=0", toInt(r.PathValue("id"), 0))
+		hid := toInt(r.PathValue("id"), 0)
+		row, found := s.queryOne("SELECT * FROM timeline_highlights WHERE id=? AND deleted=0", hid)
 		if !found {
 			s.fail(w, http.StatusNotFound, "highlight not found")
 			return
 		}
 		viewer := s.optionalUser(r)
-		rows, _ := s.query("SELECT "+storyColumns+" FROM timeline_stories WHERE user_id=? AND deleted=0 ORDER BY id DESC", row["user_id"])
+		rows, _ := s.query("SELECT s."+strings.ReplaceAll(storyColumns, ",", ",s.")+
+			" FROM timeline_highlight_stories hs JOIN timeline_stories s ON s.id=hs.story_id AND s.deleted=0 WHERE hs.highlight_id=? ORDER BY hs.id ASC", hid)
+		if len(rows) == 0 {
+			// Older highlights made before story_ids were stored show all stories.
+			rows, _ = s.query("SELECT "+storyColumns+" FROM timeline_stories WHERE user_id=? AND deleted=0 ORDER BY id DESC", row["user_id"])
+		}
 		stories := []Row{}
 		for _, srow := range rows {
 			stories = append(stories, storyJSON(srow, viewer))
@@ -1788,6 +1910,7 @@ func registerHome(s *Server) {
 			return
 		}
 		_, _ = s.exec("UPDATE timeline_highlights SET deleted=1 WHERE id=?", id)
+		_, _ = s.exec("DELETE FROM timeline_highlight_stories WHERE highlight_id=?", id)
 		s.ok(w, Row{"success": true, "data": Row{"id": id, "deleted": true}})
 	}))
 

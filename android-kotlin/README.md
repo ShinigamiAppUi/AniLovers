@@ -17,8 +17,8 @@ tangkapan layar Anime Lovers V3.
 | Tab Rekomendasi | daftar `GET series`, tab Jadwal dan Nobar masih kosong |
 | Tab Timeline | feed `GET timeline/feed`, filter Semua/Teman |
 | Tab Koleksi | tampilan kosong, belum ada data |
-| Tab Profil | profil, menu sosial, keluar |
-| Composer, komentar, chat, voice, IAP | belum |
+| Tab Profil | profil, menu sosial, layar pendukung (arsip story, stiker, diblokir, tersimpan, top donatur, series diikuti, web app), keluar |
+| Composer, komentar, chat, voice, IAP | ada (lihat layar di `ui/screens/`) |
 
 Tab mengikuti aplikasi asli: Beranda, Rekomendasi, Timeline, Koleksi, Profil.
 

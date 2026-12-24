@@ -47,8 +47,11 @@ class GiveawayRepository(
     suspend fun claimers(id: Int): List<GiveawayClaimer> =
         api.get("giveaways/$id/claims", store.currentToken(), GiveawayClaimerListRaw.serializer()).data
 
-    suspend fun top(): List<GiveawayTopDonor> =
-        api.get("giveaways/top", store.currentToken(), GiveawayTopListResponse.serializer()).data
+    /** Donor leaderboard. days = 7, 30, or 0 for all time. */
+    suspend fun top(days: Int = 0): List<GiveawayTopDonor> {
+        val path = if (days > 0) "giveaways/top?days=$days" else "giveaways/top"
+        return api.get(path, store.currentToken(), GiveawayTopListResponse.serializer()).data
+    }
 
     /** Dev helper: marks a pending giveaway paid so it becomes active. */
     suspend fun markPaid(id: Int): GiveawayInfo =

@@ -863,3 +863,86 @@ menampilkan bingkai avatar atau gaya komentar pengguna lain; aplikasi Kotlin bel
 memakai tema chat aktif untuk bubble di layar Pesan/Obrolan; UI belum dicoba di
 perangkat atau emulator.
 
+
+
+### Pembaruan 24 Desember 2026: Layar pendukung V3
+
+Sumber kontrak: `flutter-app/src/services/story_service.dart`,
+`sticker_service.dart`, `series_subscription_service.dart`,
+`web_app_service.dart`, `giveaway_service.dart`, halaman
+`story_archive_page.dart`, `followed_series_page.dart`,
+`blocked_users_page.dart`, `saved_posts_page.dart`, `top_donatur_page.dart`,
+`web_app_page.dart`, dan route Node lama `backend-anime/src/routes/home.js`.
+
+Hasil audit aplikasi asli:
+
+- **Arsip & highlight**: `GET timeline/stories/archive?limit=&before=`,
+  highlight lewat `timeline/highlights` (GET/POST), `PUT`/`DELETE`
+  `timeline/highlights/{id}`. Aplikasi asli mengirim `story_ids` saat membuat
+  highlight dan `add_story_ids`/`remove_story_ids` saat mengubahnya.
+- **Stiker**: `GET sticker-packs` dan `GET sticker-packs/{id}/items` (sudah ada).
+- **Pengguna diblokir**: `GET blocks`, `POST blocks`, `DELETE blocks/{uid}`
+  (sudah ada; aplikasi belum punya layarnya).
+- **Postingan tersimpan**: `GET timeline/saved` (sudah ada, aplikasi sudah punya
+  mode Tersimpan di Timeline tetapi belum punya menu/jalur sendiri).
+- **Leaderboard donatur**: `GET giveaways/top` dengan periode 7 hari, 30 hari,
+  atau semua waktu. Backend lama belum menyaring periode.
+- **Series yang diikuti**: `GET users/series-subscriptions`,
+  `PUT/DELETE users/series-subscriptions/{series_id}`. Di backend lama route GET
+  hanya mengembalikan daftar kosong dan belum ada tabel.
+- **Web app**: `GET webapps/{id}/token` (Bearer) lalu URL dibuka dengan
+  `al_token=<token>` di fragmen (atau `&` bila URL sudah punya `?`), setelah
+  dialog izin yang menyebut data yang diterima web app. Backend lama belum punya
+  route webapp.
+
+Perubahan backend `backend-go/` (sekarang **305 route**, naik dari 296):
+
+| Perubahan | Keterangan |
+|---|---|
+| `POST timeline/highlights` | Menerima `story_ids`; hanya story milik sendiri yang ditautkan. |
+| `PUT`/`PATCH timeline/highlights/{id}` | Menerima `title`, `story_ids`, `add_story_ids`, `remove_story_ids`; hanya pemilik. |
+| `GET timeline/highlights/{id}` | Mengembalikan story yang tertaut di highlight (highlight lama tanpa tautan tetap menampilkan semua story). `count` dihitung dari tautan. |
+| `GET users/series-subscriptions` | Daftar series diikuti dengan judul, cover, status, tipe, `notify`, `created_at`. |
+| `PUT`/`POST users/series-subscriptions/{series_id}` | Upsert langganan; `SERIES_NOT_FOUND` bila series tidak ada. |
+| `DELETE users/series-subscriptions/{series_id}` | Berhenti mengikuti. |
+| `GET giveaways/top?days=7\|30\|0` atau `?period=7d\|30d\|all` | Menyaring giveaway berdasarkan `created_at` sebelum menjumlahkan. |
+| `GET webapps`, `GET webapps/{id}` | Daftar web app aktif dan detailnya. |
+| `GET`/`POST webapps/{id}/token` | Token acak 64 karakter, berlaku 600 detik, disimpan di `webapp_tokens`; respons berisi `slug, name, url, allowed_hosts, orientation, scopes, token, expires_in`. |
+| `GET blocks` | Tidak diubah. |
+
+Tabel baru: `timeline_highlight_stories`, `series_subscriptions`, `webapps`,
+`webapp_tokens`. Satu web app contoh (`slug anilovers-web`) diisi saat tabel
+`webapps` kosong; URL-nya bisa diganti lewat `WEBAPP_DEFAULT_URL` atau baris di
+tabel. Tes baru `extras_test.go`: `TestHighlightStoriesFlow`,
+`TestSeriesSubscriptionsFlow`, `TestWebAppsFlow`, `TestGiveawayTopPeriodFilter`.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `StoryArchiveScreen`: daftar highlight + grid arsip story (jumlah penonton,
+  label Aktif/Arsip, tanggal), mode pilih story untuk membuat highlight, hapus
+  highlight, dan pemutar story arsip/highlight lewat `StoryViewerScreen`
+  (`initialItems`).
+- `StickerScreen`: pilih paket stiker lalu lihat grid stiker.
+- `BlockedUsersScreen`: daftar akun diblokir dan tombol buka blokir dengan
+  konfirmasi.
+- `TimelineScreen` mendapat mode `initialSaved` + tombol kembali, dipakai menu
+  "Postingan Tersimpan".
+- `TopDonaturScreen`: tab 7 hari / 30 hari / semua waktu, podium 3 besar dan
+  daftar peringkat; bisa dibuka dari menu Profil dan dari riwayat Giveaway.
+- `FollowedSeriesScreen`: daftar series diikuti, berhenti mengikuti dan "Ikuti
+  lagi"; tombol ikuti/berhenti ikuti juga ditambahkan di header
+  `SeriesDetailScreen`.
+- `WebAppScreen`: daftar web app, dialog izin berisi data yang diterima, lalu
+  WebView dengan URL + `al_token`; persetujuan disimpan per slug.
+- Menu baru di Profil bagian "Pendukung": Arsip Story, Postingan Tersimpan,
+  Akun Diblokir, Top Donatur VIP, Series Diikuti, Web App; menu "Stiker saya"
+  yang tadinya "segera hadir" diganti menjadi "Stiker".
+- Repositori baru: `StickerRepository`, `WebAppRepository`; tambahan metode di
+  `StoryRepository`, `PublicProfileRepository`, `SeriesRepository`, dan
+  `GiveawayRepository`.
+
+Yang belum diverifikasi: build Gradle dan `go test` dijalankan di lingkungan
+ini, tetapi UI belum dicoba di perangkat atau emulator. WebView web app hanya
+diuji kompilasi. Stiker belum bisa dikirim dari composer chat/timeline (baru
+katalog). Pengguna belum bisa mengikuti series dari layar lain selain detail
+series. Halaman profil publik belum menampilkan highlight milik pengguna lain.

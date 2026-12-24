@@ -89,9 +89,9 @@ func TestGiveawayCreatePaidClaimFlow(t *testing.T) {
 	}
 	var claimed struct {
 		Data struct {
-			Claimed        int    `json:"claimed"`
-			ClaimedByMe    bool   `json:"claimed_by_me"`
-			Status         string `json:"status"`
+			Claimed         int    `json:"claimed"`
+			ClaimedByMe     bool   `json:"claimed_by_me"`
+			Status          string `json:"status"`
 			VipExpiredAfter string `json:"vip_expired_after"`
 		} `json:"data"`
 	}

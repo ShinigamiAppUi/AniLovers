@@ -215,7 +215,7 @@ private val CardFill = Color.White.copy(alpha = 0.055f)
 private val CardStroke = Color.White.copy(alpha = 0.07f)
 
 @Composable
-fun GiveawayScreen(onBack: () -> Unit) {
+fun GiveawayScreen(onBack: () -> Unit, onOpenTopDonatur: () -> Unit = {}) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: GiveawayViewModel = viewModel(factory = GiveawayViewModel.factory(app.graph))
     val state = viewModel.state
@@ -286,6 +286,7 @@ fun GiveawayScreen(onBack: () -> Unit) {
                     top = state.top,
                     onOpenCreate = { tab = 2 },
                     onRefresh = viewModel::refresh,
+                    onOpenTopDonatur = onOpenTopDonatur,
                 )
                 else -> CreateTab(
                     config = state.config,
@@ -472,6 +473,7 @@ private fun HistoryTab(
     top: List<GiveawayTopDonor>,
     onOpenCreate: () -> Unit,
     onRefresh: () -> Unit,
+    onOpenTopDonatur: () -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -518,7 +520,13 @@ private fun HistoryTab(
         }
         if (top.isNotEmpty()) {
             item { Spacer(Modifier.height(6.dp)) }
-            item { SectionLabel("Top donatur giveaway") }
+            item {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Top donatur giveaway", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onOpenTopDonatur) { Text("Peringkat lengkap") }
+                }
+            }
             items(top, key = { "top-${it.uid}" }) { donor ->
                 Row(
                     modifier = Modifier

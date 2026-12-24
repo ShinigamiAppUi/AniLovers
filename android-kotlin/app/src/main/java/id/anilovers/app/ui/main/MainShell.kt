@@ -45,6 +45,12 @@ import id.anilovers.app.data.offline.DownloadedEpisode
 import id.anilovers.app.ui.components.GradientBackground
 import id.anilovers.app.ui.screens.AnimeListScreen
 import id.anilovers.app.ui.screens.BerandaScreen
+import id.anilovers.app.ui.screens.WebAppScreen
+import id.anilovers.app.ui.screens.FollowedSeriesScreen
+import id.anilovers.app.ui.screens.TopDonaturScreen
+import id.anilovers.app.ui.screens.BlockedUsersScreen
+import id.anilovers.app.ui.screens.StickerScreen
+import id.anilovers.app.ui.screens.StoryArchiveScreen
 import id.anilovers.app.ui.screens.CallScreen
 import id.anilovers.app.ui.screens.CallViewModel
 import id.anilovers.app.ui.screens.CallsScreen
@@ -296,7 +302,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 return@GradientBackground
             }
             "giveaway" -> {
-                GiveawayScreen(onBack = { route = "" })
+                GiveawayScreen(onBack = { route = "" }, onOpenTopDonatur = { route = "top-donatur" })
                 return@GradientBackground
             }
             "friends" -> {
@@ -331,6 +337,38 @@ fun MainShell(onLoggedOut: () -> Unit) {
             }
             "gaya-komentar" -> {
                 CommentStyleScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
+            "stiker" -> {
+                StickerScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
+            "diblokir" -> {
+                BlockedUsersScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
+            "tersimpan" -> {
+                TimelineScreen(
+                    onOpenProfile = { uid -> profileUid = uid },
+                    initialSaved = true,
+                    onBack = { route = "" },
+                )
+                return@GradientBackground
+            }
+            "top-donatur" -> {
+                TopDonaturScreen(onBack = { route = "" }, onOpenProfile = { uid -> profileUid = uid })
+                return@GradientBackground
+            }
+            "series-diikuti" -> {
+                FollowedSeriesScreen(onBack = { route = "" }, onOpenSeries = { detailSeries = it })
+                return@GradientBackground
+            }
+            "webapp" -> {
+                WebAppScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
+            "arsip-story" -> {
+                StoryArchiveScreen(onBack = { route = "" })
                 return@GradientBackground
             }
         }
@@ -390,6 +428,13 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenFrames = { route = "border-avatar" },
                         onOpenThemes = { route = "tema" },
                         onOpenCommentStyle = { route = "gaya-komentar" },
+                        onOpenStickers = { route = "stiker" },
+                        onOpenStoryArchive = { route = "arsip-story" },
+                        onOpenSaved = { route = "tersimpan" },
+                        onOpenBlocked = { route = "diblokir" },
+                        onOpenTopDonatur = { route = "top-donatur" },
+                        onOpenFollowed = { route = "series-diikuti" },
+                        onOpenWebApp = { route = "webapp" },
                     )
                 }
                 ChatBubbleButton(

@@ -68,6 +68,7 @@ data class GiveawayTopDonor(
     val vip: Boolean = false,
     @SerialName("total_vip_days") val totalVipDays: Int = 0,
     @SerialName("total_amount") val totalAmount: Int = 0,
+    @SerialName("total_giveaways") val totalGiveaways: Int = 0,
 )
 
 @Serializable

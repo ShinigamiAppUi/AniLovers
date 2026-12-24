@@ -858,3 +858,39 @@ CREATE TABLE vip_gifts (
   expires_at TEXT,
   created_at TEXT
 );
+
+CREATE TABLE timeline_highlight_stories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  highlight_id INTEGER NOT NULL,
+  story_id INTEGER NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  UNIQUE (highlight_id, story_id)
+);
+CREATE TABLE series_subscriptions (
+  user_id INTEGER NOT NULL,
+  series_id INTEGER NOT NULL,
+  notify INTEGER DEFAULT 1,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, series_id)
+);
+CREATE TABLE webapps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug TEXT UNIQUE,
+  name TEXT,
+  url TEXT,
+  icon_url TEXT,
+  description TEXT,
+  allowed_hosts TEXT,
+  orientation TEXT DEFAULT 'portrait',
+  scopes TEXT,
+  is_active INTEGER DEFAULT 1,
+  created_at TEXT
+);
+CREATE TABLE webapp_tokens (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  webapp_id INTEGER NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_at TEXT
+);

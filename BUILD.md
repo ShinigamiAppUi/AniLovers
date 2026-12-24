@@ -52,6 +52,10 @@ with HMAC-SHA256 of the raw body using `TRIPAY_PRIVATE_KEY`
 signature and amount match. Without the Tripay keys, purchase endpoints reply
 `503 PAYMENT_GATEWAY_NOT_CONFIGURED`.
 
+Web apps (`GET /webapps`, `GET /webapps/{id}/token`) are stored in the `webapps`
+table. A fresh database gets one demo entry that points to `https://example.com`;
+set `WEBAPP_DEFAULT_URL` before the first start or edit the table to change it.
+
 Optional data fetch and import (all in Go, no Node or Python needed):
 
 ```bash

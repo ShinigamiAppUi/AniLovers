@@ -25,6 +25,8 @@ import id.anilovers.app.data.offline.DownloadManager
 import id.anilovers.app.data.offline.DownloadQueue
 import id.anilovers.app.data.offline.OfflineStore
 import id.anilovers.app.data.series.SeriesRepository
+import id.anilovers.app.data.stickers.StickerRepository
+import id.anilovers.app.data.webapp.WebAppRepository
 import id.anilovers.app.data.support.SupportRepository
 import id.anilovers.app.data.timeline.StoryRepository
 import id.anilovers.app.data.timeline.TimelineRepository
@@ -59,6 +61,8 @@ class AppGraph(context: Context) {
     val giveawayRepository = GiveawayRepository(api, tokenStore)
     val moderationRepository = ModerationRepository(api, tokenStore)
     val customizeRepository = CustomizeRepository(api, tokenStore)
+    val stickerRepository = StickerRepository(api, tokenStore)
+    val webAppRepository = WebAppRepository(api, tokenStore)
 }
 
 class AniLoversApp : Application() {
