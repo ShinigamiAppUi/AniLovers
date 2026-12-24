@@ -53,6 +53,7 @@ import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.theme.BrandPurple
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val FrameCard = Color.White.copy(alpha = 0.055f)
@@ -89,6 +90,24 @@ fun AvatarFrameScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { load() }
+
+    // Poll the gateway status while the QRIS invoice is pending. The Tripay
+    // webhook marks the purchase paid; the app only reads the status.
+    LaunchedEffect(purchase?.reference, purchase?.status) {
+        val inv = purchase ?: return@LaunchedEffect
+        if (inv.status != "pending") return@LaunchedEffect
+        while (purchase?.status == "pending") {
+            delay(3000)
+            val fresh = runCatching {
+                app.graph.customizeRepository.framePurchaseStatus(inv.reference)
+            }.getOrNull() ?: continue
+            purchase = fresh
+            if (fresh.status == "paid") {
+                message = "Border sudah jadi milikmu."
+                refreshFrames()
+            }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -275,30 +294,23 @@ fun AvatarFrameScreen(onBack: () -> Unit) {
                         text = when (invoice.status) {
                             "paid" -> "PAID"
                             "expired" -> "EXPIRED"
+                            "failed" -> "FAILED"
                             else -> "PENDING"
                         },
                         color = TextMuted,
                         fontSize = 11.sp,
                     )
+                    if (!paid && !expired) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("Status pembayaran dicek otomatis.", color = TextMuted, fontSize = 11.sp)
+                    }
                 }
             },
             confirmButton = {
-                if (!paid && !expired) {
-                    TextButton(onClick = {
-                        scope.launch {
-                            try {
-                                purchase = app.graph.customizeRepository.markFramePaid(invoice.reference)
-                            } catch (e: Exception) {
-                                message = customizeError(e, "Gagal memeriksa pembayaran.")
-                            }
-                        }
-                    }) { Text("Sudah bayar") }
-                } else {
-                    TextButton(onClick = {
-                        purchase = null
-                        if (paid) refreshFrames()
-                    }) { Text("Tutup") }
-                }
+                TextButton(onClick = {
+                    purchase = null
+                    if (paid) refreshFrames()
+                }) { Text("Tutup (pembayaran tetap diproses)") }
             },
             dismissButton = {
                 if (!paid && !expired) {

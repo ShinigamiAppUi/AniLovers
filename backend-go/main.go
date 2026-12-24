@@ -46,6 +46,7 @@ type ctxKey string
 
 const userCtxKey ctxKey = "user"
 const bodyCtxKey ctxKey = "body"
+const rawBodyCtxKey ctxKey = "rawBody"
 
 type authUser struct {
 	ID       int
@@ -182,6 +183,7 @@ func main() {
 	registerGiveaways(s)
 	registerModeration(s)
 	registerCustomize(s)
+	registerPaymentWebhook(s)
 	registerStickerPacks(s)
 	registerSupport(s)
 	registerFamilies(s)
@@ -321,6 +323,7 @@ func (s *Server) validRequest(w http.ResponseWriter, r *http.Request) (*http.Req
 			parsed = b
 		}
 		ctx := context.WithValue(r.Context(), bodyCtxKey, parsed)
+		ctx = context.WithValue(ctx, rawBodyCtxKey, raw)
 		r = r.WithContext(ctx)
 	}
 	return r, true
@@ -594,6 +597,17 @@ func (s *Server) body(r *http.Request) Row {
 }
 
 // parseBodyBytes parses a JSON body (or a JSON string sent as text/plain) into a map.
+// rawBody returns the exact request body kept by validRequest. Used to verify
+// payment gateway webhook signatures.
+func rawBody(r *http.Request) []byte {
+	if v := r.Context().Value(rawBodyCtxKey); v != nil {
+		if b, ok := v.([]byte); ok {
+			return b
+		}
+	}
+	return nil
+}
+
 func parseBodyBytes(raw []byte) (Row, error) {
 	trim := strings.TrimSpace(string(raw))
 	if trim == "" {

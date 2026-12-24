@@ -47,6 +47,7 @@ import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.Danger
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Hadiahkan VIP: pilih level dan durasi, bayar QRIS, lalu VIP langsung aktif. */
@@ -83,6 +84,24 @@ fun VipGiftDialog(
     val current = invoice
     val paid = current?.status == "paid"
     val expired = current?.status == "expired"
+
+    // Poll the gateway status while the QRIS invoice is pending. The Tripay
+    // webhook marks the gift paid and sends the VIP; the app only reads status.
+    LaunchedEffect(current?.id, current?.status) {
+        val inv = current ?: return@LaunchedEffect
+        if (inv.status != "pending") return@LaunchedEffect
+        while (invoice?.status == "pending") {
+            delay(3000)
+            val fresh = runCatching {
+                app.graph.customizeRepository.vipGift(inv.id)
+            }.getOrNull() ?: continue
+            invoice = fresh
+            if (fresh.status == "paid") {
+                error = null
+                break
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = { if (!busy) { if (paid) onSent(); onDismiss() } },
@@ -206,16 +225,7 @@ fun VipGiftDialog(
                     else Text("Bayar dengan QRIS")
                 }
                 paid || expired -> TextButton(onClick = { if (paid) onSent(); onDismiss() }) { Text("Tutup") }
-                else -> TextButton(onClick = {
-                    val inv = current ?: return@TextButton
-                    scope.launch {
-                        try {
-                            invoice = app.graph.customizeRepository.markVipGiftPaid(inv.id)
-                        } catch (e: Exception) {
-                            error = customizeError(e, "Gagal memeriksa pembayaran.")
-                        }
-                    }
-                }) { Text("Sudah bayar") }
+                else -> TextButton(onClick = { if (!busy) onDismiss() }) { Text("Tutup (pembayaran tetap diproses)") }
             }
         },
         dismissButton = {

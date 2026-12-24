@@ -782,8 +782,9 @@ Kontrak aplikasi asli yang ditemukan:
   VIP I-III x durasi 1/3/6 bulan), `POST vip-gifts` (`recipient_uid, product_key,
   message`), `GET vip-gifts/{id}` (status `pending`/`paid`/`expired` + QRIS).
 
-Perubahan backend `backend-go/` (24 route di `routes_customize.go`, menggantikan 6
-stub lama; total sekarang 298 route):
+Perubahan backend `backend-go/` (21 route di `routes_customize.go` setelah route
+alat uji `/paid` dihapus, menggantikan 6 stub lama, ditambah 1 route webhook di
+`payment_gateway.go`; total sekarang 296 route):
 
 | Route | Kegunaan |
 |---|---|
@@ -793,18 +794,15 @@ stub lama; total sekarang 298 route):
 | `GET avatar-frames` | Daftar border dengan status `unlocked`/`equipped`/`can_buy` sesuai pemilik. |
 | `POST avatar-frames/{id}/purchase` | Invoice QRIS `pending`, kode galat `FRAME_NOT_FOUND`, `FRAME_ALREADY_OWNED`, `FRAME_NOT_PURCHASABLE`. |
 | `GET avatar-frames/purchases/{ref}` | Status pembayaran border. |
-| `POST avatar-frames/purchases/{ref}/paid` | Alat uji: tandai lunas, border terbuka. |
 | `POST avatar-frames/{id}/equip`, `DELETE avatar-frames/equip` | Pasang/lepas border (`FRAME_LOCKED` bila belum terbuka). |
 | `GET theme-preferences?type=chat` | Daftar tema dengan `owned`, `equipped`, `can_buy`, `can_claim`. |
 | `POST theme-preferences/{id}/purchase` | Invoice QRIS tema (`THEME_ALREADY_OWNED`, `THEME_NOT_PURCHASABLE`). |
 | `GET theme-preferences/purchases/{ref}` | Status pembayaran tema. |
-| `POST theme-preferences/purchases/{ref}/paid` | Alat uji: tandai lunas. |
 | `POST theme-preferences/{id}/claim` | Klaim tema `free`/`limited` (`THEME_NOT_CLAIMABLE`). |
 | `GET/PUT users/theme-preferences` | Baca/pasang tema aktif (`THEME_NOT_OWNED` bila belum punya). |
 | `GET vip-gifts/recipient/{uid}` | Profil penerima, `can_gift`, dan daftar paket VIP. |
 | `POST vip-gifts` | Invoice QRIS hadiah VIP (`VIP_GIFT_SELF`, `RECIPIENT_NOT_FOUND`, `RECIPIENT_BLOCKED`, `INVALID_PRODUCT_KEY`). |
 | `GET vip-gifts/{id}` | Status hadiah (`pending`/`paid`/`expired`). |
-| `POST vip-gifts/{id}/paid` | Alat uji: tandai lunas, perpanjang `vip_until` penerima dan kirim notifikasi. |
 
 `PUT users/profile` sekarang mencatat riwayat nama, menolak nama yang dipakai
 pengguna lain, dan menegakkan masa tunggu ganti nama (30 hari, VIP 7 hari) dengan
@@ -830,9 +828,38 @@ Aplikasi Kotlin menambah `data/customize/CustomizeModels.kt` dan
   `ProfilScreen.kt` sudah dihapus.
 - `VipGiftDialog`: hadiah VIP dari profil pengguna lain (menu "Hadiahkan VIP").
 
-Yang belum: pembayaran QRIS border, tema, dan VIP gift belum terhubung ke gateway
-asli (status lunas hanya lewat route alat uji `/paid`, sama seperti giveaway);
-profil publik dan komponen komentar belum menampilkan bingkai avatar atau gaya
-komentar pengguna lain; aplikasi Kotlin belum memakai tema chat aktif untuk bubble
-di layar Pesan/Obrolan; UI belum dicoba di perangkat atau emulator.
+### Pembaruan 24 Desember 2026: Webhook QRIS Tripay
+
+Pembayaran QRIS border avatar, tema chat, dan VIP gift sekarang memakai gateway
+Tripay (closed payment). Route alat uji `/paid` untuk ketiganya dihapus.
+
+- Konfigurasi lewat variabel lingkungan: `TRIPAY_API_KEY`, `TRIPAY_PRIVATE_KEY`,
+  `TRIPAY_MERCHANT_CODE`, `TRIPAY_MODE` (`sandbox` bawaan atau `production`),
+  `TRIPAY_API_BASE` (opsional), `TRIPAY_QRIS_CHANNEL` (bawaan `QRIS`), dan
+  `PAYMENT_CALLBACK_URL` atau `PUBLIC_BASE_URL` untuk URL callback.
+- `POST avatar-frames/{id}/purchase`, `POST theme-preferences/{id}/purchase`, dan
+  `POST vip-gifts` membuat transaksi QRIS di Tripay dengan signature
+  `HMAC-SHA256(merchant_code + merchant_ref + amount, private_key)`, lalu menyimpan
+  `qr_string` dan `qr_url` dari Tripay. Bila kunci belum diatur, server membalas
+  `503 PAYMENT_GATEWAY_NOT_CONFIGURED`; bila Tripay gagal, `502 PAYMENT_GATEWAY_ERROR`.
+- `POST /payments/webhook/tripay` memverifikasi header `X-Callback-Signature`
+  (HMAC-SHA256 body mentah dengan `TRIPAY_PRIVATE_KEY`) dan `X-Callback-Event:
+  payment_status`. Status `PAID` menandai pembelian `paid` (dan mengirim VIP serta
+  notifikasi untuk VIP gift, hanya sekali walau callback dikirim ulang); `EXPIRED`
+  dan `FAILED` menandai invoice kedaluwarsa/gagal. Nominal callback dicocokkan
+  dengan nominal invoice. Signature salah ditolak `401`, `merchant_ref` tidak
+  dikenal ditolak `404`.
+- Aplikasi Kotlin menghapus tombol "Sudah bayar" dan memeriksa status invoice tiap
+  3 detik selama masih `pending`. Dialog bisa ditutup dengan "Tutup (pembayaran
+  tetap diproses)".
+- Tes: `TestProfileCustomizationFlow` memakai gateway Tripay palsu dan webhook
+  bertanda tangan; `TestQrisPurchaseRequiresGateway` menguji penolakan bila kunci
+  gateway kosong.
+
+Yang belum: gateway asli belum dicoba dengan kunci Tripay sandbox/produksi dari
+lingkungan ini (hanya diuji terhadap server Tripay palsu di tes); halaman invoice
+VIP dan giveaway masih memakai QR lokal; profil publik dan komponen komentar belum
+menampilkan bingkai avatar atau gaya komentar pengguna lain; aplikasi Kotlin belum
+memakai tema chat aktif untuk bubble di layar Pesan/Obrolan; UI belum dicoba di
+perangkat atau emulator.
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,53 @@ func TestProfileCustomizationFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	me := callAuth(s, 1)
+
+	// Fake Tripay API: verifies the create-transaction signature and answers
+	// with a QR. The webhook below is the only way a purchase becomes paid.
+	fakeTripay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/transaction/create" || r.Method != http.MethodPost {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer test-api-key" {
+			http.Error(w, "bad auth", http.StatusUnauthorized)
+			return
+		}
+		_ = r.ParseForm()
+		ref := r.Form.Get("merchant_ref")
+		amount := r.Form.Get("amount")
+		want := hmacSHA256Hex("test-private-key", []byte("T1234"+ref+amount))
+		if r.Form.Get("signature") != want || r.Form.Get("method") != "QRIS" {
+			http.Error(w, "bad signature", http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": true,
+			"data": map[string]any{
+				"reference": "TRX-" + ref,
+				"qr_string": "000201-QRIS-" + ref,
+				"qr_url":    "https://qr.test/" + ref + ".png",
+				"status":    "UNPAID",
+			},
+		})
+	}))
+	defer fakeTripay.Close()
+	t.Setenv("TRIPAY_API_BASE", fakeTripay.URL)
+	t.Setenv("TRIPAY_API_KEY", "test-api-key")
+	t.Setenv("TRIPAY_PRIVATE_KEY", "test-private-key")
+	t.Setenv("TRIPAY_MERCHANT_CODE", "T1234")
+	t.Setenv("TRIPAY_MODE", "sandbox")
+	t.Setenv("PUBLIC_BASE_URL", "https://backend.test")
+
+	webhook := func(status, merchantRef string, amount int) *httptest.ResponseRecorder {
+		payload := fmt.Sprintf(`{"reference":"TRX-%s","merchant_ref":"%s","status":"%s","total_amount":%d,"amount":%d}`,
+			merchantRef, merchantRef, status, amount, amount)
+		sig := hmacSHA256Hex("test-private-key", []byte(payload))
+		return doReq(s, "POST", "/payments/webhook/tripay", payload, map[string]string{
+			"X-Callback-Event":     "payment_status",
+			"X-Callback-Signature": sig,
+		})
+	}
 
 	// ---- settings ----
 	rr := doReq(s, "GET", "/users/settings", "", me)
@@ -150,9 +198,35 @@ func TestProfileCustomizationFlow(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("frame purchase status: %d %s", rr.Code, rr.Body.String())
 	}
-	rr = doReq(s, "POST", "/avatar-frames/purchases/"+purchaseResp.Data.Reference+"/paid", "", me)
+	// Webhook with a bad signature is refused.
+	bad := doReq(s, "POST", "/payments/webhook/tripay", `{"merchant_ref":"`+purchaseResp.Data.Reference+`","status":"PAID"}`, map[string]string{
+		"X-Callback-Event":     "payment_status",
+		"X-Callback-Signature": "deadbeef",
+	})
+	if bad.Code != http.StatusUnauthorized {
+		t.Fatalf("want 401 for bad webhook signature, got %d %s", bad.Code, bad.Body.String())
+	}
+	// Webhook with the wrong amount does not mark the invoice paid.
+	rr = webhook("PAID", purchaseResp.Data.Reference, 999)
 	if rr.Code != http.StatusOK {
-		t.Fatalf("frame paid: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("mismatch webhook: %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doReq(s, "GET", "/avatar-frames/purchases/"+purchaseResp.Data.Reference, "", me)
+	if !strings.Contains(rr.Body.String(), `"status":"pending"`) {
+		t.Fatalf("wrong amount marked paid: %s", rr.Body.String())
+	}
+	// Signed PAID webhook marks the frame purchase paid, idempotently.
+	rr = webhook("PAID", purchaseResp.Data.Reference, 15000)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("frame webhook: %d %s", rr.Code, rr.Body.String())
+	}
+	rr = webhook("PAID", purchaseResp.Data.Reference, 15000)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("frame webhook repeat: %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doReq(s, "GET", "/avatar-frames/purchases/"+purchaseResp.Data.Reference, "", me)
+	if !strings.Contains(rr.Body.String(), `"status":"paid"`) {
+		t.Fatalf("frame not paid by webhook: %s", rr.Body.String())
 	}
 	rr = doReq(s, "POST", "/avatar-frames/sakura_frame/equip", "", me)
 	if rr.Code != http.StatusOK {
@@ -203,9 +277,13 @@ func TestProfileCustomizationFlow(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("theme purchase status: %d %s", rr.Code, rr.Body.String())
 	}
-	rr = doReq(s, "POST", "/theme-preferences/purchases/"+themePurchase.Data.Reference+"/paid", "", me)
+	rr = webhook("PAID", themePurchase.Data.Reference, 15000)
 	if rr.Code != http.StatusOK {
-		t.Fatalf("theme paid: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("theme webhook: %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doReq(s, "GET", "/theme-preferences/purchases/"+themePurchase.Data.Reference, "", me)
+	if !strings.Contains(rr.Body.String(), `"status":"paid"`) {
+		t.Fatalf("theme not paid by webhook: %s", rr.Body.String())
 	}
 	rr = doReq(s, "PUT", "/users/theme-preferences", `{"theme_key":"sakura","type":"chat"}`, me)
 	if rr.Code != http.StatusOK {
@@ -273,9 +351,9 @@ func TestProfileCustomizationFlow(t *testing.T) {
 	if giftResp.Data.ID == 0 || giftResp.Data.Reference == "" || giftResp.Data.Status != "pending" || giftResp.Data.Level != 2 || giftResp.Data.Months != 1 || giftResp.Data.TotalAmount != 60000 || giftResp.Data.QrURL == "" {
 		t.Fatalf("unexpected gift create: %s", rr.Body.String())
 	}
-	rr = doReq(s, "POST", fmt.Sprintf("/vip-gifts/%d/paid", giftResp.Data.ID), "", me)
+	rr = webhook("PAID", giftResp.Data.Reference, 60000)
 	if rr.Code != http.StatusOK {
-		t.Fatalf("gift paid: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("gift webhook: %d %s", rr.Code, rr.Body.String())
 	}
 	rr = doReq(s, "GET", fmt.Sprintf("/vip-gifts/%d", giftResp.Data.ID), "", me)
 	_ = json.Unmarshal(rr.Body.Bytes(), &giftResp)
@@ -291,5 +369,36 @@ func TestProfileCustomizationFlow(t *testing.T) {
 	_ = s.DB.QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id=2 AND notification_type='vip_gift'").Scan(&notes)
 	if notes != 1 {
 		t.Fatalf("want gift notification, got %d", notes)
+	}
+	// A repeated PAID callback must not extend VIP or add a second notification.
+	rr = webhook("PAID", giftResp.Data.Reference, 60000)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("gift webhook repeat: %d %s", rr.Code, rr.Body.String())
+	}
+	var vipUntil2 string
+	_ = s.DB.QueryRow("SELECT vip_until FROM users WHERE id=2").Scan(&vipUntil2)
+	_ = s.DB.QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id=2 AND notification_type='vip_gift'").Scan(&notes)
+	if vipUntil2 != vipUntil || notes != 1 {
+		t.Fatalf("duplicate webhook changed state: %q -> %q, notes %d", vipUntil, vipUntil2, notes)
+	}
+	// Unknown merchant_ref is rejected.
+	rr = webhook("PAID", "NOPE-123", 1000)
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("want 404 for unknown merchant_ref, got %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestQrisPurchaseRequiresGateway(t *testing.T) {
+	s := newTestServer(t)
+	for _, k := range []string{"TRIPAY_API_KEY", "TRIPAY_PRIVATE_KEY", "TRIPAY_MERCHANT_CODE", "TRIPAY_API_BASE"} {
+		t.Setenv(k, "")
+	}
+	rr := doReq(s, "POST", "/avatar-frames/sakura_frame/purchase", "", callAuth(s, 1))
+	if rr.Code != http.StatusServiceUnavailable || callErrorCode(t, rr.Body.Bytes()) != "PAYMENT_GATEWAY_NOT_CONFIGURED" {
+		t.Fatalf("want PAYMENT_GATEWAY_NOT_CONFIGURED, got %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doReq(s, "POST", "/theme-preferences/sakura/purchase", "", callAuth(s, 1))
+	if rr.Code != http.StatusServiceUnavailable || callErrorCode(t, rr.Body.Bytes()) != "PAYMENT_GATEWAY_NOT_CONFIGURED" {
+		t.Fatalf("want PAYMENT_GATEWAY_NOT_CONFIGURED, got %d %s", rr.Code, rr.Body.String())
 	}
 }

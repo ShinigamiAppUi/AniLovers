@@ -44,6 +44,7 @@ func newTestServer(t *testing.T) *Server {
 	registerProfile(s)
 	registerModeration(s)
 	registerCustomize(s)
+	registerPaymentWebhook(s)
 	registerUpload(s)
 	t.Cleanup(func() {
 		db.Close()

@@ -60,10 +60,6 @@ class CustomizeRepository(
     suspend fun framePurchaseStatus(reference: String): FramePurchase =
         api.get("avatar-frames/purchases/$reference", store.currentToken(), FramePurchaseResponse.serializer()).data
 
-    /** Dev helper: marks a pending frame invoice paid. */
-    suspend fun markFramePaid(reference: String): FramePurchase =
-        api.postEmpty("avatar-frames/purchases/$reference/paid", store.currentToken(), FramePurchaseResponse.serializer()).data
-
     suspend fun equipFrame(frameKey: String) {
         api.postEmpty("avatar-frames/$frameKey/equip", store.currentToken(), EquippedResponse.serializer())
     }
@@ -83,10 +79,6 @@ class CustomizeRepository(
 
     suspend fun themePurchaseStatus(reference: String): ThemePurchase =
         api.get("theme-preferences/purchases/$reference", store.currentToken(), ThemePurchaseResponse.serializer()).data
-
-    /** Dev helper: marks a pending theme invoice paid. */
-    suspend fun markThemePaid(reference: String): ThemePurchase =
-        api.postEmpty("theme-preferences/purchases/$reference/paid", store.currentToken(), ThemePurchaseResponse.serializer()).data
 
     suspend fun claimTheme(themeKey: String): ThemePreference? = api.postEmpty(
         "theme-preferences/$themeKey/claim",
@@ -126,10 +118,6 @@ class CustomizeRepository(
 
     suspend fun vipGift(id: Int): VipGiftInvoice =
         api.get("vip-gifts/$id", store.currentToken(), VipGiftResponse.serializer()).data
-
-    /** Dev helper: marks a pending VIP gift paid and sends the VIP. */
-    suspend fun markVipGiftPaid(id: Int): VipGiftInvoice =
-        api.postEmpty("vip-gifts/$id/paid", store.currentToken(), VipGiftResponse.serializer()).data
 
     /** Clears the active chat theme, back to the default bubble. */
     suspend fun resetTheme(type: String = "chat") {

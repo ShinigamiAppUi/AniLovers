@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -30,12 +29,6 @@ func parseJSONMap(raw any) map[string]any {
 
 func refCode(prefix string) string {
 	return prefix + strconv.FormatInt(time.Now().UnixMilli(), 36) + randHexToken(3)
-}
-
-func qrFor(prefix, ref string, amount int) (string, string) {
-	qrString := "ANIMELOVERS-" + prefix + ":" + ref + ":" + strconv.Itoa(amount)
-	qrURL := "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" + url.QueryEscape(qrString)
-	return qrString, qrURL
 }
 
 func effectivePayStatus(row Row) string {
@@ -67,7 +60,6 @@ func userVipLevel(u Row) int {
 // avatar frames and chat themes once.
 func registerCustomize(s *Server) {
 	const payMinutes = 15
-	nowStamp := func() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000Z") }
 
 	// ---- seed avatar frames ----
 	if row, _ := s.queryOne("SELECT COUNT(*) AS n FROM avatar_frames"); toInt(row["n"], 0) == 0 {
@@ -401,14 +393,23 @@ func registerCustomize(s *Server) {
 			return
 		}
 		amount := toInt(f["price"], 0)
-		now := time.Now().UTC()
-		expires := now.Add(payMinutes * time.Minute).Format("2006-01-02T15:04:05.000Z")
 		ref := refCode("FRM")
-		qrString, qrURL := qrFor("FRAME", ref, amount)
+		expiresAt := time.Now().UTC().Add(payMinutes * time.Minute)
+		custName, custEmail, custPhone := s.gatewayUserInfo(me)
+		charge, err := createQrisCharge(r.Context(), gatewayConfigFromEnv(), qrisChargeRequest{
+			MerchantRef: ref, SKU: key, ItemName: "Border Avatar " + toStr(f["name"]),
+			Amount: amount, CustomerName: custName, CustomerEmail: custEmail,
+			CustomerPhone: custPhone, ExpiresAt: expiresAt,
+		})
+		if err != nil {
+			s.writeGatewayError(w, err)
+			return
+		}
+		expires := expiresAt.Format("2006-01-02T15:04:05.000Z")
 		res, err := s.exec(`INSERT INTO avatar_frame_purchases
 			(reference,user_id,frame_id,frame_key,amount,status,qr_string,qr_url,expires_at,created_at)
 			VALUES (?,?,?,?,?,'pending',?,?,?,?)`,
-			ref, me, f["id"], key, amount, qrString, qrURL, expires, nowIso())
+			ref, me, f["id"], key, amount, charge.QRString, charge.QRURL, expires, nowIso())
 		if err != nil {
 			s.fail(w, http.StatusInternalServerError, "frame purchase failed")
 			return
@@ -428,26 +429,6 @@ func registerCustomize(s *Server) {
 		}
 		item := purchaseJSON(row)
 		item["frame_unlocked"] = toStr(item["status"]) == "paid"
-		s.ok(w, Row{"data": item})
-	}))
-
-	s.Handle("POST /avatar-frames/purchases/{ref}/paid", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		me := currentUser(r).ID
-		row, found := s.queryOne("SELECT * FROM avatar_frame_purchases WHERE reference=? AND user_id=?", strings.TrimSpace(r.PathValue("ref")), me)
-		if !found {
-			s.fail(w, http.StatusNotFound, "PURCHASE_NOT_FOUND")
-			return
-		}
-		if effectivePayStatus(row) == "expired" {
-			s.fail(w, http.StatusConflict, "PURCHASE_EXPIRED")
-			return
-		}
-		if strings.ToLower(toStr(row["status"])) == "pending" {
-			_, _ = s.exec("UPDATE avatar_frame_purchases SET status='paid', paid_at=? WHERE id=?", nowStamp(), row["id"])
-			row, _ = s.queryOne("SELECT * FROM avatar_frame_purchases WHERE id=?", row["id"])
-		}
-		item := purchaseJSON(row)
-		item["frame_unlocked"] = true
 		s.ok(w, Row{"data": item})
 	}))
 
@@ -590,14 +571,23 @@ func registerCustomize(s *Server) {
 			return
 		}
 		amount := toInt(t["price"], 0)
-		now := time.Now().UTC()
-		expires := now.Add(payMinutes * time.Minute).Format("2006-01-02T15:04:05.000Z")
 		ref := refCode("THM")
-		qrString, qrURL := qrFor("THEME", ref, amount)
+		expiresAt := time.Now().UTC().Add(payMinutes * time.Minute)
+		custName, custEmail, custPhone := s.gatewayUserInfo(me)
+		charge, err := createQrisCharge(r.Context(), gatewayConfigFromEnv(), qrisChargeRequest{
+			MerchantRef: ref, SKU: toStr(t["theme_key"]), ItemName: "Tema Chat " + toStr(t["name"]),
+			Amount: amount, CustomerName: custName, CustomerEmail: custEmail,
+			CustomerPhone: custPhone, ExpiresAt: expiresAt,
+		})
+		if err != nil {
+			s.writeGatewayError(w, err)
+			return
+		}
+		expires := expiresAt.Format("2006-01-02T15:04:05.000Z")
 		res, err := s.exec(`INSERT INTO theme_preference_purchases
 			(reference,user_id,theme_id,theme_key,amount,status,qr_string,qr_url,expires_at,created_at)
 			VALUES (?,?,?,?,?,'pending',?,?,?,?)`,
-			ref, me, t["id"], toStr(t["theme_key"]), amount, qrString, qrURL, expires, nowIso())
+			ref, me, t["id"], toStr(t["theme_key"]), amount, charge.QRString, charge.QRURL, expires, nowIso())
 		if err != nil {
 			s.fail(w, http.StatusInternalServerError, "theme purchase failed")
 			return
@@ -617,26 +607,6 @@ func registerCustomize(s *Server) {
 		}
 		item := themePurchaseJSON(row)
 		item["theme_unlocked"] = toStr(item["status"]) == "paid"
-		s.ok(w, Row{"data": item})
-	}))
-
-	s.Handle("POST /theme-preferences/purchases/{ref}/paid", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		me := currentUser(r).ID
-		row, found := s.queryOne("SELECT * FROM theme_preference_purchases WHERE reference=? AND user_id=?", strings.TrimSpace(r.PathValue("ref")), me)
-		if !found {
-			s.fail(w, http.StatusNotFound, "PURCHASE_NOT_FOUND")
-			return
-		}
-		if effectivePayStatus(row) == "expired" {
-			s.fail(w, http.StatusConflict, "PURCHASE_EXPIRED")
-			return
-		}
-		if strings.ToLower(toStr(row["status"])) == "pending" {
-			_, _ = s.exec("UPDATE theme_preference_purchases SET status='paid', paid_at=? WHERE id=?", nowStamp(), row["id"])
-			row, _ = s.queryOne("SELECT * FROM theme_preference_purchases WHERE id=?", row["id"])
-		}
-		item := themePurchaseJSON(row)
-		item["theme_unlocked"] = true
 		s.ok(w, Row{"data": item})
 	}))
 
@@ -798,17 +768,6 @@ func registerCustomize(s *Server) {
 		return s.queryOne("SELECT * FROM vip_gifts WHERE reference=?", strings.TrimSpace(param))
 	}
 
-	grantGift := func(row Row) {
-		months := toInt(row["months"], 1)
-		cur, _ := s.queryOne("SELECT vip_until FROM users WHERE id=?", row["recipient_uid"])
-		base := time.Now().UnixMilli()
-		if cur != nil && truthy(cur["vip_until"]) && msOf(cur["vip_until"]) > base {
-			base = msOf(cur["vip_until"])
-		}
-		until := time.UnixMilli(base + int64(months)*30*24*60*60*1000).UTC().Format("2006-01-02T15:04:05.000Z")
-		_, _ = s.exec("UPDATE users SET vip=1, vip_until=? WHERE id=?", until, row["recipient_uid"])
-	}
-
 	s.Handle("GET /vip-gifts/recipient/{uid}", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		uid := toInt(r.PathValue("uid"), 0)
 		me := currentUser(r).ID
@@ -854,14 +813,24 @@ func registerCustomize(s *Server) {
 			return
 		}
 		message := strings.TrimSpace(toStr(b["message"]))
-		now := time.Now().UTC()
-		expires := now.Add(payMinutes * time.Minute).Format("2006-01-02T15:04:05.000Z")
 		ref := refCode("VGF")
-		qrString, qrURL := qrFor("VIPGIFT", ref, p.price)
+		expiresAt := time.Now().UTC().Add(payMinutes * time.Minute)
+		custName, custEmail, custPhone := s.gatewayUserInfo(me)
+		charge, err := createQrisCharge(r.Context(), gatewayConfigFromEnv(), qrisChargeRequest{
+			MerchantRef: ref, SKU: key,
+			ItemName: "Hadiah VIP " + strconv.Itoa(p.level) + " · " + strconv.Itoa(p.months) + " bulan",
+			Amount:   p.price, CustomerName: custName, CustomerEmail: custEmail,
+			CustomerPhone: custPhone, ExpiresAt: expiresAt,
+		})
+		if err != nil {
+			s.writeGatewayError(w, err)
+			return
+		}
+		expires := expiresAt.Format("2006-01-02T15:04:05.000Z")
 		res, err := s.exec(`INSERT INTO vip_gifts
 			(reference,sender_id,recipient_uid,product_key,level,months,amount,message,status,qr_string,qr_url,expires_at,created_at)
 			VALUES (?,?,?,?,?,?,?,?,'pending',?,?,?,?)`,
-			ref, me, recipient, key, p.level, p.months, p.price, message, qrString, qrURL, expires, nowIso())
+			ref, me, recipient, key, p.level, p.months, p.price, message, charge.QRString, charge.QRURL, expires, nowIso())
 		if err != nil {
 			s.fail(w, http.StatusInternalServerError, "vip gift create failed")
 			return
@@ -886,38 +855,4 @@ func registerCustomize(s *Server) {
 		s.ok(w, Row{"data": giftJSON(row)})
 	}))
 
-	s.Handle("POST /vip-gifts/{id}/paid", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		me := currentUser(r).ID
-		row, found := findGift(r.PathValue("id"))
-		if !found {
-			s.fail(w, http.StatusNotFound, "VIP_GIFT_NOT_FOUND")
-			return
-		}
-		if toInt(row["sender_id"], 0) != me {
-			s.fail(w, http.StatusForbidden, "VIP_GIFT_FORBIDDEN")
-			return
-		}
-		if effectivePayStatus(row) == "expired" {
-			s.fail(w, http.StatusConflict, "PURCHASE_EXPIRED")
-			return
-		}
-		if strings.ToLower(toStr(row["status"])) == "pending" {
-			_, _ = s.exec("UPDATE vip_gifts SET status='paid', paid_at=? WHERE id=?", nowStamp(), row["id"])
-			grantGift(row)
-			sender, _ := s.queryOne("SELECT username, display_name FROM users WHERE id=?", me)
-			name := toStr(sender["display_name"])
-			if name == "" {
-				name = toStr(sender["username"])
-			}
-			text := name + " menghadiahkan VIP " + strconv.Itoa(toInt(row["months"], 1)) + " bulan untukmu."
-			if msg := strings.TrimSpace(toStr(row["message"])); msg != "" {
-				text += " Ucapan: " + msg
-			}
-			_, _ = s.exec(
-				"INSERT INTO notifications (user_id,notification_type,category,title,text,uid_sender,associated_id,is_read,created_at) VALUES (?,?,?,?,?,?,?,0,?)",
-				row["recipient_uid"], "vip_gift", "info", "Hadiah VIP", text, me, row["id"], nowIso())
-			row, _ = s.queryOne("SELECT * FROM vip_gifts WHERE id=?", row["id"])
-		}
-		s.ok(w, Row{"data": giftJSON(row)})
-	}))
 }

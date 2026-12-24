@@ -33,6 +33,25 @@ ngo run .
 The API listens on `http://localhost:3002`. It also accepts `/api/v1/...`.
 The database defaults to `backend-go/anime.db` (override with `DB_PATH`).
 
+QRIS payments for avatar frames, chat themes and VIP gifts use Tripay closed
+payment. Set these environment variables on the server:
+
+```
+TRIPAY_API_KEY=...
+TRIPAY_PRIVATE_KEY=...
+TRIPAY_MERCHANT_CODE=...
+TRIPAY_MODE=sandbox            # or production
+TRIPAY_QRIS_CHANNEL=QRIS       # optional
+PAYMENT_CALLBACK_URL=https://<public-host>/payments/webhook/tripay
+# or PUBLIC_BASE_URL=https://<public-host>
+```
+
+The callback URL must be reachable from the internet. Tripay signs each callback
+with HMAC-SHA256 of the raw body using `TRIPAY_PRIVATE_KEY`
+(`X-Callback-Signature`), and the server marks the purchase paid only after the
+signature and amount match. Without the Tripay keys, purchase endpoints reply
+`503 PAYMENT_GATEWAY_NOT_CONFIGURED`.
+
 Optional data fetch and import (all in Go, no Node or Python needed):
 
 ```bash
