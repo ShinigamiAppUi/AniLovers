@@ -66,6 +66,21 @@ func TestHighlightStoriesFlow(t *testing.T) {
 		t.Fatalf("want 2 stories in highlight, got %d", len(detail.Data.Items))
 	}
 
+	// Another viewer (public profile) sees the same highlights and their stories.
+	rr = doReq(s, "GET", "/timeline/users/1/highlights", "", nil)
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"title":"Liburan"`) || !strings.Contains(rr.Body.String(), `"count":2`) {
+		t.Fatalf("public profile highlights: %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doReq(s, "GET", fmt.Sprintf("/timeline/highlights/%d", hl.Data.ID), "", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("public highlight detail: %d %s", rr.Code, rr.Body.String())
+	}
+	detail.Data.Items = nil
+	_ = json.Unmarshal(rr.Body.Bytes(), &detail)
+	if len(detail.Data.Items) != 2 {
+		t.Fatalf("public viewer should see 2 stories in highlight, got %d: %s", len(detail.Data.Items), rr.Body.String())
+	}
+
 	// Remove s1, keep s2.
 	rr = doReq(s, "PUT", fmt.Sprintf("/timeline/highlights/%d", hl.Data.ID), fmt.Sprintf(`{"remove_story_ids":[%d]}`, s1), me)
 	if rr.Code != http.StatusOK {

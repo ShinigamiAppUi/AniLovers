@@ -1229,3 +1229,40 @@ Aplikasi Kotlin (`android-kotlin/`):
 Yang belum: `NotificationsScreen`, voice room, keluarga, dan beberapa daftar lain
 belum memakai `frameKey`; backend `notifications` dan voice belum mengirim
 `avatar_frame`. UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 24 Desember 2026: Highlight pengguna lain di profil publik
+
+Sumber kontrak: `flutter-app/src/widgets/story/profile_highlights.dart`
+(`ProfileStoryHighlights`) dan pemakaiannya di
+`flutter-app/src/pages/home/screen_support/5/profile_details.dart`.
+
+Audit aplikasi asli:
+
+- `ProfileStoryHighlights` memuat `GET timeline/users/{id}/highlights`, lalu
+  menampilkan deretan lingkaran highlight (cover atau huruf awal, judul, jumlah
+  story) di halaman profil.
+- Mengetuk highlight memanggil `StoryViewerPage.openHighlight` dan memutar
+  story di dalam highlight tersebut.
+- Di aplikasi Kotlin, highlight hanya ada di layar Arsip Story milik sendiri.
+  `PublicProfileScreen` belum memuat atau menampilkan highlight pengguna lain.
+
+Perubahan backend `backend-go/`:
+
+- Route `GET /timeline/users/{id}/highlights` dan `GET /timeline/highlights/{id}`
+  sudah ada dan dapat diakses tanpa login. Tes `TestHighlightStoriesFlow` diperluas
+  untuk memeriksa bahwa penonton lain (tanpa header auth) melihat daftar highlight
+  dan dua story di dalamnya.
+
+Aplikasi Kotlin (`android-kotlin/`):
+
+- `PublicProfileViewModel` memuat highlight lewat `storyRepository.highlights(uid)`
+  (dilewati bila pengguna memblokir kita) dan membuka detail highlight lewat
+  `storyRepository.highlight(id)`.
+- `PublicProfileScreen` menampilkan deretan `HighlightBubble` di bawah header dan
+  tombol aksi; bila diketuk, layar membuka `StoryViewerScreen` dengan story
+  highlight dan identitas pemilik profil sebagai penulis.
+- `StoryArchiveScreen`: `HighlightBubble` kini publik dan tombol hapus opsional,
+  sehingga dapat dipakai ulang di profil publik tanpa tombol hapus.
+
+Yang belum: highlight di profil sendiri belum ditampilkan di `ProfilScreen`
+(masih lewat Arsip Story), dan UI belum dicoba di perangkat atau emulator.

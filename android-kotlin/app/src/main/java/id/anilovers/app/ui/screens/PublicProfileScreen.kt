@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,6 +65,9 @@ import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.moderation.ModerationStatus
 import id.anilovers.app.data.profile.PublicProfile
+import id.anilovers.app.data.timeline.StoryFeedItem
+import id.anilovers.app.data.timeline.StoryHighlight
+import id.anilovers.app.data.timeline.TimelineAuthor
 import id.anilovers.app.data.timeline.TimelinePost
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.CircleIcon
@@ -84,6 +88,10 @@ data class PublicProfileUiState(
     val loading: Boolean = true,
     val error: String? = null,
     val profile: PublicProfile? = null,
+    val highlights: List<StoryHighlight> = emptyList(),
+    val highlightBusy: Boolean = false,
+    val viewerItems: List<StoryFeedItem>? = null,
+    val viewerKey: String = "",
     val posts: List<TimelinePost> = emptyList(),
     val postsError: String? = null,
     val busy: Boolean = false,
@@ -120,11 +128,17 @@ class PublicProfileViewModel(
                     return@launch
                 }
                 val posts = runCatching { graph.timelineRepository.userPosts(uid) }.getOrNull()
+                val highlights = if (profile.relation.blockedBy) {
+                    emptyList()
+                } else {
+                    runCatching { graph.storyRepository.highlights(uid) }.getOrDefault(emptyList())
+                }
                 val canModerate = graph.moderationRepository.canModerate()
                 state = state.copy(
                     loading = false,
                     error = null,
                     profile = profile,
+                    highlights = highlights,
                     posts = posts ?: state.posts,
                     postsError = if (posts == null) "Postingan gagal dimuat. Coba lagi ya." else null,
                     canModerate = canModerate,
@@ -144,6 +158,41 @@ class PublicProfileViewModel(
                 state = state.copy(postsError = e.message ?: "Postingan gagal dimuat. Coba lagi ya.")
             }
         }
+    }
+
+    fun openHighlight(highlight: StoryHighlight) {
+        val profile = state.profile ?: return
+        if (state.highlightBusy) return
+        state = state.copy(highlightBusy = true)
+        viewModelScope.launch {
+            try {
+                val detail = graph.storyRepository.highlight(highlight.id)
+                val items = detail?.items.orEmpty()
+                if (items.isEmpty()) {
+                    state = state.copy(highlightBusy = false, message = "Highlight ini belum berisi story.")
+                } else {
+                    val author = TimelineAuthor(
+                        uid = profile.uid,
+                        name = profile.name,
+                        photo = profile.photo,
+                        avatarFrame = profile.avatarFrame,
+                        bgKomentar = profile.bgKomentar,
+                        bgShadow = profile.bgShadow,
+                    )
+                    state = state.copy(
+                        highlightBusy = false,
+                        viewerItems = items.map { StoryFeedItem(story = it, author = author) },
+                        viewerKey = "highlight-${highlight.id}",
+                    )
+                }
+            } catch (e: Exception) {
+                state = state.copy(highlightBusy = false, message = "Highlight gagal dimuat.")
+            }
+        }
+    }
+
+    fun closeViewer() {
+        state = state.copy(viewerItems = null, viewerKey = "")
     }
 
     private fun act(fallback: String, success: String? = null, block: suspend () -> Unit) {
@@ -310,6 +359,16 @@ fun PublicProfileScreen(
 
     val profile = state.profile
     val relation = profile?.relation
+    val viewerItems = state.viewerItems
+    if (viewerItems != null) {
+        StoryViewerScreen(
+            ownerUid = uid,
+            initialItems = viewerItems,
+            viewerKey = state.viewerKey,
+            onBack = viewModel::closeViewer,
+        )
+        return
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -545,6 +604,18 @@ fun PublicProfileScreen(
                 }
 
                 if (relation?.blockedBy != true) {
+                    if (state.highlights.isNotEmpty()) {
+                        item(key = "highlights") {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(state.highlights, key = { "highlight-${it.id}" }) { hl ->
+                                    HighlightBubble(
+                                        highlight = hl,
+                                        onOpen = { viewModel.openHighlight(hl) },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     item(key = "stats") { ProfileStats(profile) }
 
                     item(key = "posts-title") {

@@ -435,10 +435,10 @@ fun StoryArchiveScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun HighlightBubble(
+fun HighlightBubble(
     highlight: StoryHighlight,
     onOpen: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)? = null,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -490,14 +490,16 @@ private fun HighlightBubble(
             color = TextMuted,
             fontSize = 10.sp,
         )
-        TextButton(
-            onClick = onDelete,
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-            modifier = Modifier.height(26.dp),
-        ) {
-            Icon(Icons.Filled.Delete, contentDescription = "Hapus highlight", tint = TextMuted, modifier = Modifier.size(14.dp))
-            Spacer(Modifier.width(3.dp))
-            Text("Hapus", color = TextMuted, fontSize = 10.sp)
+        if (onDelete != null) {
+            TextButton(
+                onClick = onDelete,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                modifier = Modifier.height(26.dp),
+            ) {
+                Icon(Icons.Filled.Delete, contentDescription = "Hapus highlight", tint = TextMuted, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(3.dp))
+                Text("Hapus", color = TextMuted, fontSize = 10.sp)
+            }
         }
     }
 }
