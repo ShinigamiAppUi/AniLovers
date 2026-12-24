@@ -88,6 +88,7 @@ import id.anilovers.app.data.timeline.StoryHighlight
 import id.anilovers.app.data.timeline.TimelineAuthor
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.CoverBox
+import id.anilovers.app.ui.components.ProfileMusicBar
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
 import id.anilovers.app.ui.theme.BrandTeal
@@ -326,41 +327,25 @@ fun ProfilScreen(
         val musicHidden = musicState?.hidden.orEmpty()
         if (musicTrack != null || musicHidden.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color.White.copy(alpha = 0.045f))
-                    .border(1.dp, CardStroke, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Filled.MusicNote,
-                    contentDescription = null,
-                    tint = BrandPink,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                if (musicTrack != null) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = musicTrack.title.ifBlank { "Lagu profil" },
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = musicTrack.artist.ifBlank { "Tanpa artis" },
-                            color = Color.White.copy(alpha = 0.65f),
-                            fontSize = 11.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                } else {
+            if (musicTrack != null) {
+                ProfileMusicBar(musicTrack)
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = 0.045f))
+                        .border(1.dp, CardStroke, RoundedCornerShape(18.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Filled.MusicNote,
+                        contentDescription = null,
+                        tint = BrandPink,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         text = musicHidden,
                         color = Color.White.copy(alpha = 0.75f),

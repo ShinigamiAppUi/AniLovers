@@ -1640,3 +1640,51 @@ notifikasi ke pengguna yang disebut; musik overlay belum diputar otomatis (hanya
 kartu lagu); ukuran dan rotasi overlay belum bisa diubah dari composer (hanya
 posisi); pengguna belum bisa melihat daftar jawaban pertanyaan dari pemilik
 story di aplikasi Kotlin; UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 24 Desember 2026: Pemutar lagu profil
+
+Sumber kontrak: `flutter-app/src/widgets/profile/profile_music_bar.dart`
+(`_ProfileMusicBarState`, `_setup`, `_resume`, `_pause`, `_applyVolume`,
+`_musicPill`), `flutter-app/src/services/profile_music_service.dart`
+(`ProfileMusicService.get/set/remove`, `loadMuted`, `setMuted`), dan
+`flutter-app/src/pages/home/screen_support/5/profile_details.dart`
+(`ProfileMusicBar` dipasang di detail profil).
+
+Audit aplikasi asli:
+
+- Lagu profil diputar otomatis saat profil dibuka memakai `video_player`
+  (`VideoPlayerController.networkUrl`) dengan `VideoPlayerOptions(mixWithOthers:
+  true)`, `initialize()`, lalu `setLooping(true)`. Tidak ada pemotongan
+  `start_ms`/`dur_ms` di pemutar: trek penuh diputar berulang.
+- Volume 1 atau 0 mengikuti status bisu yang disimpan lokal lewat
+  `SharedPreferences` dengan kunci `profile_music_muted_v1`
+  (`ProfileMusicService.loadMuted`/`setMuted`), bukan ke server.
+- Saat diputar, pil menampilkan ekualizer beranimasi. Mengetuk pil menjeda atau
+  melanjutkan lagu (`_pause`/`_resume`); tombol speaker di pil mengubah status
+  bisu.
+- Saat pemutar tidak terlihat (aplikasi ke latar), lagu dijeda sementara lalu
+  dilanjutkan saat kembali.
+- Pengguna VIP III memasang/menghapus lagu lewat `PUT/DELETE profile-music`;
+  pengunjung melihat pesan "Lagu profil khusus VIP III" bila level turun.
+
+Backend: tidak perlu perubahan. `GET profile-music/{id}` sudah mengembalikan
+`url` (audio track), judul, artis, dan status `hidden`/`can_set`.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `ui/components/ProfileMusicBar.kt` (baru): `ProfileMusicController` memakai
+  `MediaPlayer` (audio attributes musik, `isLooping=true`, autoplay saat siap,
+  volume 0 saat bisu, jeda sementara saat aplikasi ke latar) dan composable
+  `ProfileMusicBar` berisi ekualizer beranimasi, judul/artis, ketuk untuk
+  jeda/lanjut, serta tombol bisu yang menyimpan `profile_music_muted_v1`. URL
+  relatif diubah dengan `absoluteUrl`.
+- `ProfilScreen` dan `PublicProfileScreen`: baris lagu profil diganti
+  `ProfileMusicBar`, sehingga lagu diputar di profil sendiri dan profil publik;
+  pesan tersembunyi tetap tampil seperti sebelumnya.
+
+Yang belum: `start_ms`/`dur_ms` belum dipakai untuk memotong lagu (sama seperti
+pemutar asli); belum ada menu pemilik "Ganti lagu"/"Hapus lagu" di pil profil
+(pengelolaan tetap lewat Edit Profil); belum ada kontrol audio di notifikasi
+atau layar kunci; lagu belum berhenti otomatis saat pindah ke layar lain yang
+masih memakai profil yang sama; UI dan suara belum dicoba di perangkat atau
+emulator.

@@ -76,6 +76,7 @@ import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.CoverBox
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
+import id.anilovers.app.ui.components.ProfileMusicBar
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
 import id.anilovers.app.ui.theme.BrandTeal
@@ -803,30 +804,24 @@ private fun ProfileHeader(profile: PublicProfile, music: ProfileMusicState? = nu
         val musicHidden = music?.hidden.orEmpty()
         if (musicTrack != null || musicHidden.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.06f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Filled.MusicNote,
-                    contentDescription = null,
-                    tint = BrandPink,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                if (musicTrack != null) {
-                    Text(
-                        text = "${musicTrack.title.ifBlank { "Lagu profil" }} · ${musicTrack.artist.ifBlank { "Tanpa artis" }}",
-                        color = TextPrimary,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            if (musicTrack != null) {
+                ProfileMusicBar(musicTrack)
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Filled.MusicNote,
+                        contentDescription = null,
+                        tint = BrandPink,
+                        modifier = Modifier.size(18.dp),
                     )
-                } else {
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = musicHidden,
                         color = TextMuted,
