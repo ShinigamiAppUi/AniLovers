@@ -241,8 +241,11 @@ data class PublicChat(
     val id: Int = 0,
     val nama: String = "",
     val pesan: String = "",
+    @SerialName("sticker_id") val stickerId: Int? = null,
+    @SerialName("sticker_url") val stickerUrl: String? = null,
     val time: Long = 0,
     val profile: String? = null,
+    @SerialName("avatar_frame") val avatarFrame: String? = null,
     val level: Int = 0,
     val rank: String? = null,
     val roles: List<String> = emptyList(),
@@ -258,6 +261,7 @@ data class PublicChatListResponse(
 @Serializable
 data class SendPublicChatRequest(
     val chat: String = "",
+    @SerialName("sticker_id") val stickerId: Int? = null,
     val channel: String = "1",
 )
 

@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Icon
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,15 +49,20 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.moderation.moderationWriteError
+import id.anilovers.app.data.stickers.Sticker
 import id.anilovers.app.data.timeline.TimelineComment
 import id.anilovers.app.data.timeline.TimelinePost
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.CircleIcon
+import id.anilovers.app.ui.components.CommentBackgroundBox
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
+import id.anilovers.app.ui.components.StickerPickerDialog
+import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.components.formatRelative
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
@@ -242,14 +249,14 @@ class TimelinePostViewModel(
         state = state.copy(replyTo = null, replies = emptyList(), repliesLoading = false)
     }
 
-    fun addComment(text: String, onSent: () -> Unit) {
+    fun addComment(text: String, stickerId: Int? = null, onSent: () -> Unit) {
         val body = text.trim()
-        if (body.isEmpty() || state.sending) return
+        if ((body.isEmpty() && stickerId == null) || state.sending) return
         val parent = state.replyTo
         state = state.copy(sending = true, actionError = null)
         viewModelScope.launch {
             try {
-                val created = graph.timelineRepository.addComment(postId, body, parent?.id)
+                val created = graph.timelineRepository.addComment(postId, body, parent?.id, stickerId)
                 if (created == null) {
                     state = state.copy(sending = false, actionError = "Komentar tidak terkirim.")
                     return@launch
@@ -361,7 +368,7 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit, onOpenProfile: (Int) -> 
             avatar = null,
             allowEmpty = true,
             onBack = { shareOpen = false },
-            onSubmit = { text, _, _, onDone -> viewModel.share(text, onDone) },
+            onSubmit = { text, _, _, _, onDone -> viewModel.share(text, onDone) },
         )
         return
     }
@@ -374,7 +381,7 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit, onOpenProfile: (Int) -> 
             initialText = post.text,
             initialPrivacy = post.privacy,
             onBack = { editOpen = false },
-            onSubmit = { text, privacy, _, onDone -> viewModel.editPost(text, privacy, onDone) },
+            onSubmit = { text, privacy, _, _, onDone -> viewModel.editPost(text, privacy, onDone) },
         )
         return
     }
@@ -537,7 +544,7 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit, onOpenProfile: (Int) -> 
                         replyToName = state.replyTo?.author?.name?.takeIf { it.isNotBlank() },
                         sending = state.sending,
                         onCancelReply = viewModel::closeReplies,
-                        onSend = { draft, clear -> viewModel.addComment(draft) { clear() } },
+                        onSend = { draft, stickerId, clear -> viewModel.addComment(draft, stickerId) { clear() } },
                     )
                 }
             }
@@ -605,16 +612,23 @@ private fun CommentRow(
     onReport: (() -> Unit)?,
 ) {
     val liked = comment.myReaction != null
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.05f))
-            .padding(10.dp),
+    CommentBackgroundBox(
+        bgUrl = comment.commentBackground,
+        bgShadow = comment.commentBackgroundShadow,
+        modifier = Modifier.fillMaxWidth(),
+        shape = 16.dp,
+        baseColor = Color.White.copy(alpha = 0.05f),
+        padding = 10.dp,
     ) {
-        Avatar(name = comment.author.name, url = comment.author.photo, size = 34.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Avatar(
+                name = comment.author.name,
+                url = comment.author.photo,
+                size = 34.dp,
+                frameKey = comment.author.avatarFrame,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = comment.author.name.ifBlank { "Pengguna" },
@@ -639,6 +653,16 @@ private fun CommentRow(
                     text = comment.text,
                     style = MaterialTheme.typography.bodySmall,
                     color = TextPrimary,
+                )
+            }
+            val commentSticker = absoluteUrl(comment.stickerUrl)
+            if (commentSticker != null) {
+                Spacer(Modifier.height(4.dp))
+                AsyncImage(
+                    model = commentSticker,
+                    contentDescription = "Stiker",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(96.dp),
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -681,6 +705,7 @@ private fun CommentRow(
                 onDelete?.let { CommentAction(text = "Hapus", onClick = it) }
                 onReport?.let { CommentAction(text = "Laporkan", onClick = it) }
             }
+            }
         }
     }
 }
@@ -703,9 +728,11 @@ private fun CommentInput(
     replyToName: String?,
     sending: Boolean,
     onCancelReply: () -> Unit,
-    onSend: (draft: String, clear: () -> Unit) -> Unit,
+    onSend: (draft: String, stickerId: Int?, clear: () -> Unit) -> Unit,
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
+    var sticker by remember { mutableStateOf<Sticker?>(null) }
+    var showStickers by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -736,7 +763,42 @@ private fun CommentInput(
                         .clickable {
                             onCancelReply()
                             draft = ""
+                            sticker = null
                         }
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+        sticker?.let { chosen ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val preview = absoluteUrl(chosen.imageUrl)
+                if (preview != null) {
+                    AsyncImage(
+                        model = preview,
+                        contentDescription = "Stiker terpilih",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(46.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = chosen.name.ifBlank { "Stiker dipilih" },
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "Hapus",
+                    color = BrandPink,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { sticker = null }
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
@@ -765,7 +827,23 @@ private fun CommentInput(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            val canSend = draft.isNotBlank() && !sending
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .clickable { showStickers = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.EmojiEmotions,
+                    contentDescription = "Pilih stiker",
+                    tint = Color(0xFFFFC7E8),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            val canSend = (draft.isNotBlank() || sticker != null) && !sending
             Box(
                 modifier = Modifier
                     .size(42.dp)
@@ -775,7 +853,10 @@ private fun CommentInput(
                         if (canSend) {
                             Modifier.clickable {
                                 val body = draft
-                                onSend(body) { draft = "" }
+                                onSend(body, sticker?.id) {
+                                    draft = ""
+                                    sticker = null
+                                }
                             }
                         } else {
                             Modifier
@@ -799,5 +880,15 @@ private fun CommentInput(
                 }
             }
         }
+    }
+
+    if (showStickers) {
+        StickerPickerDialog(
+            onDismiss = { showStickers = false },
+            onPick = { picked ->
+                sticker = picked
+                showStickers = false
+            },
+        )
     }
 }

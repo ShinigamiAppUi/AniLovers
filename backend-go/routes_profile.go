@@ -126,6 +126,8 @@ func registerProfile(s *Server) {
 			"vip":                    truthy(u["vip"]),
 			"roles":                  []string{firstNonEmpty(u, "role")},
 			"avatar_frame":           nullable(u["avatar_frame"]),
+			"bg_komentar":            nullable(u["bg_komentar"]),
+			"bg_shadow":              toInt(u["bg_shadow"], 0),
 			"family":                 nil,
 			"family_role":            nil,
 			"couple":                 couple,

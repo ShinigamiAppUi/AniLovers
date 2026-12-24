@@ -230,6 +230,23 @@ func registerModeration(s *Server) {
 	}))
 }
 
+// activeSticker returns the sticker row when it exists and is active.
+func activeSticker(s *Server, id any) (Row, bool) {
+	if toInt(id, 0) <= 0 {
+		return nil, false
+	}
+	return s.queryOne("SELECT * FROM stickers WHERE id=? AND is_active=1", id)
+}
+
+// stickerImageURL resolves a stored sticker id to the image URL sent to apps.
+func stickerImageURL(s *Server, id any) any {
+	row, found := activeSticker(s, id)
+	if !found {
+		return nil
+	}
+	return nullable(row["image_url"])
+}
+
 func registerStickerPacks(s *Server) {
 	// Seed two demo packs once, same as the Node module.
 	if row, _ := s.queryOne("SELECT COUNT(*) AS n FROM sticker_packs"); toInt(row["n"], 0) == 0 {

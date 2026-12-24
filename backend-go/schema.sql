@@ -97,6 +97,7 @@ CREATE TABLE timeline_posts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,
   text TEXT,
+  sticker_id INTEGER,
   media_json TEXT,
   poll_json TEXT,
   series_id INTEGER,
@@ -115,6 +116,7 @@ CREATE TABLE timeline_comments (
   user_id INTEGER NOT NULL,
   parent_id INTEGER,
   text TEXT,
+  sticker_id INTEGER,
   deleted INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now'))
 );
@@ -615,6 +617,7 @@ CREATE TABLE public_chats (
   user_id INTEGER NOT NULL,
   channel TEXT DEFAULT '1',
   body TEXT,
+  sticker_id INTEGER,
   media TEXT,
   media_nsfw INTEGER DEFAULT 0,
   voice_url TEXT,
@@ -644,6 +647,7 @@ CREATE TABLE dm_messages (
   sender_id INTEGER NOT NULL,
   receiver_id INTEGER NOT NULL,
   body TEXT,
+  sticker_id INTEGER,
   media TEXT,
   voice_url TEXT,
   voice_ms INTEGER DEFAULT 0,

@@ -53,6 +53,7 @@ import id.anilovers.app.AppGraph
 import id.anilovers.app.data.comments.EpisodeComment
 import id.anilovers.app.data.moderation.moderationWriteError
 import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.components.CommentBackgroundBox
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.formatRelative
@@ -353,9 +354,22 @@ private fun CommentItem(
     onDelete: (() -> Unit)?,
 ) {
     Row(modifier = Modifier.fillMaxWidth()) {
-        Avatar(name = comment.author.name, url = comment.author.photo, size = 34.dp, ringColor = if (comment.author.vip) BrandPink else null)
+        Avatar(
+            name = comment.author.name,
+            url = comment.author.photo,
+            size = 34.dp,
+            ringColor = if (comment.author.vip) BrandPink else null,
+            frameKey = comment.author.avatarFrame,
+        )
         Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        CommentBackgroundBox(
+            bgUrl = comment.commentBackground,
+            bgShadow = comment.commentBackgroundShadow,
+            modifier = Modifier.weight(1f),
+            shape = 12.dp,
+            bgPadding = 10.dp,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = comment.author.name.ifBlank { "Pengguna" },
@@ -425,6 +439,7 @@ private fun CommentItem(
                             .padding(vertical = 4.dp),
                     )
                 }
+            }
             }
         }
     }

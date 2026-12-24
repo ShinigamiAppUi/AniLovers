@@ -26,10 +26,10 @@ class MessageRepository(
         return response.data
     }
 
-    suspend fun send(peerId: Int, text: String) {
+    suspend fun send(peerId: Int, text: String, stickerId: Int? = null) {
         api.post(
             "messages",
-            SendMessageRequest(receiverUid = peerId, message = text),
+            SendMessageRequest(receiverUid = peerId, message = text, stickerId = stickerId),
             SendMessageRequest.serializer(),
             store.currentToken(),
             SendMessageResponse.serializer(),

@@ -11,6 +11,8 @@ data class TimelineAuthor(
     val level: Int = 0,
     val roles: List<String> = emptyList(),
     @SerialName("avatar_frame") val avatarFrame: String? = null,
+    @SerialName("bg_komentar") val bgKomentar: String? = null,
+    @SerialName("bg_shadow") val bgShadow: Int = 0,
 )
 
 @Serializable
@@ -49,6 +51,8 @@ data class TimelinePost(
     val id: Int = 0,
     val uid: Int = 0,
     val text: String = "",
+    @SerialName("sticker_id") val stickerId: Int? = null,
+    @SerialName("sticker_url") val stickerUrl: String? = null,
     val author: TimelineAuthor = TimelineAuthor(),
     val media: List<TimelineMedia> = emptyList(),
     // Epoch milliseconds. The Flutter models read it as int too.
@@ -97,6 +101,7 @@ data class TimelinePollBody(
 @Serializable
 data class TimelinePostBody(
     val text: String = "",
+    @SerialName("sticker_id") val stickerId: Int? = null,
     val privacy: String = "public",
     val poll: TimelinePollBody? = null,
     @SerialName("share_of") val shareOf: Int? = null,
@@ -140,13 +145,20 @@ data class TimelineComment(
     val uid: Int = 0,
     val author: TimelineAuthor = TimelineAuthor(),
     val text: String = "",
+    @SerialName("sticker_id") val stickerId: Int? = null,
+    @SerialName("sticker_url") val stickerUrl: String? = null,
     @SerialName("created_at") val createdAt: Long = 0,
     val reactions: TimelineReactions = TimelineReactions(),
     @SerialName("my_reaction") val myReaction: String? = null,
     @SerialName("reply_count") val replyCount: Int = 0,
     @SerialName("can_edit") val canEdit: Boolean = false,
     @SerialName("can_delete") val canDelete: Boolean = false,
-)
+    @SerialName("bg_komentar") val bgKomentar: String? = null,
+    @SerialName("bg_shadow") val bgShadow: Int = 0,
+) {
+    val commentBackground: String? get() = author.bgKomentar?.takeIf { it.isNotBlank() } ?: bgKomentar
+    val commentBackgroundShadow: Int get() = if (!author.bgKomentar.isNullOrBlank()) author.bgShadow else bgShadow
+}
 
 @Serializable
 data class TimelineCommentPage(
@@ -169,6 +181,7 @@ data class TimelineCommentResponse(
 @Serializable
 data class TimelineCommentBody(
     val text: String = "",
+    @SerialName("sticker_id") val stickerId: Int? = null,
     @SerialName("parent_id") val parentId: Int? = null,
 )
 

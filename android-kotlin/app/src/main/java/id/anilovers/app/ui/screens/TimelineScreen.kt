@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -69,8 +70,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.data.stickers.Sticker
 import id.anilovers.app.data.timeline.StoryBar
 import id.anilovers.app.data.timeline.TimelinePoll
 import id.anilovers.app.data.timeline.TimelinePost
@@ -81,7 +84,9 @@ import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.PillChip
+import id.anilovers.app.ui.components.StickerPickerDialog
 import id.anilovers.app.ui.components.StoryRow
+import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.components.formatRelative
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
@@ -231,11 +236,12 @@ class TimelineViewModel(private val graph: AppGraph, initialSaved: Boolean = fal
         text: String,
         privacy: String,
         poll: List<String>? = null,
+        stickerId: Int? = null,
         onDone: (Result<Unit>) -> Unit,
     ) {
         viewModelScope.launch {
             try {
-                val created = graph.timelineRepository.createPost(text.trim(), privacy, poll = poll)
+                val created = graph.timelineRepository.createPost(text.trim(), privacy, poll = poll, stickerId = stickerId)
                 if (created == null) {
                     onDone(Result.failure(IllegalStateException("Postingan tidak tersimpan.")))
                 } else {
@@ -399,8 +405,9 @@ fun TimelineScreen(
             name = state.myName,
             avatar = state.myAvatar,
             allowPoll = true,
+            allowSticker = true,
             onBack = { showComposer = false },
-            onSubmit = { text, privacy, poll, onDone -> viewModel.createPost(text, privacy, poll, onDone) },
+            onSubmit = { text, privacy, poll, stickerId, onDone -> viewModel.createPost(text, privacy, poll, stickerId, onDone) },
         )
         return
     }
@@ -416,7 +423,7 @@ fun TimelineScreen(
                 initialText = editing.text,
                 initialPrivacy = editing.privacy,
                 onBack = { editPostId = 0 },
-                onSubmit = { text, privacy, _, onDone ->
+                onSubmit = { text, privacy, _, _, onDone ->
                     viewModel.editPost(editing.id, text, privacy, onDone)
                 },
             )
@@ -432,7 +439,7 @@ fun TimelineScreen(
             avatar = state.myAvatar,
             allowEmpty = true,
             onBack = { sharePostId = 0 },
-            onSubmit = { text, _, _, onDone -> viewModel.sharePost(sharePostId, text, onDone) },
+            onSubmit = { text, _, _, _, onDone -> viewModel.sharePost(sharePostId, text, onDone) },
         )
         return
     }
@@ -684,8 +691,9 @@ internal fun TimelineComposerScreen(
     initialPrivacy: String = "public",
     allowPoll: Boolean = false,
     allowEmpty: Boolean = false,
+    allowSticker: Boolean = false,
     onBack: () -> Unit,
-    onSubmit: (text: String, privacy: String, poll: List<String>?, onDone: (Result<Unit>) -> Unit) -> Unit,
+    onSubmit: (text: String, privacy: String, poll: List<String>?, stickerId: Int?, onDone: (Result<Unit>) -> Unit) -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf(initialText) }
     var privacy by rememberSaveable { mutableStateOf(initialPrivacy) }
@@ -693,6 +701,8 @@ internal fun TimelineComposerScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var pollOn by rememberSaveable { mutableStateOf(false) }
     var pollOptions by remember { mutableStateOf(listOf("", "")) }
+    var sticker by remember { mutableStateOf<Sticker?>(null) }
+    var showStickers by remember { mutableStateOf(false) }
 
     val filledOptions = pollOptions.map { it.trim() }.filter { it.isNotEmpty() }
     val pollProblem: String? = when {
@@ -702,7 +712,7 @@ internal fun TimelineComposerScreen(
         filledOptions.any { it.length > 100 } -> "Pilihan maksimal 100 huruf."
         else -> null
     }
-    val canPost = !busy && (allowEmpty || text.isNotBlank()) && pollProblem == null
+    val canPost = !busy && (allowEmpty || text.isNotBlank() || sticker != null) && pollProblem == null
 
     Column(
         modifier = Modifier
@@ -732,7 +742,7 @@ internal fun TimelineComposerScreen(
                     {
                         busy = true
                         error = null
-                        onSubmit(text, privacy, if (pollOn) filledOptions else null) { result ->
+                        onSubmit(text, privacy, if (pollOn) filledOptions else null, sticker?.id) { result ->
                             busy = false
                             result.onSuccess { onBack() }
                             result.onFailure { error = it.message ?: "Postingan belum terkirim." }
@@ -788,6 +798,47 @@ internal fun TimelineComposerScreen(
             color = TextMuted,
             modifier = Modifier.align(Alignment.End),
         )
+
+        if (allowSticker) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PillChip(
+                    text = if (sticker != null) "Ganti stiker" else "Stiker",
+                    selected = sticker != null,
+                    onClick = { showStickers = true },
+                )
+                if (sticker != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Hapus",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { sticker = null }
+                            .padding(6.dp),
+                    )
+                }
+            }
+            if (sticker != null) {
+                val preview = absoluteUrl(sticker?.imageUrl)
+                Spacer(Modifier.height(8.dp))
+                if (preview != null) {
+                    AsyncImage(
+                        model = preview,
+                        contentDescription = "Stiker terpilih",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(96.dp),
+                    )
+                } else {
+                    Text(
+                        text = sticker?.name.orEmpty().ifBlank { "Stiker" },
+                        color = TextMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+        }
 
         if (allowPoll) {
             Spacer(Modifier.height(10.dp))
@@ -895,6 +946,17 @@ internal fun TimelineComposerScreen(
         }
         Spacer(Modifier.height(24.dp))
     }
+
+    if (showStickers) {
+        StickerPickerDialog(
+            onDismiss = { showStickers = false },
+            onPick = { picked ->
+                sticker = picked
+                showStickers = false
+                error = null
+            },
+        )
+    }
 }
 
 /** One post card. Action buttons are optional so the detail page can reuse it. */
@@ -936,7 +998,13 @@ fun TimelinePostCard(
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar(name = post.author.name, url = post.author.photo, size = 44.dp, ringColor = BrandTeal)
+                Avatar(
+                    name = post.author.name,
+                    url = post.author.photo,
+                    size = 44.dp,
+                    ringColor = BrandTeal,
+                    frameKey = post.author.avatarFrame,
+                )
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -984,6 +1052,17 @@ fun TimelinePostCard(
                 text = post.text,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+
+        val postSticker = absoluteUrl(post.stickerUrl)
+        if (postSticker != null) {
+            Spacer(Modifier.height(10.dp))
+            AsyncImage(
+                model = postSticker,
+                contentDescription = "Stiker",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(140.dp),
             )
         }
 

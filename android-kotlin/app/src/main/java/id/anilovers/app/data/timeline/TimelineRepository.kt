@@ -46,10 +46,12 @@ class TimelineRepository(
         privacy: String = "public",
         poll: List<String>? = null,
         shareOf: Int? = null,
+        stickerId: Int? = null,
     ): TimelinePost? = api.post(
         "timeline/posts",
         TimelinePostBody(
             text = text,
+            stickerId = stickerId,
             privacy = privacy,
             poll = poll?.takeIf { it.isNotEmpty() }?.let { TimelinePollBody(options = it) },
             shareOf = shareOf,
@@ -120,9 +122,9 @@ class TimelineRepository(
         TimelineCommentListResponse.serializer(),
     ).data.items
 
-    suspend fun addComment(postId: Int, text: String, parentId: Int? = null): TimelineComment? = api.post(
+    suspend fun addComment(postId: Int, text: String, parentId: Int? = null, stickerId: Int? = null): TimelineComment? = api.post(
         "timeline/posts/$postId/comments",
-        TimelineCommentBody(text = text, parentId = parentId),
+        TimelineCommentBody(text = text, stickerId = stickerId, parentId = parentId),
         TimelineCommentBody.serializer(),
         store.currentToken(),
         TimelineCommentResponse.serializer(),

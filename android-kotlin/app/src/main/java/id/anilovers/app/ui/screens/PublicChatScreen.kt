@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +52,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.discover.PublicChat
@@ -58,6 +61,8 @@ import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
+import id.anilovers.app.ui.components.StickerPickerDialog
+import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
 import kotlinx.coroutines.launch
@@ -113,6 +118,24 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
         }
     }
 
+    fun sendSticker(stickerId: Int) {
+        if (stickerId <= 0 || state.sending) return
+        val channel = state.channel
+        state = state.copy(sending = true, sendError = null)
+        viewModelScope.launch {
+            try {
+                val sent = graph.discoverRepository.sendPublicChat(channel, "", stickerId = stickerId)
+                state = state.copy(
+                    sending = false,
+                    messages = if (sent != null) state.messages + sent else state.messages,
+                )
+                if (sent == null) load(channel)
+            } catch (e: Exception) {
+                state = state.copy(sending = false, sendError = moderationWriteError(e, "Gagal mengirim stiker."))
+            }
+        }
+    }
+
     companion object {
         fun factory(graph: AppGraph) = viewModelFactory {
             initializer { PublicChatViewModel(graph) }
@@ -126,6 +149,7 @@ fun PublicChatScreen(onBack: () -> Unit) {
     val viewModel: PublicChatViewModel = viewModel(factory = PublicChatViewModel.factory(app.graph))
     val state = viewModel.state
     var draft by rememberSaveable { mutableStateOf("") }
+    var showStickers by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(state.messages.size) {
@@ -261,7 +285,23 @@ fun PublicChatScreen(onBack: () -> Unit) {
                     },
                 )
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .clickable { showStickers = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.EmojiEmotions,
+                    contentDescription = "Pilih stiker",
+                    tint = Color(0xFFFFC7E8),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             Box(
                 modifier = Modifier
                     .size(48.dp)
@@ -284,6 +324,16 @@ fun PublicChatScreen(onBack: () -> Unit) {
             }
         }
     }
+
+    if (showStickers) {
+        StickerPickerDialog(
+            onDismiss = { showStickers = false },
+            onPick = { sticker ->
+                showStickers = false
+                viewModel.sendSticker(sticker.id)
+            },
+        )
+    }
 }
 
 @Composable
@@ -302,7 +352,12 @@ private fun ChatBubble(message: PublicChat) {
         if (message.time <= 0L) "" else SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date(message.time))
     }
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Avatar(name = message.nama.ifBlank { "?" }, url = message.profile, size = 36.dp)
+        Avatar(
+            name = message.nama.ifBlank { "?" },
+            url = message.profile,
+            size = 36.dp,
+            frameKey = message.avatarFrame,
+        )
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -338,20 +393,33 @@ private fun ChatBubble(message: PublicChat) {
                 }
             }
             Spacer(Modifier.height(3.dp))
+            val sticker = absoluteUrl(message.stickerUrl)
             Row(verticalAlignment = Alignment.Bottom) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .clip(RoundedCornerShape(4.dp, 14.dp, 14.dp, 14.dp))
-                        .background(Color.White.copy(alpha = 0.07f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    Text(
-                        text = message.pesan.ifBlank { "(media)" },
-                        color = TextPrimary,
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.sp,
-                    )
+                Column(modifier = Modifier.weight(1f, fill = false)) {
+                    if (sticker != null) {
+                        AsyncImage(
+                            model = sticker,
+                            contentDescription = "Stiker",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(112.dp),
+                        )
+                    }
+                    if (message.pesan.isNotBlank() || sticker == null) {
+                        if (sticker != null) Spacer(Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp, 14.dp, 14.dp, 14.dp))
+                                .background(Color.White.copy(alpha = 0.07f))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = message.pesan.ifBlank { "(media)" },
+                                color = TextPrimary,
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp,
+                            )
+                        }
+                    }
                 }
                 if (time.isNotBlank()) {
                     Spacer(Modifier.width(6.dp))

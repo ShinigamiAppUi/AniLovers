@@ -666,18 +666,31 @@ private fun ProfileHeader(profile: PublicProfile) {
                 .clip(RoundedCornerShape(24.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF3A2F6B), Color(0xFF1C1633)))),
         ) {
-            val cover = profile.cover
-            if (!cover.isNullOrBlank()) {
+            val cover = profile.cover?.takeIf { it.isNotBlank() } ?: profile.bgKomentar?.takeIf { it.isNotBlank() }
+            if (cover != null) {
                 CoverBox(
                     title = profile.name,
                     url = cover,
                     modifier = Modifier.fillMaxSize(),
                     corner = 24.dp,
                 )
+                if (profile.cover.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = (profile.bgShadow / 100f).coerceIn(0f, 0.8f))),
+                    )
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
-        Avatar(name = profile.name.ifBlank { "?" }, url = profile.photo, size = 86.dp, ringColor = BrandPink)
+        Avatar(
+            name = profile.name.ifBlank { "?" },
+            url = profile.photo,
+            size = 86.dp,
+            ringColor = BrandPink,
+            frameKey = profile.avatarFrame,
+        )
         Spacer(Modifier.height(10.dp))
         Text(
             text = profile.name.ifBlank { "Pengguna" },

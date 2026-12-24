@@ -94,12 +94,18 @@ func registerChat(s *Server) {
 		if truthy(row["parent_id"]) {
 			parentID = toInt(row["parent_id"], 0)
 		}
+		stickerID := toInt(row["sticker_id"], 0)
+		var stickerURL any
+		if !deleted && stickerID > 0 {
+			stickerURL = stickerImageURL(s, stickerID)
+		}
 		return Row{
 			"id": row["id"], "uid": row["user_id"], "nama": nameOf(u), "pesan": pesan,
 			"time":       msOf(row["created_at"]),
 			"media":      mediaOut,
 			"media_nsfw": truthy(row["media_nsfw"]),
-			"profile":    profile, "avatar_frame": nil, "family": nil,
+			"sticker_id": zeroNil(stickerID), "sticker_url": stickerURL,
+			"profile": profile, "avatar_frame": nullable(u["avatar_frame"]), "family": nil,
 			"level":       level,
 			"rank":        rank,
 			"roles":       roles,
@@ -181,7 +187,7 @@ func registerChat(s *Server) {
 	}))
 
 	s.Handle("GET /public-chats/ticker", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		rows, _ := s.query("SELECT * FROM public_chats WHERE deleted=0 AND channel='1' AND body IS NOT NULL ORDER BY id DESC LIMIT 20")
+		rows, _ := s.query("SELECT * FROM public_chats WHERE deleted=0 AND channel='1' AND (body IS NOT NULL OR sticker_id IS NOT NULL) ORDER BY id DESC LIMIT 20")
 		data := []Row{}
 		for _, row := range rows {
 			data = append(data, chatJSON(row))
@@ -196,6 +202,7 @@ func registerChat(s *Server) {
 		}
 		b, valid := s.validFields(w, r,
 			fieldRule{Key: "chat", MaxLen: 2000},
+			fieldRule{Key: "sticker_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 			fieldRule{Key: "media", MaxLen: 1000},
 			fieldRule{Key: "voice_url", MaxLen: 1000},
 			fieldRule{Key: "voice_wave", MaxLen: 2000},
@@ -214,7 +221,14 @@ func registerChat(s *Server) {
 		media := nullable(b["media"])
 		voiceURL := nullable(b["voice_url"])
 		videoNoteID := nullable(b["video_note_id"])
-		if body == "" && media == nil && voiceURL == nil && videoNoteID == nil {
+		stickerID := toInt(b["sticker_id"], 0)
+		if stickerID > 0 {
+			if _, found := activeSticker(s, stickerID); !found {
+				s.fail(w, http.StatusBadRequest, "sticker not found")
+				return
+			}
+		}
+		if body == "" && media == nil && voiceURL == nil && videoNoteID == nil && stickerID == 0 {
 			s.fail(w, http.StatusBadRequest, "message or media is required")
 			return
 		}
@@ -228,10 +242,10 @@ func registerChat(s *Server) {
 		seriesID := toInt(b["series_id"], 0)
 		episodeID := toInt(b["episode_id"], 0)
 		res, _ := s.exec(`INSERT INTO public_chats
-			(user_id,channel,body,media,media_nsfw,voice_url,voice_ms,voice_wave,video_note_id,
+			(user_id,channel,body,sticker_id,media,media_nsfw,voice_url,voice_ms,voice_wave,video_note_id,
 			 parent_id,series_id,episode_id,tag,created_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			me, channelOf(b["channel"]), argOrNil(body), media, boolInt(truthy(b["media_nsfw"])),
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			me, channelOf(b["channel"]), argOrNil(body), argOrNil(zeroNil(stickerID)), media, boolInt(truthy(b["media_nsfw"])),
 			voiceURL, toInt(b["voice_ms"], 0), nullable(b["voice_wave"]), videoNoteID,
 			argOrNil(zeroNil(parentID)), argOrNil(zeroNil(seriesID)), argOrNil(zeroNil(episodeID)),
 			nullable(b["tag"]), nowIso())
@@ -334,14 +348,23 @@ func registerChat(s *Server) {
 			replyOut = replyJSON(reply)
 		}
 		replyToID := toInt(row["reply_to_id"], 0)
+		sender := userRow(row["sender_id"])
+		stickerID := toInt(row["sticker_id"], 0)
+		var stickerURL any
+		if !deleted && stickerID > 0 {
+			stickerURL = stickerImageURL(s, stickerID)
+		}
 		return Row{
 			"id": row["id"], "sender_uid": row["sender_id"], "receiver_uid": row["receiver_id"],
-			"message": msg, "media": media, "voice_url": voiceURL,
+			"sender_name": nameOf(sender), "sender_photo": nullable(sender["avatar_url"]),
+			"sender_avatar_frame": nullable(sender["avatar_frame"]),
+			"message":             msg, "media": media, "voice_url": voiceURL,
+			"sticker_id": zeroNil(stickerID), "sticker_url": stickerURL,
 			"voice_ms": toInt(row["voice_ms"], 0), "voice_wave": voiceWave,
 			"video_note_id": nullable(row["video_note_id"]), "video_note_thumb": thumb,
 			"view_once": viewOnce, "is_read": truthy(row["read_at"]),
 			"created_at":   msOf(row["created_at"]),
-			"sent_by_name": nameOf(userRow(row["sender_id"])),
+			"sent_by_name": nameOf(sender),
 			"deleted":      deleted, "reply_to_id": replyToID, "reply_to": replyOut,
 		}
 	}
@@ -395,12 +418,16 @@ func registerChat(s *Server) {
 			lastMedia := any(nil)
 			if !deleted {
 				lastMsg = toStr(last["body"])
+				if lastMsg == "" && toInt(last["sticker_id"], 0) > 0 {
+					lastMsg = "Stiker"
+				}
 				lastMedia = nullable(last["media"])
 			}
 			items = append(items, Row{
 				"friend_uid": peer, "friend_name": nameOf(peerUser),
-				"friend_photo": nullable(peerUser["avatar_url"]),
-				"last_message": lastMsg, "last_media": lastMedia,
+				"friend_photo":        nullable(peerUser["avatar_url"]),
+				"friend_avatar_frame": nullable(peerUser["avatar_frame"]),
+				"last_message":        lastMsg, "last_media": lastMedia,
 				"last_time":  msOf(last["created_at"]),
 				"is_read":    truthy(last["read_at"]) || toInt(last["sender_id"], 0) == me,
 				"is_request": isRequest,
@@ -449,6 +476,7 @@ func registerChat(s *Server) {
 		b, valid := s.validFields(w, r,
 			fieldRule{Key: "receiver_uid", Type: "int", Required: true, HasIntRange: true, MinInt: 1, MaxInt: 1 << 30},
 			fieldRule{Key: "message", MaxLen: 2000},
+			fieldRule{Key: "sticker_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 			fieldRule{Key: "media", MaxLen: 1000},
 			fieldRule{Key: "voice_url", MaxLen: 1000},
 			fieldRule{Key: "voice_wave", MaxLen: 2000},
@@ -478,7 +506,14 @@ func registerChat(s *Server) {
 		voiceURL := nullable(b["voice_url"])
 		videoNoteID := nullable(b["video_note_id"])
 		viewOnceURL := nullable(b["view_once_url"])
-		if body == "" && media == nil && voiceURL == nil && videoNoteID == nil && viewOnceURL == nil {
+		stickerID := toInt(b["sticker_id"], 0)
+		if stickerID > 0 {
+			if _, found := activeSticker(s, stickerID); !found {
+				s.fail(w, http.StatusBadRequest, "sticker not found")
+				return
+			}
+		}
+		if body == "" && media == nil && voiceURL == nil && videoNoteID == nil && viewOnceURL == nil && stickerID == 0 {
 			s.fail(w, http.StatusBadRequest, "message or media is required")
 			return
 		}
@@ -496,10 +531,10 @@ func registerChat(s *Server) {
 			}
 		}
 		res, _ := s.exec(`INSERT INTO dm_messages
-			(sender_id,receiver_id,body,media,voice_url,voice_ms,voice_wave,video_note_id,
+			(sender_id,receiver_id,body,sticker_id,media,voice_url,voice_ms,voice_wave,video_note_id,
 			 view_once_url,reply_to_id,created_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-			me, receiver, argOrNil(body), media, voiceURL, toInt(b["voice_ms"], 0),
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+			me, receiver, argOrNil(body), argOrNil(zeroNil(stickerID)), media, voiceURL, toInt(b["voice_ms"], 0),
 			nullable(b["voice_wave"]), videoNoteID, viewOnceURL, argOrNil(zeroNil(replyToID)), nowIso())
 		id, _ := res.LastInsertId()
 		friends := areFriends(me, receiver)

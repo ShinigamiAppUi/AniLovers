@@ -12,6 +12,8 @@ data class CommentAuthor(
     val level: Int = 0,
     val rank: String? = null,
     @SerialName("avatar_frame") val avatarFrame: String? = null,
+    @SerialName("bg_komentar") val bgKomentar: String? = null,
+    @SerialName("bg_shadow") val bgShadow: Int = 0,
 )
 
 /**
@@ -34,8 +36,12 @@ data class EpisodeComment(
     @SerialName("time") val time: String? = null,
     @SerialName("created_at") val createdAt: Long = 0,
     @SerialName("can_delete") val canDelete: Boolean = false,
+    @SerialName("bg_komentar") val bgKomentar: String? = null,
+    @SerialName("bg_shadow") val bgShadow: Int = 0,
 ) {
     val text: String get() = komentar
+    val commentBackground: String? get() = author.bgKomentar?.takeIf { it.isNotBlank() } ?: bgKomentar
+    val commentBackgroundShadow: Int get() = if (!author.bgKomentar.isNullOrBlank()) author.bgShadow else bgShadow
 }
 
 @Serializable

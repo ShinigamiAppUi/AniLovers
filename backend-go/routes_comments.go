@@ -53,6 +53,7 @@ func registerComments(s *Server) {
 			return Row{
 				"uid": id, "name": "Pengguna", "photo": nil, "vip": false, "level": 1,
 				"rank": nil, "roles": []any{}, "avatar_frame": nil, "family": nil,
+				"bg_komentar": nil, "bg_shadow": 0,
 			}
 		}
 		name := toStr(u["display_name"])
@@ -74,7 +75,8 @@ func registerComments(s *Server) {
 		return Row{
 			"uid": u["id"], "name": name, "photo": nullable(u["avatar_url"]),
 			"vip": truthy(u["vip"]), "level": level, "rank": levelingOf(u)["rank"],
-			"roles": roles, "avatar_frame": nil, "family": nil,
+			"roles": roles, "avatar_frame": nullable(u["avatar_frame"]), "family": nil,
+			"bg_komentar": nullable(u["bg_komentar"]), "bg_shadow": toInt(u["bg_shadow"], 0),
 		}
 	}
 	authorName := func(uid int) string {
@@ -116,10 +118,19 @@ func registerComments(s *Server) {
 		}
 		targetType := toStr(row["target_type"])
 		parent := nullable(row["parent_id"])
+		commentAuthor := author(row["user_id"])
+		var bgKomentar any
+		bgShadow := 0
+		if a, ok := commentAuthor.(Row); ok {
+			bgKomentar = a["bg_komentar"]
+			bgShadow = toInt(a["bg_shadow"], 0)
+		}
 		return Row{
 			"id":          row["id"],
 			"uid":         row["user_id"],
-			"author":      author(row["user_id"]),
+			"author":      commentAuthor,
+			"bg_komentar": bgKomentar,
+			"bg_shadow":   bgShadow,
 			"komentar":    toStr(row["body"]),
 			"body":        toStr(row["body"]),
 			"text":        toStr(row["body"]),

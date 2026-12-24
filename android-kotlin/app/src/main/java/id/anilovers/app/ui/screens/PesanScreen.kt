@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Icon
@@ -33,12 +34,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +51,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.messages.DmMessage
@@ -57,7 +61,10 @@ import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
+import id.anilovers.app.ui.components.StickerPickerDialog
+import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.components.formatRelative
+import id.anilovers.app.ui.theme.TextMuted
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -235,7 +242,12 @@ private fun ThreadRow(thread: MessageThread, onClick: () -> Unit) {
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(name = thread.friendName, url = thread.friendPhoto, size = 52.dp)
+        Avatar(
+            name = thread.friendName,
+            url = thread.friendPhoto,
+            size = 52.dp,
+            frameKey = thread.friendAvatarFrame,
+        )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -327,6 +339,19 @@ class ChatViewModel(private val graph: AppGraph, private val peerId: Int) : View
         }
     }
 
+    fun sendSticker(stickerId: Int) {
+        if (stickerId <= 0 || state.sending) return
+        state = state.copy(sending = true)
+        viewModelScope.launch {
+            try {
+                graph.messageRepository.send(peerId, "", stickerId = stickerId)
+                load()
+            } catch (e: Exception) {
+                state = state.copy(sending = false, error = e.message ?: "Stiker gagal dikirim.")
+            }
+        }
+    }
+
     companion object {
         fun factory(graph: AppGraph, peerId: Int) = viewModelFactory {
             initializer { ChatViewModel(graph, peerId) }
@@ -343,7 +368,9 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
     )
     val state = viewModel.state
     var draft by rememberSaveable { mutableStateOf("") }
+    var showStickers by remember { mutableStateOf(false) }
     val myId = state.myUid
+    val peerMessage = state.messages.firstOrNull { it.senderUid != 0 && it.senderUid != myId }
 
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
         Row(
@@ -354,7 +381,12 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
         ) {
             CircleIcon(Icons.Filled.ArrowBack, "Kembali", onClick = onBack)
             Spacer(Modifier.width(10.dp))
-            Avatar(name = peerName, size = 40.dp)
+            Avatar(
+                name = peerName,
+                url = peerMessage?.senderPhoto,
+                size = 40.dp,
+                frameKey = peerMessage?.senderAvatarFrame,
+            )
             Spacer(Modifier.width(10.dp))
             Text(
                 text = peerName.ifBlank { "Pengguna" },
@@ -386,6 +418,7 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
             ) {
                 items(state.messages) { message ->
                     val mine = myId != 0 && message.senderUid == myId
+                    val sticker = absoluteUrl(message.stickerUrl)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -395,21 +428,38 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                                 .fillMaxWidth(0.78f)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(
-                                    if (mine) MaterialTheme.colorScheme.primary
+                                    if (sticker != null && message.message.isBlank()) Color.Transparent
+                                    else if (mine) MaterialTheme.colorScheme.primary
                                     else Color.White.copy(alpha = 0.08f),
                                 )
                                 .padding(horizontal = 12.dp, vertical = 9.dp),
                         ) {
-                            Text(
-                                text = message.message.ifBlank { "Media" },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White,
-                            )
+                            if (sticker != null) {
+                                AsyncImage(
+                                    model = sticker,
+                                    contentDescription = "Stiker",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(120.dp),
+                                )
+                            }
+                            if (message.message.isNotBlank()) {
+                                Text(
+                                    text = message.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White,
+                                )
+                            } else if (sticker == null) {
+                                Text(
+                                    text = "Media",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White,
+                                )
+                            }
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 text = formatRelative(message.createdAt),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.6f),
+                                color = if (sticker != null && message.message.isBlank()) TextMuted else Color.White.copy(alpha = 0.6f),
                             )
                         }
                     }
@@ -423,6 +473,12 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(
+                onClick = { showStickers = true },
+                enabled = !state.sending,
+            ) {
+                Icon(Icons.Filled.EmojiEmotions, contentDescription = "Pilih stiker", tint = Color(0xFFFFC7E8))
+            }
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it.take(2000) },
@@ -438,5 +494,15 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                 Icon(Icons.Filled.Send, contentDescription = "Kirim", tint = MaterialTheme.colorScheme.primary)
             }
         }
+    }
+
+    if (showStickers) {
+        StickerPickerDialog(
+            onDismiss = { showStickers = false },
+            onPick = { sticker ->
+                showStickers = false
+                viewModel.sendSticker(sticker.id)
+            },
+        )
     }
 }

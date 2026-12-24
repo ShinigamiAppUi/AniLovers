@@ -19,7 +19,7 @@ tangkapan layar Anime Lovers V3.
 | Tab Koleksi | filter Tersimpan (pin) dan Download (antrian + unduhan offline) |
 | Tab Profil | profil, menu sosial, tampilan, progres, unduhan offline, pendukung, keluar |
 | Pencarian | `GET search`, `GET search/users`, riwayat `users/search-history` |
-| Lainnya | edit profil, pengaturan, border avatar, tema chat, gaya komentar, stiker, arsip story, pesan, friends, family, pasangan, panggilan, voice room, giveaway VIP, VIP QRIS, CS, web app |
+| Lainnya | edit profil, pengaturan, border avatar, tema chat, gaya komentar, stiker (katalog + kirim dari chat dan timeline), arsip story, pesan, friends, family, pasangan, panggilan, voice room, giveaway VIP, VIP QRIS, CS, web app |
 
 Tab mengikuti aplikasi asli: Beranda, Rekomendasi, Timeline, Koleksi, Profil.
 

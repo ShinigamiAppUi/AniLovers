@@ -9,6 +9,7 @@ data class MessageThread(
     @SerialName("friend_uid") val friendUid: Int = 0,
     @SerialName("friend_name") val friendName: String = "",
     @SerialName("friend_photo") val friendPhoto: String? = null,
+    @SerialName("friend_avatar_frame") val friendAvatarFrame: String? = null,
     @SerialName("last_message") val lastMessage: String = "",
     @SerialName("last_time") val lastTime: Long = 0,
     @SerialName("is_read") val isRead: Boolean = true,
@@ -27,7 +28,12 @@ data class DmMessage(
     val id: Int = 0,
     @SerialName("sender_uid") val senderUid: Int = 0,
     @SerialName("receiver_uid") val receiverUid: Int = 0,
+    @SerialName("sender_name") val senderName: String = "",
+    @SerialName("sender_photo") val senderPhoto: String? = null,
+    @SerialName("sender_avatar_frame") val senderAvatarFrame: String? = null,
     val message: String = "",
+    @SerialName("sticker_id") val stickerId: Int? = null,
+    @SerialName("sticker_url") val stickerUrl: String? = null,
     val media: String? = null,
     @SerialName("created_at") val createdAt: Long = 0,
 )
@@ -41,7 +47,8 @@ data class ConversationResponse(
 @Serializable
 data class SendMessageRequest(
     @SerialName("receiver_uid") val receiverUid: Int,
-    val message: String,
+    val message: String = "",
+    @SerialName("sticker_id") val stickerId: Int? = null,
 )
 
 @Serializable

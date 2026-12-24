@@ -1,5 +1,6 @@
 package id.anilovers.app.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,8 +26,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +45,8 @@ import id.anilovers.app.ui.theme.NightTop
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Full-screen gradient with faint stars, like the app background. */
 @Composable
@@ -101,40 +107,145 @@ fun CircleIcon(
     }
 }
 
-/** Avatar with a letter fallback when the picture is missing. */
+/** Avatar with a letter fallback and an optional border. */
 @Composable
 fun Avatar(
     name: String,
     url: String? = null,
     size: Dp = 44.dp,
     ringColor: Color? = null,
+    frameKey: String? = null,
 ) {
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
     val shape = CircleShape
+    val frame = frameKey?.trim()?.takeIf { it.isNotEmpty() }
     Box(
         modifier = Modifier
             .size(size)
-            .clip(shape)
-            .then(if (ringColor != null) Modifier.border(2.dp, ringColor, shape) else Modifier)
-            .background(Brush.linearGradient(listOf(Color(0xFF3A2F6B), Color(0xFF241B45)))),
+            .clip(shape),
         contentAlignment = Alignment.Center,
     ) {
-        val full = absoluteUrl(url)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (frame == null && ringColor != null) Modifier.border(2.dp, ringColor, shape) else Modifier)
+                .background(Brush.linearGradient(listOf(Color(0xFF3A2F6B), Color(0xFF241B45)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            val full = absoluteUrl(url)
+            if (full != null) {
+                AsyncImage(
+                    model = full,
+                    contentDescription = name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    text = initial,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (size.value / 2.5f).sp,
+                )
+            }
+        }
+        if (frame != null) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawAvatarFrame(frame)
+            }
+        }
+    }
+}
+
+/** Draws a decorative ring for the equipped avatar frame key. */
+private fun DrawScope.drawAvatarFrame(key: String) {
+    val s = size.minDimension
+    val stroke = (s * 0.055f).coerceAtLeast(1.2f)
+    fun ring(color: Color, radius: Float = s * 0.455f, width: Float = stroke) {
+        drawCircle(color = color, radius = radius, style = Stroke(width = width))
+    }
+    fun dots(color: Color, count: Int, radius: Float, dotRadius: Float) {
+        for (i in 0 until count) {
+            val angle = (Math.PI * 2.0 * i / count) - Math.PI / 2.0
+            drawCircle(
+                color = color,
+                radius = dotRadius,
+                center = Offset(
+                    center.x + (radius * cos(angle)).toFloat(),
+                    center.y + (radius * sin(angle)).toFloat(),
+                ),
+            )
+        }
+    }
+    when (key.lowercase()) {
+        "ronin" -> {
+            ring(Color(0xFFCBD5E1))
+            ring(Color(0xFF64748B), radius = s * 0.40f, width = stroke * 0.45f)
+            dots(Color(0xFFE5484D), count = 2, radius = s * 0.42f, dotRadius = s * 0.045f)
+        }
+        "sakura_frame" -> {
+            ring(Color(0xFFFF8FC7))
+            dots(Color(0xFFFFD1E7), count = 6, radius = s * 0.43f, dotRadius = s * 0.045f)
+        }
+        "neon_frame" -> {
+            ring(Color(0x55A855F7), width = stroke * 2.4f)
+            ring(Color(0xFF22D3EE))
+            ring(Color(0xFFC084FC), radius = s * 0.40f, width = stroke * 0.4f)
+        }
+        "vip_bintang" -> {
+            ring(Color(0xFFFFD166))
+            ring(Color(0x66FFF3B0), radius = s * 0.40f, width = stroke * 0.45f)
+            dots(Color(0xFFFFF3B0), count = 5, radius = s * 0.42f, dotRadius = s * 0.045f)
+        }
+        "rank_s" -> {
+            ring(Color(0xFFF59E0B))
+            ring(Color(0xFFFFF7ED), radius = s * 0.41f, width = stroke * 0.4f)
+            dots(Color(0xFFFDE68A), count = 4, radius = s * 0.43f, dotRadius = s * 0.04f)
+        }
+        "level_10" -> {
+            ring(Color(0xFF60A5FA))
+            ring(Color(0x803B82F6), radius = s * 0.40f, width = stroke * 0.4f)
+            dots(Color(0xFFBFDBFE), count = 8, radius = s * 0.43f, dotRadius = s * 0.025f)
+        }
+        else -> {
+            ring(Color(0xFFC084FC))
+            ring(Color(0x66FFFFFF), radius = s * 0.40f, width = stroke * 0.45f)
+        }
+    }
+}
+
+/** Draws a comment bubble background from the author's bg_komentar and bg_shadow. */
+@Composable
+fun CommentBackgroundBox(
+    bgUrl: String?,
+    bgShadow: Int,
+    modifier: Modifier = Modifier,
+    shape: Dp = 12.dp,
+    baseColor: Color = Color.Transparent,
+    padding: Dp = 0.dp,
+    bgPadding: Dp = 0.dp,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val full = absoluteUrl(bgUrl)
+    val rounded = RoundedCornerShape(shape)
+    Box(modifier = modifier.clip(rounded).background(baseColor)) {
         if (full != null) {
             AsyncImage(
                 model = full,
-                contentDescription = name,
+                contentDescription = "Latar komentar",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.matchParentSize(),
             )
-        } else {
-            Text(
-                text = initial,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = (size.value / 2.5f).sp,
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Color.Black.copy(alpha = (bgShadow / 100f).coerceIn(0f, 0.9f))),
             )
         }
+        val inner = Modifier
+            .then(if (padding > 0.dp) Modifier.padding(padding) else Modifier)
+            .then(if (full != null && bgPadding > 0.dp) Modifier.padding(bgPadding) else Modifier)
+        Box(modifier = inner, content = content)
     }
 }
 

@@ -147,10 +147,10 @@ class DiscoverRepository(
             PublicChatListResponse.serializer(),
         ).data.reversed()
 
-    suspend fun sendPublicChat(channel: Int, text: String): PublicChat? {
+    suspend fun sendPublicChat(channel: Int, text: String, stickerId: Int? = null): PublicChat? {
         val response = api.post(
             "public-chats",
-            SendPublicChatRequest(chat = text, channel = channel.toString()),
+            SendPublicChatRequest(chat = text, stickerId = stickerId, channel = channel.toString()),
             SendPublicChatRequest.serializer(),
             store.currentToken(),
             SendPublicChatResponse.serializer(),

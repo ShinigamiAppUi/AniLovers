@@ -59,6 +59,7 @@ func registerHome(s *Server) {
 			return Row{
 				"uid": id, "name": "Pengguna", "photo": nil, "vip": false, "level": 1,
 				"rank": nil, "roles": []any{}, "avatar_frame": nil, "family": nil,
+				"bg_komentar": nil, "bg_shadow": 0,
 			}
 		}
 		name := toStr(u["display_name"])
@@ -80,7 +81,8 @@ func registerHome(s *Server) {
 		return Row{
 			"uid": u["id"], "name": name, "photo": nullable(u["avatar_url"]),
 			"vip": truthy(u["vip"]), "level": level, "rank": levelingOf(u)["rank"],
-			"roles": roles, "avatar_frame": nil, "family": nil,
+			"roles": roles, "avatar_frame": nullable(u["avatar_frame"]), "family": nil,
+			"bg_komentar": nullable(u["bg_komentar"]), "bg_shadow": toInt(u["bg_shadow"], 0),
 		}
 	}
 
@@ -203,7 +205,7 @@ func registerHome(s *Server) {
 		return Row{"counts": counts, "total": total, "top": top}
 	}
 
-	const postColumns = "id,user_id,text,media_json,poll_json,series_id,episode_id,privacy,share_of,share_count,pinned,tagged_json,created_at,updated_at"
+	const postColumns = "id,user_id,text,sticker_id,media_json,poll_json,series_id,episode_id,privacy,share_of,share_count,pinned,tagged_json,created_at,updated_at"
 
 	postByID := func(id int) Row {
 		row, _ := s.queryOne("SELECT "+postColumns+" FROM timeline_posts WHERE id=? AND deleted=0", id)
@@ -245,9 +247,12 @@ func registerHome(s *Server) {
 		if !truthy(privacy) {
 			privacy = "public"
 		}
+		stickerID := toInt(row["sticker_id"], 0)
 		return Row{
 			"id": row["id"], "uid": row["user_id"], "author": author(row["user_id"]),
-			"text": toStr(row["text"]), "bg": nil, "privacy": privacy, "status": "published",
+			"text": toStr(row["text"]), "sticker_id": zeroNil(stickerID),
+			"sticker_url": stickerImageURL(s, stickerID),
+			"bg":          nil, "privacy": privacy, "status": "published",
 			"created_at": msOf(row["created_at"]), "edited_at": editedAt,
 			"series": seriesTag(row["series_id"], row["episode_id"]), "tagged": tagged,
 			"media": media, "reactions": reactionsFor(row["id"]), "my_reaction": myReaction,
@@ -273,9 +278,19 @@ func registerHome(s *Server) {
 		if truthy(row["parent_id"]) {
 			parentID = row["parent_id"]
 		}
+		commentAuthor := author(row["user_id"])
+		var bgKomentar any
+		bgShadow := 0
+		if a, ok := commentAuthor.(Row); ok {
+			bgKomentar = a["bg_komentar"]
+			bgShadow = toInt(a["bg_shadow"], 0)
+		}
+		commentStickerID := toInt(row["sticker_id"], 0)
 		return Row{
 			"id": row["id"], "post_id": row["post_id"], "parent_id": parentID,
-			"uid": row["user_id"], "author": author(row["user_id"]), "text": toStr(row["text"]),
+			"uid": row["user_id"], "author": commentAuthor, "text": toStr(row["text"]),
+			"sticker_id": zeroNil(commentStickerID), "sticker_url": stickerImageURL(s, commentStickerID),
+			"bg_komentar": bgKomentar, "bg_shadow": bgShadow,
 			"media_url": nil, "reply_to": nil, "reactions": reactionsFor(-toInt(row["id"], 0)),
 			"my_reaction": myReaction, "reply_count": toInt(rc["n"], 0),
 			"created_at": msOf(row["created_at"]), "edited_at": nil,
@@ -653,6 +668,7 @@ func registerHome(s *Server) {
 		}
 		b, valid := s.validFields(w, r,
 			fieldRule{Key: "text", MaxLen: 2000},
+			fieldRule{Key: "sticker_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 			fieldRule{Key: "privacy", MaxLen: 20, Enum: []string{"public", "friends", "private", "close_friends", "only_me"}},
 			fieldRule{Key: "tagged_uids", Type: "array", MaxItems: 10},
 			fieldRule{Key: "series_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
@@ -694,8 +710,15 @@ func registerHome(s *Server) {
 			}
 			shareOf = v
 		}
+		stickerID := toInt(b["sticker_id"], 0)
+		if stickerID > 0 {
+			if _, found := activeSticker(s, stickerID); !found {
+				s.fail(w, http.StatusBadRequest, "sticker not found")
+				return
+			}
+		}
 		// A share may have no text: the post only points at the original.
-		if text == "" && len(media) == 0 && !hasPoll && shareOf == nil {
+		if text == "" && len(media) == 0 && !hasPoll && shareOf == nil && stickerID == 0 {
 			s.fail(w, http.StatusBadRequest, "text or media required")
 			return
 		}
@@ -765,9 +788,9 @@ func registerHome(s *Server) {
 			privacy = "public"
 		}
 		res, err := s.exec(`INSERT INTO timeline_posts
-			(user_id,text,media_json,poll_json,series_id,episode_id,privacy,share_of,tagged_json)
-			VALUES (?,?,?,?,?,?,?,?,?)`,
-			me, text, string(mediaBuf), pollArg, seriesArg, episodeArg, privacy, shareOf, string(taggedBuf))
+			(user_id,text,sticker_id,media_json,poll_json,series_id,episode_id,privacy,share_of,tagged_json)
+			VALUES (?,?,?,?,?,?,?,?,?,?)`,
+			me, text, zeroNil(stickerID), string(mediaBuf), pollArg, seriesArg, episodeArg, privacy, shareOf, string(taggedBuf))
 		if err != nil {
 			s.fail(w, http.StatusBadRequest, err.Error())
 			return
@@ -1167,14 +1190,22 @@ func registerHome(s *Server) {
 			return
 		}
 		b, valid := s.validFields(w, r,
-			fieldRule{Key: "text", Required: true, MaxLen: 1000},
+			fieldRule{Key: "text", MaxLen: 1000},
+			fieldRule{Key: "sticker_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 			fieldRule{Key: "parent_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 		)
 		if !valid {
 			return
 		}
 		text := toStr(b["text"])
-		if text == "" {
+		stickerID := toInt(b["sticker_id"], 0)
+		if stickerID > 0 {
+			if _, found := activeSticker(s, stickerID); !found {
+				s.fail(w, http.StatusBadRequest, "sticker not found")
+				return
+			}
+		}
+		if text == "" && stickerID == 0 {
 			s.fail(w, http.StatusBadRequest, "text required")
 			return
 		}
@@ -1182,8 +1213,8 @@ func registerHome(s *Server) {
 		if p := toInt(b["parent_id"], 0); p != 0 {
 			parentID = p
 		}
-		res, _ := s.exec("INSERT INTO timeline_comments (post_id,user_id,parent_id,text) VALUES (?,?,?,?)",
-			postID, me, parentID, text)
+		res, _ := s.exec("INSERT INTO timeline_comments (post_id,user_id,parent_id,text,sticker_id) VALUES (?,?,?,?,?)",
+			postID, me, parentID, text, zeroNil(stickerID))
 		cid, _ := res.LastInsertId()
 		name := authorName(me)
 		if parentID != nil {

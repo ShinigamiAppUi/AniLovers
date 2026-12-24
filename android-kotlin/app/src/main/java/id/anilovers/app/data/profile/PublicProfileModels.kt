@@ -42,6 +42,8 @@ data class PublicProfile(
     val rank: String? = null,
     val vip: Boolean = false,
     @SerialName("avatar_frame") val avatarFrame: String? = null,
+    @SerialName("bg_komentar") val bgKomentar: String? = null,
+    @SerialName("bg_shadow") val bgShadow: Int = 0,
     val couple: PublicCouple? = null,
     @SerialName("joined_at") val joinedAt: Long = 0,
     @SerialName("total_friends") val totalFriends: Int = 0,

@@ -975,3 +975,46 @@ gateway. `GiveawayRepository.markPaid` dihapus.
 
 Yang belum: gateway asli masih diuji dengan server Tripay palsu di tes, belum
 dengan kunci sandbox/produksi; UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 24 Desember 2026: Kirim stiker dari chat dan timeline
+
+Audit aplikasi asli (`flutter-app/src`) menemukan katalog stiker hanya dipakai
+di komentar episode (`watch_page.dart`, `komentar_input.dart`,
+`komentar_service.dart`): body `POST komentar` membawa `sticker_id`, lalu
+model komentar membaca `sticker_url`; pemilih stiker menampilkan stiker
+terakhir dan paket dari `GET sticker-packs` + `GET sticker-packs/{id}/items`.
+Composer chat publik, DM, dan timeline di aplikasi asli tidak punya pemilih
+stiker. Katalog stiker di backend Go sudah ada, jadi fitur ini memakai data
+stiker yang sama.
+
+Perubahan backend `backend-go/`:
+
+| Route / perilaku | Perubahan |
+|---|---|
+| `POST /public-chats`, `POST /messages` | Menerima `sticker_id` (opsional); boleh tanpa teks. Stiker nonaktif/tidak ada ditolak `400 sticker not found`. |
+| `POST /timeline/posts`, `POST /timeline/posts/{id}/comments` | Menerima `sticker_id`; teks boleh kosong bila ada stiker. |
+| `GET /public-chats`, `GET /public-chats/ticker`, `GET /messages/{uid}`, timeline post/comment | Mengirim `sticker_id` dan `sticker_url` (URL stiker aktif). Pesan stiker saja ikut tampil di ticker publik. |
+| `GET /messages` | Pratinjau percakapan berisi `last_message: "Stiker"` bila pesan terakhir hanya stiker. |
+
+Kolom baru `sticker_id` di `timeline_posts`, `timeline_comments`, `public_chats`,
+dan `dm_messages` (ditambah lewat `schema.sql` dan `ensureColumn`). Tes
+`TestStickerSendFlow` di `stickers_test.go` menguji kirim stiker tanpa teks di
+chat publik, DM, postingan timeline, dan komentar timeline, serta penolakan
+stiker nonaktif.
+
+Aplikasi Kotlin (`android-kotlin/`):
+
+- `StickerPickerDialog` baru (`ui/components/StickerPicker.kt`): tab paket dan
+grid stiker dari `StickerRepository`.
+- `PublicChatScreen` dan `PesanScreen` (DM): tombol stiker di composer, stiker
+dikirim sekali ketuk, dan gelembung menampilkan gambar stiker.
+- `TimelineComposerScreen` (postingan baru): pilih stiker, lihat pratinjau,
+hapus, lalu kirim bersama teks atau tanpa teks. `TimelinePostCard`
+menampilkan stiker.
+- `TimelinePostScreen`: komentar dan balasan bisa memakai stiker lewat tombol
+stiker di `CommentInput`; `CommentRow` menampilkan stiker.
+- Model dan repositori chat/DM/timeline membawa `sticker_id`/`sticker_url`.
+
+Yang belum: pemilih stiker belum punya daftar "terakhir dipakai" seperti
+`RecentStickersStore` di aplikasi asli; stiker belum dikirim dari komentar
+episode (`EpisodeComments`) dan story; UI belum dicoba di perangkat atau emulator.
