@@ -231,13 +231,17 @@ func (s *Server) grantVipGiftOnce(row Row) bool {
 		return false
 	}
 	months := toInt(row["months"], 1)
-	cur, _ := s.queryOne("SELECT vip_until FROM users WHERE id=?", row["recipient_uid"])
+	cur, _ := s.queryOne("SELECT vip_until, vip_level FROM users WHERE id=?", row["recipient_uid"])
 	base := time.Now().UnixMilli()
 	if cur != nil && truthy(cur["vip_until"]) && msOf(cur["vip_until"]) > base {
 		base = msOf(cur["vip_until"])
 	}
 	until := time.UnixMilli(base + int64(months)*30*24*60*60*1000).UTC().Format("2006-01-02T15:04:05.000Z")
-	_, _ = s.exec("UPDATE users SET vip=1, vip_until=? WHERE id=?", until, row["recipient_uid"])
+	level := giftVipLevel(row)
+	if cur != nil && toInt(cur["vip_level"], 0) > level {
+		level = toInt(cur["vip_level"], 0)
+	}
+	_, _ = s.exec("UPDATE users SET vip=1, vip_until=?, vip_level=? WHERE id=?", until, level, row["recipient_uid"])
 	sender, _ := s.queryOne("SELECT username, display_name FROM users WHERE id=?", toInt(row["sender_id"], 0))
 	name := ""
 	if sender != nil {
@@ -266,13 +270,23 @@ func (s *Server) grantVipForSku(userID any, sku string) any {
 	if !found {
 		return nil
 	}
-	cur, _ := s.queryOne("SELECT vip_until FROM users WHERE id=?", userID)
+	cur, _ := s.queryOne("SELECT vip_until, vip_level FROM users WHERE id=?", userID)
 	base := time.Now().UnixMilli()
 	if cur != nil && truthy(cur["vip_until"]) && msOf(cur["vip_until"]) > base {
 		base = msOf(cur["vip_until"])
 	}
 	until := time.UnixMilli(base + int64(toInt(p["duration_days"], 0))*24*60*60*1000).UTC().Format("2006-01-02T15:04:05.000Z")
-	_, _ = s.exec("UPDATE users SET vip=1, vip_until=? WHERE id=?", until, userID)
+	level := toInt(p["sort"], 1)
+	if level < 1 {
+		level = 1
+	}
+	if level > 3 {
+		level = 3
+	}
+	if cur != nil && toInt(cur["vip_level"], 0) > level {
+		level = toInt(cur["vip_level"], 0)
+	}
+	_, _ = s.exec("UPDATE users SET vip=1, vip_until=?, vip_level=? WHERE id=?", until, level, userID)
 	return until
 }
 

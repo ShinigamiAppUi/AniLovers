@@ -14,6 +14,7 @@ import id.anilovers.app.data.discover.DiscoverRepository
 import id.anilovers.app.data.family.FamilyRepository
 import id.anilovers.app.data.friends.FriendsRepository
 import id.anilovers.app.data.giveaways.GiveawayRepository
+import id.anilovers.app.data.profile.ProfileExtrasRepository
 import id.anilovers.app.data.profile.PublicProfileRepository
 import id.anilovers.app.data.history.HistoryRepository
 import id.anilovers.app.data.home.HomeRepository
@@ -61,6 +62,7 @@ class AppGraph(context: Context) {
     val coupleRepository = CoupleRepository(api, tokenStore)
     val commentRepository = CommentRepository(api, tokenStore)
     val publicProfileRepository = PublicProfileRepository(api, tokenStore)
+    val profileExtrasRepository = ProfileExtrasRepository(api, tokenStore, appContext)
     val callRepository = CallRepository(api, tokenStore)
     val giveawayRepository = GiveawayRepository(api, tokenStore)
     val coinRepository = CoinRepository(api, tokenStore)

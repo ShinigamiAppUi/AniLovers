@@ -45,6 +45,7 @@ func newTestServer(t *testing.T) *Server {
 	registerProfile(s)
 	registerModeration(s)
 	registerCustomize(s)
+	registerProfileExtras(s)
 	registerPaymentWebhook(s)
 	registerExtras(s)
 	registerUpload(s)

@@ -47,13 +47,52 @@ func effectivePayStatus(row Row) string {
 var rankOrder = map[string]int{"F": 0, "E": 1, "D": 2, "C": 3, "B": 4, "A": 5, "S": 6, "SS": 7, "SSS": 8}
 
 func userVipLevel(u Row) int {
-	if !truthy(u["vip"]) {
+	if u == nil || !truthy(u["vip"]) {
 		return 0
 	}
 	if until := msOf(u["vip_until"]); until > 0 && until < time.Now().UnixMilli() {
 		return 0
 	}
-	return 1
+	level := toInt(u["vip_level"], 0)
+	if level < 1 {
+		level = 1
+	}
+	if level > 3 {
+		level = 3
+	}
+	return level
+}
+
+// giftVipLevel maps a VIP gift package level and month count to VIP I-III.
+func giftVipLevel(row Row) int {
+	level := toInt(row["level"], 0)
+	if level < 1 {
+		months := toInt(row["months"], 1)
+		switch {
+		case months >= 6:
+			level = 3
+		case months >= 3:
+			level = 2
+		default:
+			level = 1
+		}
+	}
+	if level > 3 {
+		level = 3
+	}
+	return level
+}
+
+// claimVipLevel maps giveaway VIP days to VIP I-III.
+func claimVipLevel(days int) int {
+	switch {
+	case days >= 365:
+		return 3
+	case days >= 90:
+		return 2
+	default:
+		return 1
+	}
 }
 
 // registerCustomize adds the profile customization routes and seeds the default

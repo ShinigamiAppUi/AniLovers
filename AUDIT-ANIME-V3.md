@@ -1434,3 +1434,74 @@ Yang belum: overlay `anime`/`quiz`/`poll`/`draw` belum dibuat di aplikasi
 Kotlin (hanya diterima dan dikirim balik backend); riwayat stiker belum
 disinkronkan ke server (memang lokal seperti aplikasi asli); UI belum dicoba di
 perangkat atau emulator.
+
+## Pembaruan 24 Desember 2026: Sampul profil (profile-cover), lagu profil
+(profile-music), dan install UTM
+
+Sumber kontrak di aplikasi asli: `flutter-app/src/services/
+profile_cover_service.dart`, `profile_music_service.dart`,
+`install_referrer_service.dart`. Route ketiganya sebelumnya belum ada di
+`backend-go/`.
+
+Perubahan backend (`backend-go/`):
+
+- Kolom baru `users.vip_level`, `users.profile_cover`,
+  `users.profile_music_track_id`, `users.profile_music_start_ms`,
+  `users.profile_music_dur_ms` (`ensureColumn` di `main.go` + `schema.sql`), dan
+  tabel baru `install_utms`.
+- `userVipLevel` sekarang membaca `vip_level` (1-3, 0 bila `vip` false atau
+  `vip_until` lewat). Pemberian VIP mengisi level: pembelian paket memakai
+  `sort` produk (VIP I/II/III), hadiah VIP memakai kolom `level`/`months`
+  (`giftVipLevel`), klaim giveaway memakai lama hari (`claimVipLevel`: >=365
+  hari VIP III, >=90 hari VIP II, lainnya VIP I). Level tidak turun bila paket
+  yang lebih rendah dibeli saat VIP masih aktif.
+- `routes_profile_extras.go` baru (`registerProfileExtras`):
+  - `GET /profile-cover/{id}` dan `GET /profile-cover`: state
+    `{cover:{url}|null, url, gif, hidden, can_set, enabled, vip_level, min_vip:2}`.
+    Sampul hanya terlihat bila pemilik aktif VIP II; bila di bawahnya `hidden`
+    diisi "Sampul profil khusus VIP II". `PUT /profile-cover` (body `url`
+    http/https, maks 1000) menolak non-VIP II dengan 403
+    `PROFILE_COVER_VIP_REQUIRED`; `DELETE /profile-cover` menghapus sampul.
+  - `GET /profile-music/{id}` dan `GET /profile-music`: state
+    `{music:{url,track_id,title,artist,artwork,start_ms,dur_ms,duration_ms,
+    source_url,vip}|null, hidden, can_set, enabled, vip, min_vip:3}`. Lagu diambil
+    dari `timeline_tracks`; hanya terlihat bila pemilik aktif VIP III, bila di
+    bawahnya `hidden` = "Lagu profil khusus VIP III". `PUT /profile-music`
+    (body `track_id`, `start_ms`, `dur_ms`) menolak track yang tidak ada (400)
+    dan non-VIP III (403 `PROFILE_MUSIC_VIP_REQUIRED`); `DELETE /profile-music`
+    mencabut lagu.
+  - `POST /utm` (wajib login, validasi panjang field): menyimpan
+    `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`,
+    `referrer_raw`, `referrer_click_at`, `install_begin_at`, `extra` (objek JSON
+    atau string), `google_play_instant`, `simulated`, `device_brand`,
+    `device_model`, `android_sdk` ke `install_utms`, lalu membalas
+    `{success:true, data:{saved:true, utm}}`.
+- `GET /users/{id}` sekarang mengisi `cover` dengan sampul profil hanya bila
+  pemilik aktif VIP II (`profileCoverURL`).
+- Tes baru `profile_extras_test.go`: set/get/hapus sampul (termasuk 403 non-VIP
+  dan sampul di `GET /users/{id}`), set/get/hapus lagu (403 VIP < III, track
+  tidak ada, sembunyi saat turun level), `POST /utm` tersimpan dan 401 tanpa
+  login.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `data/profile/ProfileExtrasModels.kt` dan `ProfileExtrasRepository.kt` baru
+  (state sampul/lagu, daftar track `timeline/music/tracks`, `sendInstallUtmOnce`
+  sekali per akun di SharedPreferences `profile_extras`); terdaftar di
+  `AppGraph.profileExtrasRepository`.
+- `EditProfileScreen`: bagian "Sampul profil" (kolom URL, "Pasang sampul",
+  "Hapus sampul", pesan khusus VIP II) dan "Lagu profil" (status lagu terpasang
+  atau tersembunyi, "Hapus lagu profil", daftar 12 track teratas dengan tombol
+  "Pasang", pesan khusus VIP III).
+- `ProfilScreen`: menampilkan sampul profil di kartu header bila ada dan baris
+  lagu profil (judul/artis, atau pesan tersembunyi).
+- `PublicProfileScreen`: memuat `GET profile-music/{uid}` dan menampilkan baris
+  lagu di header; sampul sudah tampil dari `profile.cover`.
+- `SplashScreen`: bila sudah login, mengirim `POST utm` sekali per akun dengan
+  metadata perangkat (`Build.BRAND`, `Build.MODEL`, `Build.VERSION.SDK_INT`).
+
+Yang belum: library Play Install Referrer tidak ada di proyek, jadi
+`utm_source`/`referrer_raw` belum terisi dari Play (hanya metadata perangkat) dan
+belum ada parsing parameter UTM; status debug UTM (`utm_debug_card.dart`) belum
+ditampilkan di aplikasi Kotlin; lagu profil belum diputar (hanya tampil);
+UI belum dicoba di perangkat atau emulator.

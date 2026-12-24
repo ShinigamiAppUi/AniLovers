@@ -574,12 +574,16 @@ func registerGiveaways(s *Server) {
 			return
 		}
 		days := toInt(row["days"], 1)
-		cur, _ := s.queryOne("SELECT vip_until FROM users WHERE id=?", me)
+		cur, _ := s.queryOne("SELECT vip_until, vip_level FROM users WHERE id=?", me)
 		base := time.Now().UnixMilli()
 		if cur != nil && truthy(cur["vip_until"]) && msOf(cur["vip_until"]) > base {
 			base = msOf(cur["vip_until"])
 		}
 		until := time.UnixMilli(base + int64(days)*24*60*60*1000).UTC().Format("2006-01-02T15:04:05.000Z")
+		level := claimVipLevel(days)
+		if cur != nil && toInt(cur["vip_level"], 0) > level {
+			level = toInt(cur["vip_level"], 0)
+		}
 		res, err := s.exec("INSERT INTO giveaway_claims (giveaway_id,user_id,days,vip_expired_after,created_at) VALUES (?,?,?,?,?)",
 			row["id"], me, days, until, nowIso())
 		if err != nil {
@@ -595,7 +599,7 @@ func registerGiveaways(s *Server) {
 			status = "finished"
 		}
 		_, _ = s.exec("UPDATE giveaways SET claimed=?, status=?, updated_at=? WHERE id=?", claimed, status, nowIso(), row["id"])
-		_, _ = s.exec("UPDATE users SET vip=1, vip_until=? WHERE id=?", until, me)
+		_, _ = s.exec("UPDATE users SET vip=1, vip_until=?, vip_level=? WHERE id=?", until, level, me)
 		_, _ = s.exec(`INSERT INTO notifications (user_id,notification_type,category,title,text,uid_sender,associated_id,created_at)
 			VALUES (?,?,?,?,?,?,?,?)`,
 			row["user_id"], "giveaway_claimed", "giveaway", "Giveaway diklaim",

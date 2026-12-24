@@ -118,7 +118,7 @@ func registerProfile(s *Server) {
 			"name":                   name,
 			"username":               u["username"],
 			"photo":                  nullable(u["avatar_url"]),
-			"cover":                  nil,
+			"cover":                  profileCoverURL(u),
 			"bio":                    toStr(u["bio"]),
 			"level":                  level["level"],
 			"exp":                    level["exp"],

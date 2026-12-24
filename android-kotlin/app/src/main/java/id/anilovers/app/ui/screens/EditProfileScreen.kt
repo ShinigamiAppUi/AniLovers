@@ -19,6 +19,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +37,10 @@ import androidx.compose.ui.platform.LocalContext
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.data.customize.SocialMedia
 import id.anilovers.app.data.customize.customizeError
+import id.anilovers.app.data.profile.MusicTrack
+import id.anilovers.app.data.profile.ProfileCoverState
+import id.anilovers.app.data.profile.ProfileMusicState
+import id.anilovers.app.data.profile.profileExtrasError
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.ErrorBox
@@ -73,6 +78,17 @@ fun EditProfileScreen(onBack: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var profileUid by remember { mutableStateOf(0) }
+    var coverState by remember { mutableStateOf<ProfileCoverState?>(null) }
+    var coverUrl by rememberSaveable { mutableStateOf("") }
+    var coverBusy by remember { mutableStateOf(false) }
+    var coverMessage by remember { mutableStateOf<String?>(null) }
+    var coverError by remember { mutableStateOf<String?>(null) }
+    var musicState by remember { mutableStateOf<ProfileMusicState?>(null) }
+    var musicTracks by remember { mutableStateOf<List<MusicTrack>>(emptyList()) }
+    var musicBusy by remember { mutableStateOf(false) }
+    var musicMessage by remember { mutableStateOf<String?>(null) }
+    var musicError by remember { mutableStateOf<String?>(null) }
 
     fun load() {
         scope.launch {
@@ -92,6 +108,13 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     xHandle = p.socialMedia.x
                     nextChangeAt = p.nameChangeNextAt
                     cooldownDays = p.nameChangeCooldownDays
+                    profileUid = p.id
+                    runCatching { app.graph.profileExtrasRepository.cover(p.id) }.getOrNull()?.let {
+                        coverState = it
+                        coverUrl = it.coverUrl.orEmpty()
+                    }
+                    runCatching { app.graph.profileExtrasRepository.music(p.id) }.getOrNull()?.let { musicState = it }
+                    runCatching { app.graph.profileExtrasRepository.musicTracks() }.getOrNull()?.let { musicTracks = it }
                 }
                 loadError = null
             } catch (e: Exception) {
@@ -178,6 +201,143 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.height(4.dp))
+                Text("Sampul profil", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(
+                    "Sampul profil khusus VIP II. Pasang URL gambar (http/https); GIF didukung.",
+                    color = TextMuted,
+                    fontSize = 11.5.sp,
+                )
+                coverState?.hidden?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = Danger, fontSize = 12.sp)
+                }
+                OutlinedTextField(
+                    value = coverUrl,
+                    onValueChange = { if (it.length <= 1000) coverUrl = it },
+                    label = { Text("URL sampul profil") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            if (coverBusy) return@Button
+                            coverBusy = true
+                            coverError = null
+                            coverMessage = null
+                            scope.launch {
+                                try {
+                                    val fresh = app.graph.profileExtrasRepository.setCover(coverUrl)
+                                    coverState = fresh
+                                    coverMessage = "Sampul terpasang."
+                                } catch (e: Exception) {
+                                    coverError = profileExtrasError(e, "Sampul gagal dipasang. Coba lagi.")
+                                }
+                                coverBusy = false
+                            }
+                        },
+                        enabled = !coverBusy && coverUrl.trim().isNotEmpty(),
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandPurple),
+                    ) { Text("Pasang sampul") }
+                    TextButton(
+                        onClick = {
+                            if (coverBusy) return@TextButton
+                            coverBusy = true
+                            coverError = null
+                            coverMessage = null
+                            scope.launch {
+                                try {
+                                    val fresh = app.graph.profileExtrasRepository.removeCover()
+                                    coverState = fresh
+                                    coverUrl = ""
+                                    coverMessage = "Sampul dihapus."
+                                } catch (e: Exception) {
+                                    coverError = profileExtrasError(e, "Gagal menghapus sampul. Coba lagi.")
+                                }
+                                coverBusy = false
+                            }
+                        },
+                        enabled = !coverBusy,
+                    ) { Text("Hapus sampul", color = TextMuted) }
+                }
+                coverError?.let { Text(it, color = Danger, fontSize = 12.5.sp) }
+                coverMessage?.let { Text(it, color = BrandPurple, fontSize = 12.5.sp) }
+                Spacer(Modifier.height(4.dp))
+                Text("Lagu profil", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(
+                    "Lagu profil khusus VIP III. Pilih lagu dari daftar musik.",
+                    color = TextMuted,
+                    fontSize = 11.5.sp,
+                )
+                val currentMusic = musicState?.music
+                when {
+                    currentMusic != null -> Text(
+                        "Terdengar: ${currentMusic.title.ifBlank { "Tanpa judul" }} - ${currentMusic.artist.ifBlank { "Tanpa artis" }}",
+                        color = TextPrimary,
+                        fontSize = 12.5.sp,
+                    )
+                    !musicState?.hidden.isNullOrBlank() -> Text(
+                        musicState?.hidden.orEmpty(),
+                        color = Danger,
+                        fontSize = 12.sp,
+                    )
+                    else -> Text("Belum ada lagu profil.", color = TextMuted, fontSize = 12.sp)
+                }
+                if (currentMusic != null) {
+                    TextButton(
+                        onClick = {
+                            if (musicBusy) return@TextButton
+                            musicBusy = true
+                            musicError = null
+                            musicMessage = null
+                            scope.launch {
+                                try {
+                                    musicState = app.graph.profileExtrasRepository.removeMusic()
+                                    musicMessage = "Lagu profil dihapus."
+                                } catch (e: Exception) {
+                                    musicError = profileExtrasError(e, "Lagu gagal dihapus. Coba lagi.")
+                                }
+                                musicBusy = false
+                            }
+                        },
+                        enabled = !musicBusy,
+                    ) { Text("Hapus lagu profil") }
+                }
+                if (musicTracks.isEmpty()) {
+                    Text("Belum ada lagu di daftar musik.", color = TextMuted, fontSize = 12.sp)
+                }
+                musicTracks.take(12).forEach { track ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(track.title.ifBlank { "Tanpa judul" }, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text(track.artist.ifBlank { "Tanpa artis" }, color = TextMuted, fontSize = 11.5.sp)
+                        }
+                        TextButton(
+                            onClick = {
+                                if (musicBusy || track.id <= 0) return@TextButton
+                                musicBusy = true
+                                musicError = null
+                                musicMessage = null
+                                scope.launch {
+                                    try {
+                                        musicState = app.graph.profileExtrasRepository.setMusic(track.id)
+                                        musicMessage = "Lagu profil terpasang."
+                                    } catch (e: Exception) {
+                                        musicError = profileExtrasError(e, "Lagu gagal dipasang. Coba lagi.")
+                                    }
+                                    musicBusy = false
+                                }
+                            },
+                            enabled = !musicBusy,
+                        ) { Text("Pasang") }
+                    }
+                }
+                musicError?.let { Text(it, color = Danger, fontSize = 12.5.sp) }
+                musicMessage?.let { Text(it, color = BrandPurple, fontSize = 12.5.sp) }
                 Spacer(Modifier.height(4.dp))
                 Text("Sosial media", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 Text(

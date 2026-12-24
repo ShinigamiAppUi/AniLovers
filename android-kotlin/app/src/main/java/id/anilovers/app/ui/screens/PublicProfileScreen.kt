@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Videocam
@@ -64,6 +65,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.moderation.ModerationStatus
+import id.anilovers.app.data.profile.ProfileMusicState
 import id.anilovers.app.data.profile.PublicProfile
 import id.anilovers.app.data.timeline.StoryFeedItem
 import id.anilovers.app.data.timeline.StoryHighlight
@@ -102,6 +104,7 @@ data class PublicProfileUiState(
     val moderationBusy: Boolean = false,
     val moderationError: String? = null,
     val moderation: ModerationStatus? = null,
+    val music: ProfileMusicState? = null,
 )
 
 class PublicProfileViewModel(
@@ -134,10 +137,12 @@ class PublicProfileViewModel(
                     runCatching { graph.storyRepository.highlights(uid) }.getOrDefault(emptyList())
                 }
                 val canModerate = graph.moderationRepository.canModerate()
+                val music = runCatching { graph.profileExtrasRepository.music(uid) }.getOrNull()
                 state = state.copy(
                     loading = false,
                     error = null,
                     profile = profile,
+                    music = music ?: state.music,
                     highlights = highlights,
                     posts = posts ?: state.posts,
                     postsError = if (posts == null) "Postingan gagal dimuat. Coba lagi ya." else null,
@@ -483,7 +488,7 @@ fun PublicProfileScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item(key = "header") { ProfileHeader(profile) }
+                item(key = "header") { ProfileHeader(profile, state.music) }
 
                 if (relation != null && !relation.isSelf && !relation.blockedBy) {
                     item(key = "actions") {
@@ -725,7 +730,7 @@ fun PublicProfileScreen(
 }
 
 @Composable
-private fun ProfileHeader(profile: PublicProfile) {
+private fun ProfileHeader(profile: PublicProfile, music: ProfileMusicState? = null) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -793,6 +798,42 @@ private fun ProfileHeader(profile: PublicProfile) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextPrimary,
             )
+        }
+        val musicTrack = music?.music
+        val musicHidden = music?.hidden.orEmpty()
+        if (musicTrack != null || musicHidden.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = BrandPink,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                if (musicTrack != null) {
+                    Text(
+                        text = "${musicTrack.title.ifBlank { "Lagu profil" }} · ${musicTrack.artist.ifBlank { "Tanpa artis" }}",
+                        color = TextPrimary,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Text(
+                        text = musicHidden,
+                        color = TextMuted,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
         if (profile.joinedAt > 0) {
             Spacer(Modifier.height(6.dp))

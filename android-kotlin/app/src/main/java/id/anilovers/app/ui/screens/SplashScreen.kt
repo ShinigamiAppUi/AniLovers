@@ -28,6 +28,12 @@ fun SplashScreen(onReady: (loggedIn: Boolean, onboardingSeen: Boolean) -> Unit) 
     LaunchedEffect(Unit) {
         val token = app.graph.tokenStore.currentToken()
         val onboardingSeen = app.graph.tokenStore.onboardingSeen()
+        if (!token.isNullOrBlank()) {
+            runCatching {
+                val uid = app.graph.tokenStore.currentUid() ?: 0
+                app.graph.profileExtrasRepository.sendInstallUtmOnce(uid)
+            }
+        }
         delay(400)
         onReady(!token.isNullOrBlank(), onboardingSeen)
     }

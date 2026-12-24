@@ -9,7 +9,26 @@ CREATE TABLE users (
   vip INTEGER DEFAULT 0,
   rules_accepted INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now'))
-, vip_until TEXT, role TEXT DEFAULT 'user', level INTEGER DEFAULT 1, exp INTEGER DEFAULT 0, rank TEXT DEFAULT 'F');
+, vip_until TEXT, role TEXT DEFAULT 'user', level INTEGER DEFAULT 1, exp INTEGER DEFAULT 0, rank TEXT DEFAULT 'F', vip_level INTEGER DEFAULT 0, profile_cover TEXT, profile_music_track_id INTEGER, profile_music_start_ms INTEGER DEFAULT 0, profile_music_dur_ms INTEGER DEFAULT 0);
+CREATE TABLE install_utms (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  utm_source TEXT,
+  utm_medium TEXT,
+  utm_campaign TEXT,
+  utm_content TEXT,
+  utm_term TEXT,
+  referrer_raw TEXT,
+  referrer_click_at INTEGER DEFAULT 0,
+  install_begin_at INTEGER DEFAULT 0,
+  extra TEXT,
+  google_play_instant INTEGER DEFAULT 0,
+  simulated INTEGER DEFAULT 0,
+  device_brand TEXT,
+  device_model TEXT,
+  android_sdk INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now'))
+);
 CREATE TABLE series (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,

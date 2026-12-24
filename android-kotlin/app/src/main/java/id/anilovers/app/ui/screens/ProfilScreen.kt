@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
@@ -80,10 +81,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.data.auth.AuthUser
+import id.anilovers.app.data.profile.ProfileCoverState
+import id.anilovers.app.data.profile.ProfileMusicState
 import id.anilovers.app.data.timeline.StoryFeedItem
 import id.anilovers.app.data.timeline.StoryHighlight
 import id.anilovers.app.data.timeline.TimelineAuthor
 import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.components.CoverBox
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
 import id.anilovers.app.ui.theme.BrandTeal
@@ -148,6 +152,8 @@ fun ProfilScreen(
     var viewerItems by remember { mutableStateOf<List<StoryFeedItem>?>(null) }
     var viewerKey by remember { mutableStateOf("") }
     var highlightBusy by remember { mutableStateOf(false) }
+    var coverState by remember { mutableStateOf<ProfileCoverState?>(null) }
+    var musicState by remember { mutableStateOf<ProfileMusicState?>(null) }
 
     fun load() {
         scope.launch {
@@ -158,6 +164,10 @@ fun ProfilScreen(
                 error = null
                 if (!claimTouched && fresh != null) claimDraft = fresh.username
                 highlights = runCatching { app.graph.storyRepository.myHighlights() }.getOrDefault(highlights)
+                if (fresh != null) {
+                    coverState = runCatching { app.graph.profileExtrasRepository.cover(fresh.id) }.getOrNull() ?: coverState
+                    musicState = runCatching { app.graph.profileExtrasRepository.music(fresh.id) }.getOrNull() ?: musicState
+                }
             } catch (e: Exception) {
                 error = e.message ?: "Gagal memuat profil."
             }
@@ -228,6 +238,15 @@ fun ProfilScreen(
                 .border(1.dp, CardStroke, RoundedCornerShape(30.dp))
                 .padding(horizontal = 14.dp, vertical = 14.dp),
         ) {
+            coverState?.coverUrl?.let { url ->
+                CoverBox(
+                    title = user?.name ?: "?",
+                    url = url,
+                    modifier = Modifier.fillMaxWidth().height(110.dp),
+                    corner = 22.dp,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HeaderPill(Icons.Filled.Person, "Lihat Profile") { showView = true }
                 Spacer(Modifier.weight(1f))
@@ -298,6 +317,55 @@ fun ProfilScreen(
                         text = error!!,
                         fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+
+        val musicTrack = musicState?.music
+        val musicHidden = musicState?.hidden.orEmpty()
+        if (musicTrack != null || musicHidden.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(alpha = 0.045f))
+                    .border(1.dp, CardStroke, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = BrandPink,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                if (musicTrack != null) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = musicTrack.title.ifBlank { "Lagu profil" },
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = musicTrack.artist.ifBlank { "Tanpa artis" },
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = musicHidden,
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
