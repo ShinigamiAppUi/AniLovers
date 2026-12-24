@@ -205,7 +205,7 @@ func registerHome(s *Server) {
 		return Row{"counts": counts, "total": total, "top": top}
 	}
 
-	const postColumns = "id,user_id,text,sticker_id,media_json,poll_json,series_id,episode_id,privacy,share_of,share_count,pinned,tagged_json,created_at,updated_at"
+	const postColumns = "id,user_id,text,sticker_id,media_json,poll_json,series_id,episode_id,privacy,share_of,share_count,pinned,tagged_json,created_at,updated_at,giveaway_id"
 
 	postByID := func(id int) Row {
 		row, _ := s.queryOne("SELECT "+postColumns+" FROM timeline_posts WHERE id=? AND deleted=0", id)
@@ -260,7 +260,7 @@ func registerHome(s *Server) {
 			"reactors": []any{}, "can_edit": isMine, "can_delete": canDelete, "can_share": true,
 			"is_mine": isMine, "pinned": truthy(row["pinned"]),
 			"poll":  pollJSON(parseJSON(row["poll_json"]), viewerID, row["id"]),
-			"saved": saved, "giveaway": nil, "shared": truthy(row["share_of"]), "unavailable": false,
+			"saved": saved, "giveaway": s.giveawayCardMap(row["giveaway_id"], viewerID), "shared": truthy(row["share_of"]), "unavailable": false,
 		}
 	}
 

@@ -1131,3 +1131,54 @@ Yang belum: animasi partikel tema (petals, aurora, salju, kembang api) tidak dit
 tema hanya diwujudkan sebagai gradasi, border, warna teks, dan sudut. Tema aktif belum
 dipakai di komponen lain (komentar, timeline, voice room). UI belum dicoba di perangkat
 atau emulator; build Android diverifikasi lewat GitHub Actions.
+
+### Pembaruan 24 Desember 2026: Kartu giveaway di Timeline dan Obrolan Publik
+
+Sumber kontrak: `flutter-app/src/pages/home/global_chat_page.dart`,
+`models/timeline.dart`, `widgets/chat/giveaway_card.dart`,
+`widgets/timeline/post_giveaway.dart`, `widgets/timeline/post_card.dart`,
+`widgets/chat/giveaway_sheet.dart`, dan `pages/timeline/timeline_composer_page.dart`.
+
+Audit aplikasi asli:
+
+- Pesan Obrolan Publik dan postingan Timeline membawa kunci `giveaway` berupa objek
+  giveaway (bukan `null`). `giveaway_card.dart` menggambar kartu dari `slots`, `days`,
+  `claimed`, `status`, `claimed_by_me` (ditambah info pemberi dari pesan), dan
+  `TimelineGiveawayCard` membaca `slots`, `days`, `claimed`, `status`,
+  `claimed_by_me`, `claim_expires_at`.
+- Kartu muncul setelah pembayaran: teks aplikasi asli menyebut "Kartu giveaway
+  langsung tayang di chat begitu pembayaran diterima" (target chat) dan "Postingan
+  giveaway langsung tayang di Timeline begitu pembayaran diterima" (target timeline).
+- Obrolan Publik memanggil `GET giveaways/status?ids=` untuk memperbarui status kartu.
+
+Perubahan backend `backend-go/`:
+
+| Perubahan | Keterangan |
+|---|---|
+| `publishGiveawayCard` di `payment_gateway.go` | Saat webhook `PAID` mengaktifkan giveaway, server membuat baris `timeline_posts` (target `timeline`) atau `public_chats` (target `chat`, channel giveaway) dan menyimpan `post_id`/`chat_id` di baris giveaway. |
+| `giveawayCardMap` di `routes_giveaways.go` | Objek giveaway untuk kartu: `id, status, slots, days, claimed, remaining, claimed_by_me, claim_expires_at, message, target, channel, giver_uid, giver_name, giver_photo`. Status efektif dihitung (`active`/`finished`/`expired`). |
+| `GET /public-chats`, `GET /public-chats/ticker`, `POST /public-chats` | Tiap pesan membawa `giveaway` (objek atau `null`) sesuai penonton. Kartu giveaway ikut muncul di ticker. |
+| `GET /timeline/feed`, detail/ubah/reaksi/simpan/pin/poll, `GET /timeline/users/{id}/posts`, `GET /timeline/saved` | `giveaway` tidak lagi selalu `null`; diisi dari tautan giveaway postingan. |
+
+Kolom baru `giveaway_id` di `timeline_posts` dan `public_chats` (di `schema.sql` dan
+`ensureColumn`). Tes `TestGiveawayCreatePaidClaimFlow` memeriksa kartu giveaway chat
+muncul di `GET /public-chats` (dengan `claimed_by_me`) dan kartu giveaway timeline
+muncul di `GET /timeline/feed` setelah webhook `PAID`.
+
+Aplikasi Kotlin (`android-kotlin/`):
+
+- `data/timeline/TimelineModels.kt` (`TimelinePost.giveaway`) dan
+  `data/discover/DiscoverModels.kt` (`PublicChat.giveaway`) membaca objek giveaway.
+- `ui/components/GiveawayCard.kt`: kartu giveaway bersama untuk Timeline dan Obrolan
+  Publik. Menampilkan jumlah hari dan slot, jumlah diklaim, pesan pemberi, label status
+  (KLAIM VIP/HABIS/BERAKHIR/SUDAH DIKLAIM/BELUM AKTIF), memperbarui status lewat
+  `GET giveaways/status`, dan tombol "Klaim VIP" lewat `POST giveaways/{id}/claim`.
+- `TimelineScreen.kt`: `TimelinePostCard` menampilkan kartu giveaway bila postingan
+  membawanya.
+- `PublicChatScreen.kt`: pesan dengan `giveaway` digambar sebagai kartu giveaway dengan
+  avatar dan nama pemberi, bukan gelembung teks biasa.
+
+Yang belum: membuat giveaway dari composer Timeline belum ada tombol khusus di
+`TimelineComposerScreen` (pembuatan masih lewat layar Giveaway VIP dengan target chat);
+kartu belum menampilkan tombol "Lihat siapa saja" (daftar pengklaim) dan belum ada
+animasi perayaan setelah bayar. UI belum dicoba di perangkat atau emulator.

@@ -63,6 +63,7 @@ import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.ChatBubbleStyle
 import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
+import id.anilovers.app.ui.components.GiveawayCard
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.StickerPickerDialog
 import id.anilovers.app.ui.components.absoluteUrl
@@ -249,11 +250,15 @@ fun PublicChatScreen(onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(state.messages, key = { it.id }) { message ->
-                        ChatBubble(
-                            message = message,
-                            mine = state.myUid != 0 && message.uid == state.myUid,
-                            style = chatThemeStyle(ActiveChatTheme.key),
-                        )
+                        if (message.giveaway != null) {
+                            GiveawayChatMessage(message)
+                        } else {
+                            ChatBubble(
+                                message = message,
+                                mine = state.myUid != 0 && message.uid == state.myUid,
+                                style = chatThemeStyle(ActiveChatTheme.key),
+                            )
+                        }
                     }
                 }
             }
@@ -344,6 +349,40 @@ fun PublicChatScreen(onBack: () -> Unit) {
                 viewModel.sendSticker(sticker.id)
             },
         )
+    }
+}
+
+@Composable
+private fun GiveawayChatMessage(message: PublicChat) {
+    val time = remember(message.time) {
+        if (message.time <= 0L) "" else SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date(message.time))
+    }
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Avatar(
+            name = message.nama.ifBlank { "?" },
+            url = message.profile,
+            size = 36.dp,
+            frameKey = message.avatarFrame,
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = message.nama.ifBlank { "Anonim" },
+                    color = Color(0xFFFFC94D),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (time.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(text = time, color = TextMuted, fontSize = 9.sp)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            message.giveaway?.let { GiveawayCard(it) }
+        }
     }
 }
 

@@ -98,6 +98,8 @@ func openDB(path string) (*sql.DB, error) {
 	ensureColumn(db, "timeline_comments", "sticker_id", "ALTER TABLE timeline_comments ADD COLUMN sticker_id INTEGER")
 	ensureColumn(db, "public_chats", "sticker_id", "ALTER TABLE public_chats ADD COLUMN sticker_id INTEGER")
 	ensureColumn(db, "dm_messages", "sticker_id", "ALTER TABLE dm_messages ADD COLUMN sticker_id INTEGER")
+	ensureColumn(db, "timeline_posts", "giveaway_id", "ALTER TABLE timeline_posts ADD COLUMN giveaway_id INTEGER")
+	ensureColumn(db, "public_chats", "giveaway_id", "ALTER TABLE public_chats ADD COLUMN giveaway_id INTEGER")
 	// Same migration as db.js: the seed account "admin" is a moderator.
 	_, _ = db.Exec("UPDATE users SET role='admin' WHERE username='admin' AND (role IS NULL OR role='' OR role='user')")
 	_, _ = db.Exec("UPDATE users SET rank='F' WHERE rank IS NULL OR TRIM(rank)=''")

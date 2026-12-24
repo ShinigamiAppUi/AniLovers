@@ -109,7 +109,7 @@ CREATE TABLE timeline_posts (
   deleted INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT
-, tagged_json TEXT);
+, tagged_json TEXT, giveaway_id INTEGER);
 CREATE TABLE timeline_comments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   post_id INTEGER NOT NULL,
@@ -632,7 +632,8 @@ CREATE TABLE public_chats (
   tag TEXT,
   deleted INTEGER DEFAULT 0,
   deleted_by_role TEXT,
-  created_at TEXT
+  created_at TEXT,
+  giveaway_id INTEGER
 );
 CREATE TABLE public_chat_reports (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

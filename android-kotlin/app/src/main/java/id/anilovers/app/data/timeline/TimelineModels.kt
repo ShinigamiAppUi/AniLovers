@@ -1,5 +1,6 @@
 package id.anilovers.app.data.timeline
 
+import id.anilovers.app.data.giveaways.GiveawayInfo
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -66,6 +67,7 @@ data class TimelinePost(
     val shared: Boolean = false,
     val pinned: Boolean = false,
     val poll: TimelinePoll? = null,
+    val giveaway: GiveawayInfo? = null,
     @SerialName("my_reaction") val myReaction: String? = null,
     @SerialName("can_edit") val canEdit: Boolean = false,
     @SerialName("can_delete") val canDelete: Boolean = false,

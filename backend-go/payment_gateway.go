@@ -304,7 +304,50 @@ func (s *Server) activateGiveawayOnce(row Row) bool {
 		return false
 	}
 	n, _ := res.RowsAffected()
-	return n > 0
+	if n == 0 {
+		return false
+	}
+	s.publishGiveawayCard(row, now)
+	return true
+}
+
+// publishGiveawayCard creates the Timeline post or public chat card for a paid
+// giveaway, matching the original app copy: the card appears in Timeline or
+// Obrolan Publik as soon as the payment is received.
+func (s *Server) publishGiveawayCard(row Row, now time.Time) {
+	uid := row["user_id"]
+	message := toStr(row["message"])
+	target := strings.ToLower(strings.TrimSpace(toStr(row["target"])))
+	created := now.UTC().Format("2006-01-02T15:04:05.000Z")
+	if target == "timeline" {
+		if toInt(row["post_id"], 0) > 0 {
+			return
+		}
+		res, err := s.exec(`INSERT INTO timeline_posts (user_id,text,privacy,giveaway_id,created_at,updated_at)
+			VALUES (?,?,'public',?,?,?)`, uid, message, row["id"], created, nowIso())
+		if err != nil {
+			return
+		}
+		if id, _ := res.LastInsertId(); id > 0 {
+			_, _ = s.exec("UPDATE giveaways SET post_id=? WHERE id=?", id, row["id"])
+		}
+		return
+	}
+	if toInt(row["chat_id"], 0) > 0 {
+		return
+	}
+	channel := strings.TrimSpace(toStr(row["channel"]))
+	if channel == "" {
+		channel = "1"
+	}
+	res, err := s.exec(`INSERT INTO public_chats (user_id,channel,body,giveaway_id,created_at)
+		VALUES (?,?,?,?,?)`, uid, channel, message, row["id"], created)
+	if err != nil {
+		return
+	}
+	if id, _ := res.LastInsertId(); id > 0 {
+		_, _ = s.exec("UPDATE giveaways SET chat_id=? WHERE id=?", id, row["id"])
+	}
 }
 
 // creditCoinTopupOnce adds the package coins to the wallet one time only. It

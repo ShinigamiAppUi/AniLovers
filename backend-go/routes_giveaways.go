@@ -8,6 +8,78 @@ import (
 	"time"
 )
 
+// giveawayCardMap returns the giveaway object embedded in Timeline posts and
+// public chat messages (keys read by GiveawayCard and TimelineGiveawayCard in
+// the original app). It returns nil when id is empty or unknown.
+func (s *Server) giveawayCardMap(id any, viewer int) any {
+	if !truthy(id) {
+		return nil
+	}
+	row, found := s.queryOne("SELECT * FROM giveaways WHERE id=?", id)
+	if !found {
+		return nil
+	}
+	status := strings.ToLower(toStr(row["status"]))
+	slots := toInt(row["slots"], 1)
+	days := toInt(row["days"], 1)
+	claimed := toInt(row["claimed"], 0)
+	if claimed > slots {
+		claimed = slots
+	}
+	nowMs := time.Now().UnixMilli()
+	switch status {
+	case "active":
+		if claimed >= slots {
+			status = "finished"
+		} else if exp := msOf(row["claim_expires_at"]); exp > 0 && nowMs > exp {
+			status = "expired"
+		}
+	case "pending":
+		if exp := msOf(row["expires_at"]); exp > 0 && nowMs > exp {
+			status = "expired"
+		}
+	}
+	claimedByMe := false
+	if viewer > 0 {
+		_, claimedByMe = s.queryOne("SELECT id FROM giveaway_claims WHERE giveaway_id=? AND user_id=?", row["id"], viewer)
+	}
+	giver := Row{}
+	if u, ok := s.queryOne("SELECT id,username,display_name,avatar_url,vip FROM users WHERE id=?", row["user_id"]); ok {
+		name := toStr(u["display_name"])
+		if name == "" {
+			name = toStr(u["username"])
+		}
+		giver = Row{"name": name, "photo": nullable(u["avatar_url"]), "vip": truthy(u["vip"])}
+	}
+	channel := toStr(row["channel"])
+	if channel == "" {
+		channel = "1"
+	}
+	target := toStr(row["target"])
+	if target == "" {
+		target = "chat"
+	}
+	var postID, chatID any
+	if toInt(row["post_id"], 0) > 0 {
+		postID = row["post_id"]
+	}
+	if toInt(row["chat_id"], 0) > 0 {
+		chatID = row["chat_id"]
+	}
+	return Row{
+		"id": row["id"], "giveaway_id": row["id"], "status": status,
+		"slots": slots, "days": days, "claimed": claimed, "remaining": slots - claimed,
+		"claimed_by_me": claimedByMe, "claim_expires_at": msOf(row["claim_expires_at"]),
+		"created_at": msOf(row["created_at"]), "expired_at": msOf(row["claim_expires_at"]),
+		"message": toStr(row["message"]), "target": target, "channel": channel,
+		"post_id": postID, "chat_id": chatID,
+		"giver_uid": row["user_id"], "uid": row["user_id"],
+		"giver_name": giver["name"], "name": giver["name"],
+		"giver_photo": giver["photo"], "photo": giver["photo"],
+		"total_amount": toInt(row["total_amount"], 0),
+	}
+}
+
 // Giveaway VIP routes from flutter-app/src/services/giveaway_service.dart.
 // Config shape and limits match the defaults in giveaway_sheet.dart.
 func registerGiveaways(s *Server) {

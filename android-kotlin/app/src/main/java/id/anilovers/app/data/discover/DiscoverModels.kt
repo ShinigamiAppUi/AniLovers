@@ -1,5 +1,6 @@
 package id.anilovers.app.data.discover
 
+import id.anilovers.app.data.giveaways.GiveawayInfo
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -251,6 +252,7 @@ data class PublicChat(
     val rank: String? = null,
     val roles: List<String> = emptyList(),
     @SerialName("series_id") val seriesId: Int? = null,
+    val giveaway: GiveawayInfo? = null,
 )
 
 @Serializable

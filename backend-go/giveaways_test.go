@@ -192,6 +192,61 @@ func TestGiveawayCreatePaidClaimFlow(t *testing.T) {
 		t.Fatalf("want GIVEAWAY_OUT_OF_SLOTS, got %d %s", rr.Code, rr.Body.String())
 	}
 
+	// The paid chat giveaway appears as a card in public chats with a giveaway
+	// object and the viewer's claim flag.
+	rr = doReq(s, "GET", "/public-chats?channel=1", "", callAuth(s, 3))
+	var chats struct {
+		Data []struct {
+			Giveaway map[string]any `json:"giveaway"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &chats)
+	foundChatCard := false
+	for _, item := range chats.Data {
+		if item.Giveaway != nil && item.Giveaway["id"] == float64(id) {
+			foundChatCard = item.Giveaway["claimed_by_me"] == true && item.Giveaway["status"] == "active"
+		}
+	}
+	if !foundChatCard {
+		t.Fatalf("paid chat giveaway card missing: %s", rr.Body.String())
+	}
+
+	// A timeline-target giveaway creates a Timeline post with a giveaway card
+	// once the signed webhook marks it paid.
+	rr = doReq(s, "POST", "/giveaways", `{"slots":2,"days":2,"message":"kartu timeline","target":"timeline"}`, callAuth(s, 2))
+	var timelineGiveaway struct {
+		Data struct {
+			ID          int    `json:"id"`
+			TotalAmount int    `json:"total_amount"`
+			Status      string `json:"status"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &timelineGiveaway)
+	if timelineGiveaway.Data.ID == 0 || timelineGiveaway.Data.TotalAmount != 2000 || timelineGiveaway.Data.Status != "pending" {
+		t.Fatalf("timeline giveaway create: %s", rr.Body.String())
+	}
+	if code := webhook("PAID", fmt.Sprintf("GVW-%d", timelineGiveaway.Data.ID), 2000).Code; code != http.StatusOK {
+		t.Fatalf("timeline giveaway webhook: %d", code)
+	}
+	rr = doReq(s, "GET", "/timeline/feed", "", callAuth(s, 3))
+	var feed struct {
+		Data struct {
+			Items []struct {
+				Giveaway map[string]any `json:"giveaway"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &feed)
+	foundTimelineCard := false
+	for _, item := range feed.Data.Items {
+		if item.Giveaway != nil && item.Giveaway["id"] == float64(timelineGiveaway.Data.ID) {
+			foundTimelineCard = item.Giveaway["status"] == "active" && item.Giveaway["slots"] == float64(2) && item.Giveaway["days"] == float64(2)
+		}
+	}
+	if !foundTimelineCard {
+		t.Fatalf("timeline giveaway card missing: %s", rr.Body.String())
+	}
+
 	// Top donors lists the giver with the total VIP days shared.
 	rr = doReq(s, "GET", "/giveaways/top", "", nil)
 	var top struct {
@@ -201,7 +256,9 @@ func TestGiveawayCreatePaidClaimFlow(t *testing.T) {
 		} `json:"data"`
 	}
 	_ = json.Unmarshal(rr.Body.Bytes(), &top)
-	if len(top.Data) != 1 || top.Data[0].UID != 2 || top.Data[0].TotalVipDays != 8 {
+	// 3 chat days x 2 slots + 2 timeline days x 2 slots = 10, plus 2 from the
+	// finished giveaway = 12 VIP days shared by the giver.
+	if len(top.Data) != 1 || top.Data[0].UID != 2 || top.Data[0].TotalVipDays != 12 {
 		t.Fatalf("unexpected top: %s", rr.Body.String())
 	}
 }

@@ -43,7 +43,7 @@ func registerChat(s *Server) {
 
 	// ---- public chat ----
 
-	chatJSON := func(row Row) Row {
+	chatJSON := func(row Row, viewer int) Row {
 		u := userRow(row["user_id"])
 		var parent Row
 		if truthy(row["parent_id"]) {
@@ -119,6 +119,7 @@ func registerChat(s *Server) {
 			"episode_id":      nullable(row["episode_id"]),
 			"is_deleted":      deleted,
 			"deleted_by_role": nullable(row["deleted_by_role"]),
+			"giveaway":        s.giveawayCardMap(row["giveaway_id"], viewer),
 		}
 	}
 
@@ -169,9 +170,10 @@ func registerChat(s *Server) {
 		}
 		args = append(args, limit)
 		rows, _ := s.query("SELECT * FROM public_chats WHERE "+strings.Join(where, " AND ")+" ORDER BY id DESC LIMIT ?", args...)
+		viewer := currentUser(r).ID
 		data := []Row{}
 		for _, row := range rows {
-			data = append(data, chatJSON(row))
+			data = append(data, chatJSON(row, viewer))
 		}
 		s.ok(w, Row{
 			"success": true, "data": data,
@@ -187,10 +189,11 @@ func registerChat(s *Server) {
 	}))
 
 	s.Handle("GET /public-chats/ticker", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		rows, _ := s.query("SELECT * FROM public_chats WHERE deleted=0 AND channel='1' AND (body IS NOT NULL OR sticker_id IS NOT NULL) ORDER BY id DESC LIMIT 20")
+		rows, _ := s.query("SELECT * FROM public_chats WHERE deleted=0 AND channel='1' AND (body IS NOT NULL OR sticker_id IS NOT NULL OR giveaway_id IS NOT NULL) ORDER BY id DESC LIMIT 20")
+		viewer := currentUser(r).ID
 		data := []Row{}
 		for _, row := range rows {
-			data = append(data, chatJSON(row))
+			data = append(data, chatJSON(row, viewer))
 		}
 		s.ok(w, Row{"success": true, "data": data})
 	}))
@@ -251,7 +254,7 @@ func registerChat(s *Server) {
 			nullable(b["tag"]), nowIso())
 		id, _ := res.LastInsertId()
 		row, _ := s.queryOne("SELECT * FROM public_chats WHERE id=?", id)
-		s.ok(w, Row{"success": true, "data": chatJSON(row)})
+		s.ok(w, Row{"success": true, "data": chatJSON(row, me)})
 	}))
 
 	s.Handle("DELETE /public-chats/{id}", s.authed(func(w http.ResponseWriter, r *http.Request) {

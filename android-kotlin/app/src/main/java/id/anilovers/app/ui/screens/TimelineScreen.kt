@@ -82,6 +82,7 @@ import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.CoverBox
 import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
+import id.anilovers.app.ui.components.GiveawayCard
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.PillChip
 import id.anilovers.app.ui.components.StickerPickerDialog
@@ -1053,6 +1054,11 @@ fun TimelinePostCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+        }
+
+        post.giveaway?.let { giveaway ->
+            Spacer(Modifier.height(10.dp))
+            GiveawayCard(giveaway)
         }
 
         val postSticker = absoluteUrl(post.stickerUrl)
