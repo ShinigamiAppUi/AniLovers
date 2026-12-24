@@ -101,6 +101,7 @@ fun ProfilScreen(
     onOpenFriends: () -> Unit = {},
     onOpenCouple: () -> Unit = {},
     onOpenCalls: () -> Unit = {},
+    onOpenGiveaway: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val scope = rememberCoroutineScope()
@@ -427,14 +428,7 @@ fun ProfilScreen(
                 modifier = Modifier.weight(1f),
             )
             MenuCard(
-                MenuEntry("Giveaway VIP", "VIP hadiah yang kudapat & yang kubagikan", Icons.Filled.Cake, Color(0xFFFFB443)) {
-                    comingSoon = MenuEntry(
-                        "Giveaway VIP",
-                        "Daftar giveaway VIP belum tersedia di aplikasi ini.",
-                        Icons.Filled.Cake,
-                        Color(0xFFFFB443),
-                    ) {}
-                },
+                MenuEntry("Giveaway VIP", "VIP hadiah yang kudapat & yang kubagikan", Icons.Filled.Cake, Color(0xFFFFB443), onOpenGiveaway),
                 modifier = Modifier.weight(1f),
             )
         }

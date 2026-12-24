@@ -48,6 +48,7 @@ import id.anilovers.app.ui.screens.BerandaScreen
 import id.anilovers.app.ui.screens.CallScreen
 import id.anilovers.app.ui.screens.CallViewModel
 import id.anilovers.app.ui.screens.CallsScreen
+import id.anilovers.app.ui.screens.GiveawayScreen
 import id.anilovers.app.ui.screens.CategoryScreen
 import id.anilovers.app.ui.screens.ChatThreadScreen
 import id.anilovers.app.ui.screens.CoupleScreen
@@ -289,6 +290,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 )
                 return@GradientBackground
             }
+            "giveaway" -> {
+                GiveawayScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
             "friends" -> {
                 FriendsScreen(
                     onBack = { route = "" },
@@ -351,6 +356,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenFriends = { route = "friends" },
                         onOpenCouple = { route = "pasangan" },
                         onOpenCalls = { route = "panggilan" },
+                        onOpenGiveaway = { route = "giveaway" },
                     )
                 }
                 ChatBubbleButton(

@@ -174,6 +174,7 @@ func main() {
 	registerTimeline(s)
 	registerVoice(s)
 	registerCalls(s)
+	registerGiveaways(s)
 	registerModeration(s)
 	registerStickerPacks(s)
 	registerSupport(s)

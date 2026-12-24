@@ -604,7 +604,7 @@ pencarian di semua file `backend-go/*.go`:
 |---|---|
 | `avatar-frames`, `avatar-frames/{id}`, `avatar-frames/{id}/purchase`, `avatar-frames/{id}/equip` | belum ada |
 | `vip-gifts`, `vip-gifts/*` | belum ada |
-| `giveaways`, `giveaways/config`, `giveaways/status`, `giveaways/mine`, `giveaways/claims`, `giveaways/claims/me`, `giveaways/top`, `giveaways/{id}/claim`, `giveaways/{id}/claims` | belum ada (`giveaways` hanya disebut sebagai flag di `client-config`) |
+| `giveaways`, `giveaways/config`, `giveaways/status`, `giveaways/mine`, `giveaways/claims/me`, `giveaways/top`, `giveaways/{id}`, `giveaways/{id}/claim`, `giveaways/{id}/claims`, `POST giveaways`, `POST giveaways/{id}/paid` (dev) | sudah ada di `routes_giveaways.go` (11 route) |
 | `webapps/{id}/token` dan route `webapps/*` | belum ada |
 | `profile-music`, `profile-cover` | belum ada |
 | `utm` | belum ada |
@@ -662,3 +662,39 @@ composer, komentar, chat, dan voice "belum", padahal layar itu sudah ada di kode
 - Go tidak tersedia di lingkungan audit, jadi `go build` dan tes backend tidak dijalankan.
 - Tidak ada APK/XAPK baru yang dibandingkan; identitas aplikasi asli masih dari
   audit 13 Desember 2026.
+
+
+### Pembaruan 24 Desember 2026: Giveaway VIP
+
+Sumber kontrak: `flutter-app/src/services/giveaway_service.dart`,
+`widgets/chat/giveaway_sheet.dart`, `widgets/chat/giveaway_claim.dart`,
+`widgets/timeline/post_giveaway.dart`, dan
+`pages/home/screen_support/5/giveaway_history_page.dart`.
+
+Backend `backend-go/routes_giveaways.go` menambah 11 route (total 278):
+
+| Route | Kegunaan |
+|---|---|
+| `GET giveaways/config` | batas `min_slots` 1, `max_slots` 100, `min_days` 1, `max_days` 30, `price_per_unit` 500, `min_amount` 1000, `claim_daily_limit` 5, `claim_window_hours` 24 |
+| `GET giveaways/status?ids=` | status beberapa giveaway untuk id yang diminta |
+| `GET giveaways/top` | top donatur (`total_vip_days`) |
+| `GET giveaways` | daftar giveaway yang sudah dibayar |
+| `GET giveaways/mine` | giveaway yang dibuat pengguna |
+| `GET giveaways/claims/me` | riwayat VIP yang diklaim pengguna |
+| `GET giveaways/{id}` | detail/invoice QRIS (status `pending`/`active`/`finished`/`expired`) |
+| `GET giveaways/{id}/claims` | daftar pengklaim (`uid,name,photo,days,vip_expired_after,created_at`) |
+| `POST giveaways` | buat invoice QRIS (body `slots,days,message,payment_method,target`) |
+| `POST giveaways/{id}/paid` | alat uji: menandai invoice lunas lalu giveaway aktif |
+| `POST giveaways/{id}/claim` | klaim VIP, kode penolakan `GIVEAWAY_NOT_ACTIVE`, `GIVEAWAY_OWN`, `GIVEAWAY_EXPIRED`, `GIVEAWAY_ALREADY_CLAIMED`, `GIVEAWAY_OUT_OF_SLOTS`, `GIVEAWAY_DAILY_LIMIT`, `GIVEAWAY_NOT_FOUND`, `USER_BANNED` |
+
+Tabel baru: `giveaways`, `giveaway_claims`. Klaim memberi VIP dengan
+memperpanjang `vip_until` pengklaim. Batas klaim harian 5 dan jendela klaim 24 jam
+sejak dibayar. Tes: `TestGiveawayCreatePaidClaimFlow` di `giveaways_test.go`.
+
+Aplikasi Kotlin menambah `GiveawayScreen` (tab Klaim, Riwayat, Buat) lewat menu
+Profil → Giveaway VIP, dengan `GiveawayRepository` dan `GiveawayModels`.
+
+Yang belum: pembayaran QRIS belum terhubung ke gateway/webhook asli; invoice
+hanya berubah aktif lewat route alat uji atau gateway yang akan ditambahkan.
+Giveaway belum membuat kartu di Obrolan Publik/Timeline, dan UI belum dicoba di
+perangkat.

@@ -731,3 +731,34 @@ CREATE TABLE reports (
   created_at TEXT
 );
 CREATE INDEX idx_reports_target ON reports (target_type, target_id);
+CREATE TABLE giveaways (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  slots INTEGER NOT NULL DEFAULT 1,
+  days INTEGER NOT NULL DEFAULT 1,
+  claimed INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'pending',
+  message TEXT,
+  target TEXT DEFAULT 'chat',
+  channel TEXT DEFAULT '1',
+  post_id INTEGER,
+  chat_id INTEGER,
+  total_amount INTEGER DEFAULT 0,
+  qr_string TEXT,
+  qr_url TEXT,
+  claim_expires_at TEXT,
+  expires_at TEXT,
+  paid_at TEXT,
+  created_at TEXT,
+  updated_at TEXT
+);
+CREATE TABLE giveaway_claims (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  giveaway_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  days INTEGER NOT NULL DEFAULT 1,
+  vip_expired_after TEXT,
+  created_at TEXT,
+  UNIQUE (giveaway_id, user_id)
+);
+CREATE INDEX idx_giveaway_claims_user ON giveaway_claims (user_id);
