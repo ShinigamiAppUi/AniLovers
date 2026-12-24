@@ -26,7 +26,9 @@ import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Theaters
@@ -58,6 +60,7 @@ import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.discover.ScheduleDay
 import id.anilovers.app.data.discover.ScheduleItem
+import id.anilovers.app.data.discover.VoiceRoom
 import id.anilovers.app.ui.components.CoverBox
 import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
@@ -127,7 +130,11 @@ class ScheduleViewModel(private val graph: AppGraph) : ViewModel() {
         viewModelScope.launch {
             state = try {
                 val days = graph.discoverRepository.schedule()
-                ScheduleUiState(loading = false, days = days)
+                ScheduleUiState(
+                    loading = false,
+                    days = days,
+                    selected = days.indexOfFirst { it.today }.coerceAtLeast(0),
+                )
             } catch (e: Exception) {
                 ScheduleUiState(loading = false, error = e.message ?: "Gagal memuat jadwal.")
             }
@@ -180,7 +187,9 @@ fun ScheduleTab(onOpenSeries: (Int) -> Unit) {
                     }
                 }
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -194,7 +203,28 @@ fun ScheduleTab(onOpenSeries: (Int) -> Unit) {
                         text = "Jam tayang dalam WIB",
                         color = TextMuted,
                         fontSize = 10.5.sp,
+                        modifier = Modifier.weight(1f),
                     )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { viewModel.load() }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = null,
+                            tint = TextMuted,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "Segarkan",
+                            color = TextMuted,
+                            fontSize = 10.5.sp,
+                        )
+                    }
                 }
                 if (day.items.isEmpty()) {
                     EmptyState(
@@ -328,130 +358,312 @@ private fun ScheduleRow(item: ScheduleItem, onClick: () -> Unit) {
 
 // --------------------------------------------------------------------- nobar
 
-@Composable
-fun NobarTab(onOpenVoice: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-    ) {
-        Text(
-            text = "Nobar",
-            color = TextPrimary,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color.White.copy(alpha = 0.045f))
-                .border(1.dp, Color(0xFFF7C948).copy(alpha = 0.35f), RoundedCornerShape(24.dp))
-                .padding(18.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF2B2350)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Filled.LiveTv,
-                        contentDescription = null,
-                        tint = Color(0xFF9B8CFF),
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    text = "Nobar sekarang ada di Voice Room",
-                    color = TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 21.sp,
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = "Nonton bareng kini berjalan langsung di dalam voice room: masuk room, " +
-                    "ngobrol lewat suara, dan tonton episode yang sama secara sinkron dengan " +
-                    "semua orang di room. Nobar dimulai di room komunitas (buatan user, " +
-                    "gratis untuk semua); di Voice 1 dan 2 hanya moderator yang bisa " +
-                    "memulainya.",
-                color = Color.White.copy(alpha = 0.78f),
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            )
-            Spacer(Modifier.height(14.dp))
-            NobarStep(Icons.Filled.Mic, "Buat room sendiri atau masuk room komunitas teman")
-            Spacer(Modifier.height(10.dp))
-            NobarStep(Icons.Filled.PlayCircle, "Ketuk ikon Nobar (TV) di atas room lalu pilih episode")
-            Spacer(Modifier.height(10.dp))
-            NobarStep(Icons.Filled.Sync, "Video diputar sinkron memakai jam server, suara room tetap jalan")
-            Spacer(Modifier.height(18.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Brush.linearGradient(listOf(Color(0xFF8B7BFF), Color(0xFF6C4CE0))))
-                    .clickable { onOpenVoice() },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    Icons.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Buka Voice Room",
-                    color = Color.White,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+data class NobarUiState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val rooms: List<VoiceRoom> = emptyList(),
+)
+
+class NobarViewModel(private val graph: AppGraph) : ViewModel() {
+
+    var state by mutableStateOf(NobarUiState())
+        private set
+
+    init {
+        load()
+    }
+
+    fun load() {
+        state = state.copy(loading = true, error = null)
+        viewModelScope.launch {
+            state = try {
+                NobarUiState(loading = false, rooms = graph.discoverRepository.voiceRooms())
+            } catch (e: Exception) {
+                NobarUiState(loading = false, error = e.message ?: "Gagal memuat room voice.")
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Filled.AutoAwesome,
-                contentDescription = null,
-                tint = Color(0xFFF7C948),
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "Room komunitas gratis untuk semua akun, termasuk tamu.",
-                color = TextMuted,
-                fontSize = 10.5.sp,
-            )
+    }
+
+    companion object {
+        fun factory(graph: AppGraph) = viewModelFactory {
+            initializer { NobarViewModel(graph) }
         }
     }
 }
 
 @Composable
-private fun NobarStep(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = Color(0xFF9B8CFF),
+fun NobarTab(onOpenVoice: () -> Unit, onOpenRoom: (Int) -> Unit = {}) {
+    val app = LocalContext.current.applicationContext as AniLoversApp
+    val viewModel: NobarViewModel = viewModel(factory = NobarViewModel.factory(app.graph))
+    val state = viewModel.state
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
             modifier = Modifier
-                .padding(top = 1.dp)
-                .size(16.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = text,
-            color = Color.White.copy(alpha = 0.85f),
-            fontSize = 11.5.sp,
-            lineHeight = 16.sp,
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Nobar",
+                    color = TextPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Nonton bareng di voice room komunitas.",
+                    color = TextMuted,
+                    fontSize = 11.5.sp,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .clickable { viewModel.load() }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.Refresh,
+                    contentDescription = null,
+                    tint = TextPrimary,
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "Segarkan",
+                    color = TextPrimary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        when {
+            state.loading -> LoadingBox(Modifier.fillMaxSize())
+            state.error != null -> ErrorBox(
+                message = state.error!!,
+                onRetry = viewModel::load,
+                modifier = Modifier.fillMaxSize(),
+            )
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "nobar-intro") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color.White.copy(alpha = 0.045f))
+                            .border(1.dp, Color(0xFFF7C948).copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                            .padding(14.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Filled.LiveTv,
+                                contentDescription = null,
+                                tint = Color(0xFF9B8CFF),
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Mulai nobar di room komunitas",
+                                color = TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Masuk room, lalu ketuk ikon Nobar (TV) di atas room untuk memutar " +
+                                "episode. Video berjalan sinkron dan suara room tetap tersambung.",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 11.5.sp,
+                            lineHeight = 17.sp,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Brush.linearGradient(listOf(Color(0xFF8B7BFF), Color(0xFF6C4CE0))))
+                                .clickable { onOpenVoice() },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.Mic,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Buka Voice Room",
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+                if (state.rooms.isEmpty()) {
+                    item(key = "nobar-empty") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                Icons.Filled.LiveTv,
+                                contentDescription = null,
+                                tint = TextMuted,
+                                modifier = Modifier.size(40.dp),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "Belum ada room aktif",
+                                color = TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Buat room baru di Voice Room untuk mulai nobar.",
+                                color = TextMuted,
+                                fontSize = 11.5.sp,
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "nobar-title") {
+                        Text(
+                            text = "ROOM AKTIF · ${state.rooms.size}",
+                            color = TextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    items(state.rooms, key = { it.id }) { room ->
+                        NobarRoomCard(room = room, onClick = { onOpenRoom(room.id) })
+                    }
+                }
+                item(key = "nobar-note") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = Color(0xFFF7C948),
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Room komunitas gratis untuk semua akun, termasuk tamu.",
+                            color = TextMuted,
+                            fontSize = 10.5.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NobarRoomCard(room: VoiceRoom, onClick: () -> Unit) {
+    val name = room.name.orEmpty().ifBlank { room.title.orEmpty().ifBlank { "Room" } }
+    val owner = room.owner?.name.orEmpty()
+    val showing = room.media?.title?.takeIf { it.isNotBlank() }
+    val live = showing != null || room.live
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF2B2350)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (showing != null) Icons.Filled.LiveTv else Icons.Filled.Groups,
+                contentDescription = null,
+                tint = Color(0xFF9B8CFF),
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (live) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF4ED8A0)),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    text = name,
+                    color = TextPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = buildString {
+                    if (owner.isNotBlank()) append("Host $owner · ")
+                    append("${room.online} orang")
+                    if (live) append(" · live")
+                },
+                color = TextMuted,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (showing != null) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Sedang nobar: $showing",
+                    color = Color(0xFF4ED8A0),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (room.isPrivate) {
+            Icon(
+                Icons.Filled.Lock,
+                contentDescription = "Room terkunci",
+                tint = TextMuted,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Icon(
+            Icons.Filled.ArrowForward,
+            contentDescription = null,
+            tint = TextMuted,
+            modifier = Modifier.size(18.dp),
         )
     }
 }

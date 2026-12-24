@@ -87,13 +87,13 @@ enum class RoomVisibility(val label: String, val hint: String, val icon: ImageVe
     PIN("Pakai PIN", "Semua orang bisa melihat, tapi masuk harus pakai PIN.", Icons.Filled.VpnKey),
 }
 
-class VoiceViewModel(private val graph: AppGraph) : ViewModel() {
+class VoiceViewModel(private val graph: AppGraph, private val initialRoomId: Int = 0) : ViewModel() {
 
     var state by mutableStateOf(VoiceUiState())
         private set
 
     init {
-        load()
+        if (initialRoomId > 0) joinById(initialRoomId) else load()
     }
 
     fun load() {
@@ -103,6 +103,18 @@ class VoiceViewModel(private val graph: AppGraph) : ViewModel() {
                 state.copy(loading = false, rooms = graph.discoverRepository.voiceRooms())
             } catch (e: Exception) {
                 state.copy(loading = false, error = e.message ?: "Gagal memuat voice room.")
+            }
+        }
+    }
+
+    private fun joinById(id: Int) {
+        state = state.copy(loading = true, error = null)
+        viewModelScope.launch {
+            state = try {
+                graph.discoverRepository.joinVoiceRoom(id)
+                state.copy(loading = false, openedId = id)
+            } catch (e: Exception) {
+                state.copy(loading = false, error = e.message ?: "Gagal masuk room.")
             }
         }
     }
@@ -172,16 +184,19 @@ class VoiceViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     companion object {
-        fun factory(graph: AppGraph) = viewModelFactory {
-            initializer { VoiceViewModel(graph) }
+        fun factory(graph: AppGraph, initialRoomId: Int = 0) = viewModelFactory {
+            initializer { VoiceViewModel(graph, initialRoomId) }
         }
     }
 }
 
 @Composable
-fun VoiceRoomScreen(onBack: () -> Unit) {
+fun VoiceRoomScreen(onBack: () -> Unit, initialRoomId: Int = 0) {
     val app = LocalContext.current.applicationContext as AniLoversApp
-    val viewModel: VoiceViewModel = viewModel(factory = VoiceViewModel.factory(app.graph))
+    val viewModel: VoiceViewModel = viewModel(
+        key = "voice-$initialRoomId",
+        factory = VoiceViewModel.factory(app.graph, initialRoomId),
+    )
     val state = viewModel.state
     var pinRoom by rememberSaveable { mutableStateOf(0) }
 

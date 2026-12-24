@@ -85,6 +85,7 @@ class RekomendasiViewModel(private val graph: AppGraph) : ViewModel() {
 fun RekomendasiScreen(
     onOpenSeries: (Int) -> Unit = {},
     onOpenVoice: () -> Unit = {},
+    onOpenVoiceRoom: (Int) -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: RekomendasiViewModel = viewModel(factory = RekomendasiViewModel.factory(app.graph))
@@ -97,7 +98,7 @@ fun RekomendasiScreen(
         when (tab) {
             0 -> SeriesList(state = state, onRetry = viewModel::load)
             1 -> ScheduleTab(onOpenSeries = onOpenSeries)
-            else -> NobarTab(onOpenVoice = onOpenVoice)
+            else -> NobarTab(onOpenVoice = onOpenVoice, onOpenRoom = onOpenVoiceRoom)
         }
     }
 }

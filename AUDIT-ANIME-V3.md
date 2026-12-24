@@ -1018,3 +1018,26 @@ stiker di `CommentInput`; `CommentRow` menampilkan stiker.
 Yang belum: pemilih stiker belum punya daftar "terakhir dipakai" seperti
 `RecentStickersStore` di aplikasi asli; stiker belum dikirim dari komentar
 episode (`EpisodeComments`) dan story; UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 24 Desember 2026: Tab Jadwal dan Nobar di Rekomendasi
+
+Tab **Jadwal** di Rekomendasi sudah memakai `GET series/schedule`: tujuh hari
+mulai hari ini (WIB), pilihan hari otomatis ke hari ini, jam tayang, status
+sudah/belum tayang, dan ketuk baris membuka detail series. Ditambah tombol
+"Segarkan" untuk memuat ulang jadwal.
+
+Tab **Nobar** sekarang memuat daftar room dari `GET voice/rooms` lewat
+`NobarViewModel`, bukan lagi kartu panduan statis. Tiap room menampilkan nama,
+host, jumlah orang online, tanda live, judul media yang sedang diputar
+(`media.title`), dan ikon gembok untuk room ber-PIN. Mengetuk room membuka
+`VoiceRoomScreen` langsung ke room itu (`initialRoomId`); room ber-PIN tetap
+meminta PIN di layar voice. Tombol "Buka Voice Room" dan "Segarkan" tetap ada,
+begitu juga keadaan memuat, galat dengan coba lagi, dan room kosong.
+
+Perubahan Android: `TontonHubScreen.kt` (`NobarViewModel`, `NobarTab`,
+`NobarRoomCard`, pilihan hari ini di `ScheduleViewModel`), `RekomendasiScreen.kt`
+(`onOpenVoiceRoom`), `VoiceRoomScreen.kt` (`initialRoomId`), dan `MainShell.kt`
+(route `voice` membawa id room). README Android ikut diperbarui.
+
+Yang belum diverifikasi: build Gradle dan UI di perangkat atau emulator belum
+dicoba di lingkungan ini; audio/video voice room tetap butuh server media.

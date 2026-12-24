@@ -124,6 +124,8 @@ fun MainShell(onLoggedOut: () -> Unit) {
     var detailSeries by rememberSaveable { mutableStateOf(0) }
     // Detail screen opened from a card or a small button. Empty means none.
     var route by rememberSaveable { mutableStateOf("") }
+    // Voice room opened from the Nobar tab; 0 shows the room list.
+    var voiceRoomId by rememberSaveable { mutableStateOf(0) }
     // Downloaded episode opened from the Koleksi tab; null means the player is closed.
     var offlineEpisode by remember { mutableStateOf<DownloadedEpisode?>(null) }
     var chatPeer by rememberSaveable { mutableStateOf(0) }
@@ -260,7 +262,13 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 return@GradientBackground
             }
             "voice" -> {
-                VoiceRoomScreen(onBack = { route = "" })
+                VoiceRoomScreen(
+                    onBack = {
+                        route = ""
+                        voiceRoomId = 0
+                    },
+                    initialRoomId = voiceRoomId,
+                )
                 return@GradientBackground
             }
             "obrolan" -> {
@@ -416,6 +424,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                     1 -> RekomendasiScreen(
                         onOpenSeries = { detailSeries = it },
                         onOpenVoice = { route = "voice" },
+                        onOpenVoiceRoom = { id ->
+                            voiceRoomId = id
+                            route = "voice"
+                        },
                     )
                     2 -> TimelineScreen(onOpenProfile = { uid -> profileUid = uid })
                     3 -> KoleksiScreen(

@@ -14,7 +14,7 @@ tangkapan layar Anime Lovers V3.
 | Splash, disclaimer, onboarding, login | ada |
 | Bottom nav 5 tab, gaya Dantotsu | ada |
 | Tab Beranda | profil, chip menu, banner, story, riwayat, tombol cari |
-| Tab Rekomendasi | daftar `GET series`, tab Jadwal dan Nobar masih kosong |
+| Tab Rekomendasi | daftar `GET series`, tab Jadwal (`GET series/schedule`) dan Nobar (`GET voice/rooms`) |
 | Tab Timeline | feed `GET timeline/feed`, filter Semua/Teman, composer, komentar, reaksi, story |
 | Tab Koleksi | filter Tersimpan (pin) dan Download (antrian + unduhan offline) |
 | Tab Profil | profil, menu sosial, tampilan, progres, unduhan offline, pendukung, keluar |
@@ -26,7 +26,6 @@ Tab mengikuti aplikasi asli: Beranda, Rekomendasi, Timeline, Koleksi, Profil.
 Yang belum tersambung:
 
 - Audio/video panggilan dan voice room belum memakai server media (SFU/WebRTC).
-- Tab Jadwal dan Nobar di Rekomendasi masih kosong.
 - Koin & Pendapatan masih dialog "belum tersedia".
 - Belum ada Google Play Billing; VIP hanya lewat QRIS.
 - Login Google masih jatuh ke mode tamu.
@@ -127,6 +126,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Riwayat pencarian | `GET/POST/DELETE users/search-history` |
 | Rekomendasi | `GET series`, `GET series/ongoing`, `GET series/trending`, `GET series/movie`, `GET series/recommendation` |
 | Timeline | `GET timeline/feed?tab=all|friends&limit=20`, `GET timeline/stories`, `POST timeline/posts` |
+| Jadwal | `GET series/schedule` (7 hari, WIB) |
 | Koleksi | `GET pins`, `GET users/series-subscriptions` |
 | Profil publik | `GET users/{id}` |
 | Komentar | `GET komentar`, `POST komentar`, `POST komentar/{id}/react` |
@@ -145,6 +145,5 @@ perlu handshake enkripsi.
 ## Urutan kerja berikutnya
 
 1. Sambungkan audio/video voice room dan panggilan ke server media.
-2. Isi tab Jadwal dan Nobar di Rekomendasi.
-3. Halaman Koin & Pendapatan.
-4. Login Google asli dan Google Play Billing untuk VIP.
+2. Halaman Koin & Pendapatan.
+3. Login Google asli dan Google Play Billing untuk VIP.
