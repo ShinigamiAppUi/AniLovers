@@ -704,11 +704,6 @@ private fun ShortcutChip(
     }
 }
 
-/**
- * Full-screen composer for a new post, an edit, or a share.
- * Poll options are only shown and sent when allowPoll is true.
- */
-@Composable
 /** One photo or video chosen in the Timeline composer before it is uploaded. */
 private data class ComposerMedia(
     val uri: Uri,
@@ -754,6 +749,11 @@ private fun readComposerMedia(context: Context, uri: Uri, video: Boolean): Compo
     return ComposerMedia(uri = uri, video = video, name = name, mime = mime, size = size, durationMs = durationMs)
 }
 
+/**
+ * Full-screen composer for a new post, an edit, or a share.
+ * Poll options are only shown and sent when allowPoll is true.
+ */
+@Composable
 internal fun TimelineComposerScreen(
     title: String,
     submitLabel: String,
