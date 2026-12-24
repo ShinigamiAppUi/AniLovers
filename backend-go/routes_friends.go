@@ -34,7 +34,7 @@ func registerFriends(s *Server) {
 			"photo":        nullable(u["avatar_url"]),
 			"level":        level,
 			"vip":          truthy(u["vip"]),
-			"avatar_frame": nil,
+			"avatar_frame": nullable(u["avatar_frame"]),
 		}
 	}
 

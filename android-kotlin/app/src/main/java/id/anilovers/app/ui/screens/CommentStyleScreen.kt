@@ -43,7 +43,9 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.data.customize.customizeError
+import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.CircleIcon
+import id.anilovers.app.ui.components.CommentBackgroundBox
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.theme.BrandPurple
@@ -60,6 +62,9 @@ fun CommentStyleScreen(onBack: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var vip by remember { mutableStateOf(false) }
+    var myName by remember { mutableStateOf("") }
+    var myPhoto by remember { mutableStateOf<String?>(null) }
+    var myFrame by remember { mutableStateOf<String?>(null) }
     var bgUrl by rememberSaveable { mutableStateOf("") }
     var shadow by rememberSaveable { mutableStateOf(0f) }
     var busy by remember { mutableStateOf(false) }
@@ -73,6 +78,9 @@ fun CommentStyleScreen(onBack: () -> Unit) {
                 val profile = app.graph.authRepository.profile()
                 val bg = app.graph.customizeRepository.bgKomentar()
                 vip = profile?.vip == true
+                myName = profile?.name.orEmpty()
+                myPhoto = profile?.avatarUrl
+                myFrame = profile?.avatarFrame
                 bgUrl = bg.bgKomentar.orEmpty()
                 shadow = bg.bgShadow.coerceIn(0, 100).toFloat()
                 error = null
@@ -129,37 +137,48 @@ fun CommentStyleScreen(onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(12.dp))
                 }
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(120.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(Color(0xFF241C44))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)),
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                        .padding(12.dp),
                 ) {
-                    if (bgUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = bgUrl,
-                            contentDescription = "Background komentar",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                    Text("Pratinjau komentar", color = TextMuted, fontSize = 11.5.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.Top) {
+                        Avatar(
+                            name = myName.ifBlank { "?" },
+                            url = myPhoto,
+                            size = 36.dp,
+                            frameKey = myFrame,
                         )
+                        Spacer(Modifier.size(8.dp))
+                        CommentBackgroundBox(
+                            bgUrl = bgUrl.takeIf { it.isNotBlank() },
+                            bgShadow = shadow.toInt(),
+                            modifier = Modifier.weight(1f),
+                            shape = 12.dp,
+                            baseColor = Color.White.copy(alpha = 0.06f),
+                            bgPadding = 10.dp,
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = myName.ifBlank { "Kamu" },
+                                    color = Color(0xFFFF9ED2),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = "Ini contoh komentar kamu setelah dipersonalisasi.",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                )
+                            }
+                        }
                     }
-                    if (bgUrl.isNotBlank()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = (shadow / 100f).coerceIn(0f, 0.9f))),
-                        )
-                    }
-                    Text(
-                        text = "Ini adalah contoh komentar kamu saat di personalisasikan, klik ganti background untuk memasang gambar",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(14.dp),
-                    )
                 }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(

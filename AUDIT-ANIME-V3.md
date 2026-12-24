@@ -1182,3 +1182,50 @@ Yang belum: membuat giveaway dari composer Timeline belum ada tombol khusus di
 `TimelineComposerScreen` (pembuatan masih lewat layar Giveaway VIP dengan target chat);
 kartu belum menampilkan tombol "Lihat siapa saja" (daftar pengklaim) dan belum ada
 animasi perayaan setelah bayar. UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 24 Desember 2026: Border avatar dan latar komentar di lebih banyak tempat
+
+Sumber kontrak: `flutter-app/src/pages/home/screen_support/5/user_friends_page.dart`,
+`home/screen_support/5/manage_komentar.dart`, `dm_page.dart`,
+`global_chat_page.dart`, `profile_details.dart`,
+`home/screen_support/1/balasan_page.dart`, dan `series/watch_page.dart`.
+
+Audit aplikasi asli:
+
+- Halaman teman (`user_friends_page.dart`) membaca `avatar_frame` tiap pengguna.
+- Halaman personalisasi komentar (`manage_komentar.dart`) memuat `bg_komentar`/`bg_shadow`
+  dan memuat daftar border avatar untuk pratinjau komentar sendiri.
+- Balasan komentar (`balasan_page.dart`) memakai `avatar_frame`, `bg_komentar`, dan
+  `bg_shadow`. Di aplikasi Kotlin, komentar episode dan komentar timeline (termasuk
+  balasan) sudah memakai `CommentBackgroundBox` dan `frameKey`.
+- Backend Go masih mengirim `avatar_frame: nil` di beberapa route: teman, panggilan,
+  pencarian pengguna, pemberi/claimer/top donatur giveaway.
+
+Perubahan backend `backend-go/`:
+
+| Route | Perubahan |
+|---|---|
+| `GET friends`, `GET friends/pending`, `GET friends/sent`, `GET users/{uid}/friends` | `user.avatar_frame` diisi dari kolom `users.avatar_frame`. |
+| Route `calls/*` (objek `peer`) | `avatar_frame` diisi dari `users.avatar_frame`. |
+| `GET search/users` | `avatar_frame` diisi dari `users.avatar_frame`. |
+| `GET giveaways`, `GET giveaways/{id}`, `GET giveaways/mine`, `GET giveaways/claims/me`, `GET giveaways/top`, `GET giveaways/{id}/claims` | Pemberi, pengklaim, dan donatur membawa `avatar_frame`/`giver_avatar_frame`. |
+| Objek `giveaway` di Timeline dan Obrolan Publik | Membawa `giver_avatar_frame` dan `avatar_frame`. |
+
+Aplikasi Kotlin (`android-kotlin/`):
+
+- `FriendsScreen`: avatar daftar teman, permintaan, dan hasil pencarian memakai
+  `frameKey`; model `FriendSearchResult` membaca `avatar_frame`.
+- `CallsScreen` dan `CallScreen`: avatar panggilan masuk, panggilan aktif, riwayat
+  panggilan, dan daftar diblokir memakai `frameKey` dari `peer.avatarFrame`.
+- `SearchScreen`: avatar hasil pencarian pengguna memakai `frameKey`.
+- `ProfilScreen`: avatar profil sendiri, dialog "Profil saya", memakai `frameKey`.
+- `GiveawayScreen` dan `TopDonaturScreen`: avatar pemberi, riwayat klaim, dan top
+  donatur memakai `frameKey`.
+- `StoryViewerScreen`: avatar pembuat story memakai `frameKey`.
+- `CommentStyleScreen`: pratinjau komentar kini memakai `Avatar` dengan border
+  sendiri dan `CommentBackgroundBox` (background + pergelap), seperti halaman
+  `manage_komentar.dart`.
+
+Yang belum: `NotificationsScreen`, voice room, keluarga, dan beberapa daftar lain
+belum memakai `frameKey`; backend `notifications` dan voice belum mengirim
+`avatar_frame`. UI belum dicoba di perangkat atau emulator.

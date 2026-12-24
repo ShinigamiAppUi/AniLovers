@@ -731,7 +731,7 @@ func registerCore(s *Server) {
 					"level":        level,
 					"rank":         levelingOf(u)["rank"],
 					"roles":        []any{},
-					"avatar_frame": nil,
+					"avatar_frame": nullable(u["avatar_frame"]),
 					"family":       nil,
 				})
 			}

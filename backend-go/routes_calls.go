@@ -57,7 +57,7 @@ func registerCalls(s *Server) {
 		return s
 	}
 	peerJSON := func(userID any) any {
-		u, found := s.queryOne("SELECT id,username,display_name,avatar_url,vip FROM users WHERE id=?", userID)
+		u, found := s.queryOne("SELECT id,username,display_name,avatar_url,avatar_frame,vip FROM users WHERE id=?", userID)
 		if !found {
 			return nil
 		}
@@ -69,7 +69,7 @@ func registerCalls(s *Server) {
 			"uid": u["id"], "id": u["id"], "user_id": u["id"], "name": name,
 			"username": u["username"], "display_name": name,
 			"photo": nullable(u["avatar_url"]), "avatar": nullable(u["avatar_url"]),
-			"avatar_url": nullable(u["avatar_url"]), "avatar_frame": nil, "vip": truthy(u["vip"]),
+			"avatar_url": nullable(u["avatar_url"]), "avatar_frame": nullable(u["avatar_frame"]), "vip": truthy(u["vip"]),
 		}
 	}
 	hasDevice := func(userID int) bool {

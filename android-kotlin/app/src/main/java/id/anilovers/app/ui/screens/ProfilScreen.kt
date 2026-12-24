@@ -202,6 +202,7 @@ fun ProfilScreen(
                         url = user?.avatarUrl,
                         size = 132.dp,
                         ringColor = Color.White.copy(alpha = 0.22f),
+                        frameKey = user?.avatarFrame,
                     )
                     RankBadge(rank = user?.rank?.takeIf { it.isNotBlank() } ?: "F")
                 }
@@ -492,7 +493,7 @@ fun ProfilScreen(
             title = { Text("Profil saya") },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Avatar(name = current?.name ?: "?", url = current?.avatarUrl, size = 96.dp, ringColor = BrandPink)
+                    Avatar(name = current?.name ?: "?", url = current?.avatarUrl, size = 96.dp, ringColor = BrandPink, frameKey = current?.avatarFrame)
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = current?.name ?: "Pengguna",

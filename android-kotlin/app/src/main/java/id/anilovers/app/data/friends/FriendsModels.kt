@@ -33,6 +33,7 @@ data class FriendSearchResult(
     val level: Int = 0,
     val vip: Boolean = false,
     val rank: String? = null,
+    @SerialName("avatar_frame") val avatarFrame: String? = null,
 )
 
 @Serializable

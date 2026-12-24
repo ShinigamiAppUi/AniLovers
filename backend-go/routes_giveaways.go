@@ -49,7 +49,7 @@ func (s *Server) giveawayCardMap(id any, viewer int) any {
 		if name == "" {
 			name = toStr(u["username"])
 		}
-		giver = Row{"name": name, "photo": nullable(u["avatar_url"]), "vip": truthy(u["vip"])}
+		giver = Row{"name": name, "photo": nullable(u["avatar_url"]), "avatar_frame": nullable(u["avatar_frame"]), "vip": truthy(u["vip"])}
 	}
 	channel := toStr(row["channel"])
 	if channel == "" {
@@ -76,6 +76,7 @@ func (s *Server) giveawayCardMap(id any, viewer int) any {
 		"giver_uid": row["user_id"], "uid": row["user_id"],
 		"giver_name": giver["name"], "name": giver["name"],
 		"giver_photo": giver["photo"], "photo": giver["photo"],
+		"giver_avatar_frame": giver["avatar_frame"], "avatar_frame": giver["avatar_frame"],
 		"total_amount": toInt(row["total_amount"], 0),
 	}
 }
@@ -119,7 +120,7 @@ func registerGiveaways(s *Server) {
 	}
 
 	person := func(userID any) Row {
-		u, found := s.queryOne("SELECT id,username,display_name,avatar_url,vip FROM users WHERE id=?", userID)
+		u, found := s.queryOne("SELECT id,username,display_name,avatar_url,avatar_frame,vip FROM users WHERE id=?", userID)
 		if !found {
 			return Row{}
 		}
@@ -130,7 +131,7 @@ func registerGiveaways(s *Server) {
 		return Row{
 			"uid": u["id"], "id": u["id"], "user_id": u["id"], "name": name,
 			"photo": nullable(u["avatar_url"]), "avatar_url": nullable(u["avatar_url"]),
-			"vip": truthy(u["vip"]),
+			"avatar_frame": nullable(u["avatar_frame"]), "vip": truthy(u["vip"]),
 		}
 	}
 
@@ -209,9 +210,10 @@ func registerGiveaways(s *Server) {
 			"message": toStr(row["message"]), "target": target,
 			"post_id": postID, "chat_id": chatID, "channel": channel,
 			"giver_uid": row["user_id"], "giver_name": giver["name"],
-			"giver_photo": giver["photo"], "giver_vip": giver["vip"],
+			"giver_photo": giver["photo"], "giver_avatar_frame": giver["avatar_frame"], "giver_vip": giver["vip"],
 			"uid": row["user_id"], "name": giver["name"], "photo": giver["photo"],
-			"qr_url": nullable(row["qr_url"]), "vip_expired": false,
+			"avatar_frame": giver["avatar_frame"],
+			"qr_url":       nullable(row["qr_url"]), "vip_expired": false,
 			"vip_expired_after": vipExpiredAfter,
 		}
 		if status == "pending" {

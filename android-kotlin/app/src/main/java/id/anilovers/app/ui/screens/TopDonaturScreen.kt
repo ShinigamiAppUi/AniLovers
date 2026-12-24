@@ -222,6 +222,7 @@ private fun PodiumRow(podium: List<GiveawayTopDonor>, onOpenProfile: (Int) -> Un
                         url = donor.photo,
                         size = if (rank == 1) 68.dp else 56.dp,
                         ringColor = color,
+                        frameKey = donor.avatarFrame,
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -289,7 +290,7 @@ private fun DonorRow(rank: Int, donor: GiveawayTopDonor, onClick: () -> Unit) {
             Text("$rank", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
         Spacer(Modifier.width(10.dp))
-        Avatar(name = donor.name.ifBlank { "?" }, url = donor.photo, size = 38.dp)
+        Avatar(name = donor.name.ifBlank { "?" }, url = donor.photo, size = 38.dp, frameKey = donor.avatarFrame)
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

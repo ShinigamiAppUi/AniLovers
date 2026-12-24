@@ -298,7 +298,7 @@ fun StoryViewerScreen(
                     ProgressRow(count = state.stories.size, index = state.index)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(name = item.author.name, url = item.author.photo, size = 36.dp)
+                        Avatar(name = item.author.name, url = item.author.photo, size = 36.dp, frameKey = item.author.avatarFrame)
                         Spacer(Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(

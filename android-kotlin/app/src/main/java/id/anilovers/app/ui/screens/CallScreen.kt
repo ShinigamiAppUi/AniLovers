@@ -79,6 +79,7 @@ fun CallScreen(
             IncomingCallView(
                 name = peer.name.ifBlank { "Teman" },
                 photo = peer.photo,
+                frameKey = peer.avatarFrame,
                 isVideo = call.isVideo,
                 busy = state.busy,
                 onAccept = onAccept,
@@ -100,6 +101,7 @@ fun CallScreen(
 private fun IncomingCallView(
     name: String,
     photo: String?,
+    frameKey: String?,
     isVideo: Boolean,
     busy: Boolean,
     onAccept: () -> Unit,
@@ -123,6 +125,7 @@ private fun IncomingCallView(
             url = photo,
             size = 136.dp,
             ringColor = Color.White.copy(alpha = 0.35f),
+            frameKey = frameKey,
         )
         Spacer(Modifier.height(22.dp))
         Text(
@@ -208,7 +211,7 @@ private fun ActiveCallView(
                     .background(Brush.verticalGradient(listOf(Color(0xFF2A2150), Color(0xFF15102B)))),
                 contentAlignment = Alignment.Center,
             ) {
-                Avatar(name = peer.name.ifBlank { "?" }, url = peer.photo, size = 140.dp)
+                Avatar(name = peer.name.ifBlank { "?" }, url = peer.photo, size = 140.dp, frameKey = peer.avatarFrame)
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -254,6 +257,7 @@ private fun ActiveCallView(
                 url = peer.photo,
                 size = 136.dp,
                 ringColor = Color.White.copy(alpha = 0.25f),
+                frameKey = peer.avatarFrame,
             )
             Spacer(Modifier.height(20.dp))
             Text(

@@ -391,7 +391,7 @@ private fun GiveawayCard(
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(name = giveaway.giverName.ifBlank { "?" }, url = giveaway.giverPhoto, size = 42.dp)
+            Avatar(name = giveaway.giverName.ifBlank { "?" }, url = giveaway.giverPhoto, size = 42.dp, frameKey = giveaway.giverAvatarFrame)
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -503,6 +503,7 @@ private fun HistoryTab(
                     },
                     photo = g.giverPhoto,
                     name = g.giverName.ifBlank { "?" },
+                    frameKey = g.giverAvatarFrame,
                 )
             }
         }
@@ -538,7 +539,7 @@ private fun HistoryTab(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Avatar(name = donor.name.ifBlank { "?" }, url = donor.photo, size = 38.dp)
+                    Avatar(name = donor.name.ifBlank { "?" }, url = donor.photo, size = 38.dp, frameKey = donor.avatarFrame)
                     Spacer(Modifier.width(10.dp))
                     Text(donor.name.ifBlank { "Pengguna" }, color = TextPrimary, modifier = Modifier.weight(1f))
                     Text("${donor.totalVipDays} hari VIP", color = Color(0xFFFFC94D), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -572,7 +573,7 @@ private fun HomemadeRow(g: GiveawayInfo) {
 }
 
 @Composable
-private fun HistoryRow(title: String, subtitle: String, photo: String?, name: String) {
+private fun HistoryRow(title: String, subtitle: String, photo: String?, name: String, frameKey: String? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -582,7 +583,7 @@ private fun HistoryRow(title: String, subtitle: String, photo: String?, name: St
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(name = name, url = photo, size = 40.dp)
+        Avatar(name = name, url = photo, size = 40.dp, frameKey = frameKey)
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -400,7 +400,7 @@ private fun AddFriendDialog(
                     ) {
                         items(results, key = { it.uid }) { person ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Avatar(name = person.name, url = person.photo, size = 42.dp)
+                                Avatar(name = person.name, url = person.photo, size = 42.dp, frameKey = person.avatarFrame)
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -467,7 +467,7 @@ private fun FriendRow(
                 .clickable(enabled = !busy) { onOpenProfile() },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(name = item.user.name, url = item.user.photo, size = 52.dp)
+            Avatar(name = item.user.name, url = item.user.photo, size = 52.dp, frameKey = item.user.avatarFrame)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(

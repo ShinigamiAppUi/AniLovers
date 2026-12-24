@@ -405,7 +405,7 @@ private fun HistoryTab(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar(name = peer.name.ifBlank { "?" }, url = peer.photo, size = 46.dp)
+                Avatar(name = peer.name.ifBlank { "?" }, url = peer.photo, size = 46.dp, frameKey = peer.avatarFrame)
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -570,7 +570,7 @@ private fun BlocksTab(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar(name = peer?.name.orEmpty().ifBlank { "?" }, url = peer?.photo, size = 44.dp)
+                Avatar(name = peer?.name.orEmpty().ifBlank { "?" }, url = peer?.photo, size = 44.dp, frameKey = peer?.avatarFrame)
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

@@ -501,7 +501,7 @@ private fun UserResults(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar(name = person.name, url = person.photo, size = 44.dp)
+                Avatar(name = person.name, url = person.photo, size = 44.dp, frameKey = person.avatarFrame)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
