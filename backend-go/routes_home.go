@@ -1575,19 +1575,45 @@ func registerHome(s *Server) {
 			}
 			s.ok(w, Row{"data": Row{"items": items, "total": len(items), "has_more": hasMore}})
 		case "responses":
-			rows, _ := s.query("SELECT * FROM timeline_story_responses WHERE story_id=? ORDER BY id DESC LIMIT ? OFFSET ?", id, limit+1, offset)
+			overlayRaw := r.URL.Query().Get("overlay")
+			var rows []Row
+			if overlayRaw != "" {
+				overlayIdx := toInt(overlayRaw, -1)
+				rows, _ = s.query("SELECT * FROM timeline_story_responses WHERE story_id=? AND overlay_index=? ORDER BY id DESC LIMIT ? OFFSET ?", id, overlayIdx, limit+1, offset)
+			} else {
+				rows, _ = s.query("SELECT * FROM timeline_story_responses WHERE story_id=? ORDER BY id DESC LIMIT ? OFFSET ?", id, limit+1, offset)
+			}
 			hasMore := len(rows) > limit
 			if len(rows) > limit {
 				rows = rows[:limit]
 			}
+			viewer := s.optionalUser(r)
 			items := []Row{}
 			for _, row := range rows {
 				items = append(items, Row{
 					"story_id": row["story_id"], "kind": row["kind"], "text": toStr(row["text"]),
+					"overlay_index": toInt(row["overlay_index"], -1), "choice": toInt(row["choice"], -1),
+					"correct": truthy(row["correct"]),
+					"mine": viewer != 0 && viewer == toInt(row["user_id"], 0),
 					"user": author(row["user_id"]), "created_at": msOf(row["created_at"]),
 				})
 			}
-			s.ok(w, Row{"data": Row{"items": items, "total": len(items), "has_more": hasMore}})
+			data := Row{"items": items, "total": len(items), "has_more": hasMore}
+			if overlayRaw != "" {
+				overlays := storedStoryOverlays(s, id)
+				overlayIdx := toInt(overlayRaw, -1)
+				if overlayIdx >= 0 && overlayIdx < len(overlays) {
+					ov := overlays[overlayIdx]
+					if t := toStr(ov["t"]); t == "poll" || t == "quiz" {
+						counts, total := overlayChoiceCounts(s, id, overlayIdx, len(overlayOpts(ov)))
+						data["counts"] = counts
+						data["votes"] = total
+					}
+				}
+			} else {
+				data["summaries"] = overlaySummary(s, id, storedStoryOverlays(s, id))
+			}
+			s.ok(w, Row{"data": data})
 		default:
 			s.fail(w, http.StatusNotFound, "not implemented")
 		}
@@ -1667,12 +1693,70 @@ func registerHome(s *Server) {
 			fieldRule{Key: "text", MaxLen: 500},
 			fieldRule{Key: "option", MaxLen: 500},
 			fieldRule{Key: "emoji", MaxLen: 500},
+			fieldRule{Key: "overlay", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 8},
+			fieldRule{Key: "overlay_index", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 8},
+			fieldRule{Key: "choice", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 20},
 		)
 		if !valid {
 			return
 		}
+		// Interactive overlay answer: poll, quiz or open question.
+		if rawIdx, hasOverlay := b["overlay_index"]; hasOverlay || b["overlay"] != nil {
+			if !hasOverlay {
+				rawIdx = b["overlay"]
+			}
+			overlayIdx := toInt(rawIdx, -1)
+			overlays := storedStoryOverlays(s, id)
+			if overlayIdx < 0 || overlayIdx >= len(overlays) {
+				s.fail(w, http.StatusBadRequest, "overlay not found")
+				return
+			}
+			ov := overlays[overlayIdx]
+			kind := toStr(ov["t"])
+			switch kind {
+			case "poll", "quiz":
+				opts := overlayOpts(ov)
+				choice := toInt(b["choice"], -1)
+				if choice < 0 {
+					for i, opt := range opts {
+						if strings.EqualFold(strings.TrimSpace(toStr(b["option"])), opt) {
+							choice = i
+							break
+						}
+					}
+				}
+				if choice < 0 || choice >= len(opts) {
+					s.fail(w, http.StatusBadRequest, "invalid choice")
+					return
+				}
+				correct := kind == "quiz" && choice == toInt(ov["ans"], -1)
+				_, _ = s.exec("DELETE FROM timeline_story_responses WHERE story_id=? AND user_id=? AND overlay_index=?", id, me, overlayIdx)
+				_, _ = s.exec("INSERT INTO timeline_story_responses (story_id,user_id,kind,text,overlay_index,choice,correct) VALUES (?,?,?,?,?,?,?)",
+					id, me, kind, opts[choice], overlayIdx, choice, correct)
+				counts, total := overlayChoiceCounts(s, id, overlayIdx, len(opts))
+				s.ok(w, Row{"data": Row{
+					"story_id": id, "overlay": overlayIdx, "kind": kind, "choice": choice,
+					"option": opts[choice], "correct": correct, "counts": counts, "total": total,
+				}})
+				return
+			case "question":
+				text := strings.TrimSpace(toStr(b["text"]))
+				if text == "" {
+					s.fail(w, http.StatusBadRequest, "text required")
+					return
+				}
+				_, _ = s.exec("DELETE FROM timeline_story_responses WHERE story_id=? AND user_id=? AND overlay_index=?", id, me, overlayIdx)
+				_, _ = s.exec("INSERT INTO timeline_story_responses (story_id,user_id,kind,text,overlay_index,choice,correct) VALUES (?,?,?,?,?,?,?)",
+					id, me, "question", text, overlayIdx, -1, false)
+				s.ok(w, Row{"data": Row{"story_id": id, "overlay": overlayIdx, "kind": "question", "text": text}})
+				return
+			default:
+				s.fail(w, http.StatusBadRequest, "overlay not interactive")
+				return
+			}
+		}
 		text := firstNonEmpty(b, "text", "option", "emoji")
-		_, _ = s.exec("INSERT INTO timeline_story_responses (story_id,user_id,kind,text) VALUES (?,?,?,?)", id, me, "respond", text)
+		_, _ = s.exec("INSERT INTO timeline_story_responses (story_id,user_id,kind,text,overlay_index) VALUES (?,?,?,?,?)", id, me, "respond", text, -1)
 		s.ok(w, Row{"data": Row{"story_id": id, "text": text}})
 	}))
 
@@ -1743,33 +1827,10 @@ func registerHome(s *Server) {
 		var overlaysArg any
 		if raw, ok := b["overlays"]; ok && raw != nil {
 			arr, _ := raw.([]any)
-			out := []Row{}
-			for _, item := range arr {
-				m, isMap := item.(map[string]any)
-				if !isMap || m == nil {
-					s.fail(w, http.StatusBadRequest, "invalid overlays")
-					return
-				}
-				ov := Row{}
-				for k, v := range m {
-					ov[k] = v
-				}
-				switch toStr(ov["t"]) {
-				case "sticker":
-					sid := toInt(ov["sticker_id"], 0)
-					st, found := activeSticker(s, sid)
-					if !found {
-						s.fail(w, http.StatusBadRequest, "sticker not found")
-						return
-					}
-					ov["sticker_id"] = sid
-					ov["image_url"] = nullable(st["image_url"])
-				case "anime", "text", "mention", "post", "poll", "quiz", "question", "draw", "story":
-				default:
-					s.fail(w, http.StatusBadRequest, "invalid overlay type")
-					return
-				}
-				out = append(out, ov)
+			out, problem := normalizeStoryOverlays(s, arr)
+			if problem != "" {
+				s.fail(w, http.StatusBadRequest, problem)
+				return
 			}
 			if len(out) > 0 {
 				buf, err := json.Marshal(out)

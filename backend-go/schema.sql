@@ -177,6 +177,9 @@ CREATE TABLE timeline_story_responses (
   user_id INTEGER NOT NULL,
   kind TEXT DEFAULT 'reply',
   text TEXT,
+  overlay_index INTEGER DEFAULT -1,
+  choice INTEGER DEFAULT -1,
+  correct INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE timeline_stories (

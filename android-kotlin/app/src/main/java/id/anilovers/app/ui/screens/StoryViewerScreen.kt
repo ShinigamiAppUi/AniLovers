@@ -59,13 +59,17 @@ import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.timeline.Story
 import id.anilovers.app.data.timeline.StoryFeedItem
+import id.anilovers.app.data.timeline.StoryOverlaySummary
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
+import id.anilovers.app.ui.components.OverlayAnswer
+import id.anilovers.app.ui.components.StoryOverlayLayer
 import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.components.formatRelative
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -77,6 +81,8 @@ data class StoryViewerUiState(
     val viewers: List<String> = emptyList(),
     val viewersOpen: Boolean = false,
     val actionError: String? = null,
+    val answers: Map<Int, OverlayAnswer> = emptyMap(),
+    val summaries: Map<Int, StoryOverlaySummary> = emptyMap(),
 )
 
 class StoryViewerViewModel(
@@ -87,11 +93,13 @@ class StoryViewerViewModel(
 
     var state by mutableStateOf(StoryViewerUiState())
         private set
+    private var responsesJob: Job? = null
 
     init {
         if (preset != null) {
             state = StoryViewerUiState(loading = false, stories = preset, index = 0)
             markSeen()
+            loadResponses(current())
         } else {
             load()
         }
@@ -99,16 +107,24 @@ class StoryViewerViewModel(
 
     fun load() {
         if (preset != null) {
-            state = state.copy(loading = false, error = null, stories = preset, index = 0, actionError = null)
+            state = state.copy(
+                loading = false, error = null, stories = preset, index = 0, actionError = null,
+                answers = emptyMap(), summaries = emptyMap(),
+            )
             markSeen()
+            loadResponses(current())
             return
         }
         state = state.copy(loading = true, error = null, actionError = null)
         viewModelScope.launch {
             try {
                 val items = graph.storyRepository.byUser(ownerUid)
-                state = state.copy(loading = false, stories = items, index = 0)
+                state = state.copy(
+                    loading = false, stories = items, index = 0,
+                    answers = emptyMap(), summaries = emptyMap(),
+                )
                 markSeen()
+                loadResponses(current())
             } catch (e: Exception) {
                 state = state.copy(loading = false, error = e.message ?: "Gagal memuat story.")
             }
@@ -117,13 +133,87 @@ class StoryViewerViewModel(
 
     fun current(): StoryFeedItem? = state.stories.getOrNull(state.index)
 
+    /** Loads existing interactive answers and vote counts for one story. */
+    private fun loadResponses(item: StoryFeedItem?) {
+        responsesJob?.cancel()
+        val story = item?.story ?: return
+        if (story.id == 0 || story.overlays.none { it.isInteractive }) return
+        responsesJob = viewModelScope.launch {
+            runCatching { graph.storyRepository.responses(story.id) }
+                .onSuccess { data ->
+                    if (current()?.story?.id != story.id) return@onSuccess
+                    val mine = data.items
+                        .filter { it.mine && it.overlayIndex >= 0 }
+                        .associate { row ->
+                            row.overlayIndex to OverlayAnswer(
+                                choice = row.choice.takeIf { it >= 0 },
+                                text = row.text.takeIf { it.isNotBlank() && row.kind == "question" },
+                                correct = if (row.kind == "quiz") row.correct else null,
+                            )
+                        }
+                    state = state.copy(
+                        summaries = data.summaries.associateBy { it.overlay },
+                        answers = state.answers + mine,
+                    )
+                }
+        }
+    }
+
+    /** Answers one poll or quiz overlay. */
+    fun choose(overlayIndex: Int, choice: Int) {
+        val item = current() ?: return
+        viewModelScope.launch {
+            try {
+                val res = graph.storyRepository.respondOverlay(item.story.id, overlayIndex, choice = choice)
+                if (res != null) {
+                    val answer = OverlayAnswer(
+                        choice = res.choice,
+                        correct = if (res.kind == "quiz") res.correct else null,
+                    )
+                    val summary = StoryOverlaySummary(
+                        overlay = overlayIndex, kind = res.kind, total = res.total, counts = res.counts,
+                    )
+                    state = state.copy(
+                        answers = state.answers + (overlayIndex to answer),
+                        summaries = state.summaries + (overlayIndex to summary),
+                        actionError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                state = state.copy(actionError = e.message ?: "Jawaban gagal dikirim.")
+            }
+        }
+    }
+
+    /** Sends an open answer for a question overlay. */
+    fun answerText(overlayIndex: Int, text: String) {
+        val item = current() ?: return
+        viewModelScope.launch {
+            try {
+                val res = graph.storyRepository.respondOverlay(item.story.id, overlayIndex, text = text)
+                if (res != null) {
+                    state = state.copy(
+                        answers = state.answers + (overlayIndex to OverlayAnswer(text = res.text ?: text)),
+                        actionError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                state = state.copy(actionError = e.message ?: "Jawaban gagal dikirim.")
+            }
+        }
+    }
+
     /** Moves to another story. Returns false when the reel is finished. */
     fun go(delta: Int): Boolean {
         val next = state.index + delta
         if (next < 0) return true
         if (next >= state.stories.size) return false
-        state = state.copy(index = next, actionError = null)
+        state = state.copy(
+            index = next, actionError = null,
+            answers = emptyMap(), summaries = emptyMap(),
+        )
         markSeen()
+        loadResponses(current())
         return true
     }
 
@@ -203,8 +293,10 @@ class StoryViewerViewModel(
                         stories = rest,
                         index = state.index.coerceAtMost(rest.lastIndex),
                         actionError = null,
+                        answers = emptyMap(), summaries = emptyMap(),
                     )
                     markSeen()
+                    loadResponses(current())
                 }
             } catch (e: Exception) {
                 state = state.copy(actionError = e.message ?: "Story belum terhapus.")
@@ -245,9 +337,11 @@ fun StoryViewerScreen(
     val item = state.stories.getOrNull(state.index)
 
     // Photo and text stories advance on their own, like the original app.
+    // A story with an interactive overlay waits for the viewer instead.
     LaunchedEffect(item?.story?.id, state.stories.size) {
         val story = item?.story ?: return@LaunchedEffect
         if (story.video) return@LaunchedEffect
+        if (story.overlays.any { it.isInteractive }) return@LaunchedEffect
         delay(5000)
         if (!viewModel.go(1)) onBack()
     }
@@ -272,29 +366,17 @@ fun StoryViewerScreen(
                 val story = item.story
                 StoryBody(story)
 
-                // Sticker overlays are placed by fractional x/y on the story canvas.
+                // Overlays are placed by fractional x/y on the story canvas.
                 if (story.overlays.isNotEmpty()) {
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                        val canvasW = maxWidth
-                        val canvasH = maxHeight
-                        story.overlays.forEach { overlay ->
-                            val image = absoluteUrl(overlay.imageUrl)
-                            if (overlay.t == "sticker" && image != null) {
-                                val size = (96.0 * overlay.s.coerceIn(0.3, 3.0)).dp
-                                AsyncImage(
-                                    model = image,
-                                    contentDescription = "Stiker",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .offset(
-                                            x = canvasW * overlay.x.toFloat() - size / 2,
-                                            y = canvasH * overlay.y.toFloat() - size / 2,
-                                        )
-                                        .size(size),
-                                )
-                            }
-                        }
-                    }
+                    StoryOverlayLayer(
+                        overlays = story.overlays,
+                        modifier = Modifier.fillMaxSize(),
+                        answers = state.answers,
+                        summaries = state.summaries,
+                        owner = story.canDelete,
+                        onChoose = viewModel::choose,
+                        onAnswer = viewModel::answerText,
+                    )
                 }
 
                 // Tap zones: left half goes back, right half goes forward.

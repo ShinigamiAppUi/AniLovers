@@ -1573,3 +1573,70 @@ aplikasi asli: "Foto dan video tidak bisa diubah."); tidak ada pemotongan video
 (trim) di aplikasi; pratinjau video di composer hanya nama file, bukan bingkai
 video; unggahan belum bisa dilanjutkan setelah aplikasi ditutup; UI belum dicoba
 di perangkat atau emulator.
+
+### Pembaruan 24 Desember 2026: Overlay story lengkap dan interaktif
+
+Sumber kontrak: `flutter-app/src/models/story.dart` (`StoryOverlay.tryParse`,
+`StoryStroke`, `StoryMusic`), `flutter-app/src/widgets/story/story_widgets.dart`
+(`StoryOverlayLayer`, `StoryOverlayContent`), `story_interactive_editor.dart`
+(poll, quiz, question), `story_responses_sheet.dart`, `story_stickers.dart`,
+`story_draw.dart`, `story_music.dart`, dan `pages/story/story_composer_page.dart`.
+
+Audit aplikasi asli:
+
+- Overlay disimpan sebagai daftar JSON di `timeline_stories.overlays` (maks 8).
+  Setiap item punya `t` (tipe), posisi pecahan `x`/`y` (0..1), skala `s`
+  (0.3..4), dan rotasi `r` (-3.15..3.15). Tipe yang dikenali aplikasi asli:
+  `text`, `sticker`, `poll`, `quiz`, `question`, `anime`, `mention`, `post`,
+  `story`, `music`, `draw`.
+- Stiker memakai `sticker_id` dan backend mengisi `image_url` dari katalog.
+- Polling dan kuis memakai `q`, `opts` (2..4 pilihan), dan `ans` (indeks jawaban
+  benar untuk kuis). Jawaban disimpan per pengguna; pilihan ulang menggantikan
+  jawaban lama.
+- Pertanyaan terbuka memakai `q` (bawaan "Tanya aku apa saja") dan jawaban teks.
+- Anime memakai `series_id` (plus `episode_id`, `title`, `cover`); mention
+  memakai `uid`; music memakai data trek (`track_id`, `title`, `artist`,
+  `artwork`, `url`, `duration_ms`, `source_url`); draw memakai `strokes`
+  (tiap goresan `{c, w, p}`).
+- Aplikasi asli menampilkan hasil polling/kuis dan daftar jawaban lewat lembar
+  respons; angka persentase dihitung dari jumlah jawaban tiap pilihan.
+
+Perubahan backend `backend-go/` (+0 route baru, total 306):
+
+| Route / perilaku | Perubahan |
+|---|---|
+| `POST timeline/stories` | Validasi dan normalisasi semua tipe overlay: batas `x/y/s/r`, tipe `music` diterima, polls/kuis butuh 2..4 pilihan, kuis butuh `ans` valid, anime/mention/post/story butuh id, draw butuh 1..40 goresan, music me-resolve data dari `timeline_tracks`. |
+| `POST timeline/stories/{id}/respond` | Menerima `overlay_index`/`overlay` + `choice` (poll/kuis) atau `text` (question). Validasi indeks overlay dan pilihan, satu jawaban per pengguna per overlay, balasan berisi `correct`, `counts`, `total`. |
+| `GET timeline/stories/{id}/responses` | Item memuat `overlay_index`, `choice`, `correct`, `mine`; tanpa filter mengembalikan `summaries` untuk semua overlay interaktif; `?overlay=N` menambahkan `counts` dan `votes`. |
+
+Kolom baru `timeline_story_responses.overlay_index`, `choice`, `correct` ditambah
+di `schema.sql` dan lewat `ensureColumn` di `main.go`. Tes baru
+`story_overlays_test.go`: `TestStoryOverlayTypesAndInteractions` (delapan tipe
+overlay, clamp posisi, resolve musik, overlay tidak valid, pilih ulang polling,
+kuis benar/salah, pertanyaan kosong ditolak, overlay non-interaktif ditolak,
+ringkasan respons).
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `StoryModels.kt`: `StoryOverlay` diperluas (warna, `q`, `opts`, `ans`,
+  `strokes`, mention, post/story, music), `StoryStroke`, body/balasan
+  `respondOverlay`, ringkasan dan item respons.
+- `StoryRepository.kt`: `respondOverlay(storyId, overlayIndex, choice/text)` dan
+  `responses(storyId)`.
+- `StoryOverlayViews.kt` (baru): `StoryOverlayLayer` menggambar semua overlay
+  dengan posisi/skala/rotasi pecahan; poll dan kuis bisa diketuk lalu tampil
+  batang hasil; pertanyaan punya kolom jawaban dan tombol kirim; teks, stiker,
+  anime, mention, musik, coretan, serta label postingan/story dirender.
+- `StoryComposerScreen`: overlay bisa ditambah lewat chip Teks, Stiker, Polling,
+  Kuis, Tanya, Anime, Sebut, Musik, dan Coretan; pratinjau bisa digeser (drag),
+  batas 8 overlay, dan tiap overlay bisa dihapus dari daftar.
+- `StoryViewerScreen`: memuat respons saat story dibuka, mengirim jawaban ke
+  backend, menyimpan status jawaban sendiri, dan menghentikan geser otomatis
+  untuk story dengan overlay interaktif.
+
+Yang belum: overlay belum bisa diputar/ketuk untuk membuka halaman anime,
+postingan, atau story terkait (hanya kartu visual); mention belum mengirim
+notifikasi ke pengguna yang disebut; musik overlay belum diputar otomatis (hanya
+kartu lagu); ukuran dan rotasi overlay belum bisa diubah dari composer (hanya
+posisi); pengguna belum bisa melihat daftar jawaban pertanyaan dari pemilik
+story di aplikasi Kotlin; UI belum dicoba di perangkat atau emulator.

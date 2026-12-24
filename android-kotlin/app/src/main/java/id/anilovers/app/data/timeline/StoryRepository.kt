@@ -63,6 +63,27 @@ class StoryRepository(
         )
     }
 
+    /** Answers one poll, quiz or question overlay. */
+    suspend fun respondOverlay(
+        storyId: Int,
+        overlayIndex: Int,
+        choice: Int? = null,
+        text: String? = null,
+    ): StoryRespondData? = api.post(
+        "timeline/stories/$storyId/respond",
+        StoryRespondBody(overlayIndex = overlayIndex, choice = choice, text = text),
+        StoryRespondBody.serializer(),
+        store.currentToken(),
+        StoryRespondResponse.serializer(),
+    ).data
+
+    /** Responses and vote counts for every interactive overlay. */
+    suspend fun responses(storyId: Int): StoryResponsesData = api.get(
+        "timeline/stories/$storyId/responses",
+        store.currentToken(),
+        StoryResponsesResponse.serializer(),
+    ).data
+
     suspend fun viewers(storyId: Int): List<StoryViewerItem> = api.get(
         "timeline/stories/$storyId/viewers",
         store.currentToken(),
