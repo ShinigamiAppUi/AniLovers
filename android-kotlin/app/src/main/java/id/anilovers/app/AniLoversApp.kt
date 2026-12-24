@@ -7,6 +7,7 @@ import id.anilovers.app.core.store.TokenStore
 import id.anilovers.app.data.auth.AuthRepository
 import id.anilovers.app.data.calls.CallRepository
 import id.anilovers.app.data.comments.CommentRepository
+import id.anilovers.app.data.customize.CustomizeRepository
 import id.anilovers.app.data.couple.CoupleRepository
 import id.anilovers.app.data.discover.DiscoverRepository
 import id.anilovers.app.data.family.FamilyRepository
@@ -57,6 +58,7 @@ class AppGraph(context: Context) {
     val callRepository = CallRepository(api, tokenStore)
     val giveawayRepository = GiveawayRepository(api, tokenStore)
     val moderationRepository = ModerationRepository(api, tokenStore)
+    val customizeRepository = CustomizeRepository(api, tokenStore)
 }
 
 class AniLoversApp : Application() {

@@ -102,6 +102,11 @@ fun ProfilScreen(
     onOpenCouple: () -> Unit = {},
     onOpenCalls: () -> Unit = {},
     onOpenGiveaway: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenEditProfile: () -> Unit = {},
+    onOpenFrames: () -> Unit = {},
+    onOpenThemes: () -> Unit = {},
+    onOpenCommentStyle: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val scope = rememberCoroutineScope()
@@ -118,12 +123,6 @@ fun ProfilScreen(
     var claimFailed by remember { mutableStateOf(false) }
 
     var showView by rememberSaveable { mutableStateOf(false) }
-    var showEdit by rememberSaveable { mutableStateOf(false) }
-    var editBusy by remember { mutableStateOf(false) }
-    var editError by remember { mutableStateOf<String?>(null) }
-    var editName by rememberSaveable { mutableStateOf("") }
-    var editBio by rememberSaveable { mutableStateOf("") }
-    var editAvatar by rememberSaveable { mutableStateOf("") }
     var comingSoon by remember { mutableStateOf<MenuEntry?>(null) }
 
     fun load() {
@@ -163,20 +162,14 @@ fun ProfilScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HeaderPill(Icons.Filled.Person, "Lihat Profile") { showView = true }
                 Spacer(Modifier.weight(1f))
-                HeaderPill(Icons.Filled.Edit, "Edit") {
-                    editName = user?.displayName.orEmpty().ifBlank { user?.username.orEmpty() }
-                    editBio = user?.bio.orEmpty()
-                    editAvatar = user?.avatarUrl.orEmpty()
-                    editError = null
-                    showEdit = true
-                }
+                HeaderPill(Icons.Filled.Edit, "Edit") { onOpenEditProfile() }
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.09f))
-                        .clickable { onOpenSupport() },
+                        .clickable { onOpenSettings() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Filled.Settings, contentDescription = "Pengaturan", tint = Color.White, modifier = Modifier.size(20.dp))
@@ -360,25 +353,11 @@ fun ProfilScreen(
         SectionLabel("Tampilan")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MenuCard(
-                MenuEntry("Personalisasi Komentar", "Ganti badge, warna & gaya balasanmu", Icons.Filled.Palette, Color(0xFFFF5C8A)) {
-                    comingSoon = MenuEntry(
-                        "Personalisasi Komentar",
-                        "Pengaturan badge, warna, dan gaya komentar belum tersedia di aplikasi ini.",
-                        Icons.Filled.Palette,
-                        Color(0xFFFF5C8A),
-                    ) {}
-                },
+                MenuEntry("Personalisasi Komentar", "Ganti badge, warna & gaya balasanmu", Icons.Filled.Palette, Color(0xFFFF5C8A), onOpenCommentStyle),
                 modifier = Modifier.weight(1f),
             )
             MenuCard(
-                MenuEntry("Border Avatar", "Lihat semua bingkai foto profil", Icons.Filled.AccountBox, Color(0xFF4FC3F7)) {
-                    comingSoon = MenuEntry(
-                        "Border Avatar",
-                        "Daftar bingkai foto profil belum tersedia di aplikasi ini.",
-                        Icons.Filled.AccountBox,
-                        Color(0xFF4FC3F7),
-                    ) {}
-                },
+                MenuEntry("Border Avatar", "Lihat semua bingkai foto profil", Icons.Filled.AccountBox, Color(0xFF4FC3F7), onOpenFrames),
                 modifier = Modifier.weight(1f),
             )
         }
@@ -395,7 +374,10 @@ fun ProfilScreen(
                 },
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.weight(1f))
+            MenuCard(
+                MenuEntry("Tema Chat", "Ganti gaya bubble & warna chat", Icons.Filled.AutoAwesome, BrandPurple, onOpenThemes),
+                modifier = Modifier.weight(1f),
+            )
         }
 
         Spacer(Modifier.height(20.dp))
@@ -521,73 +503,6 @@ fun ProfilScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showView = false }) { Text("Tutup") } },
-        )
-    }
-
-    if (showEdit) {
-        AlertDialog(
-            onDismissRequest = { if (!editBusy) showEdit = false },
-            title = { Text("Edit profil") },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = editName,
-                        onValueChange = { editName = it.take(100) },
-                        label = { Text("Nama tampilan") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = editBio,
-                        onValueChange = { editBio = it.take(500) },
-                        label = { Text("Bio") },
-                        minLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = editAvatar,
-                        onValueChange = { editAvatar = it.take(500) },
-                        label = { Text("URL foto profil") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (editError != null) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = editError!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !editBusy && editName.trim().isNotEmpty(),
-                    onClick = {
-                        scope.launch {
-                            editBusy = true
-                            editError = null
-                            try {
-                                val fresh = app.graph.authRepository.updateProfile(editName, editBio, editAvatar)
-                                if (fresh != null) {
-                                    user = fresh
-                                    claimDraft = fresh.username
-                                }
-                                showEdit = false
-                            } catch (e: Exception) {
-                                editError = e.message ?: "Gagal menyimpan profil."
-                            }
-                            editBusy = false
-                        }
-                    },
-                ) {
-                    Text(if (editBusy) "Menyimpan..." else "Simpan")
-                }
-            },
-            dismissButton = { TextButton(onClick = { showEdit = false }, enabled = !editBusy) { Text("Batal") } },
         )
     }
 

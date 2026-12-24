@@ -297,6 +297,7 @@ fun PublicProfileScreen(
     val clipboard = LocalClipboardManager.current
     var menuOpen by remember { mutableStateOf(false) }
     var reportOpen by rememberSaveable { mutableStateOf(false) }
+    var giftOpen by rememberSaveable { mutableStateOf(false) }
     var confirmBlock by rememberSaveable { mutableStateOf(false) }
     var confirmRemoveFriend by rememberSaveable { mutableStateOf(false) }
 
@@ -349,6 +350,13 @@ fun PublicProfileScreen(
                                 menuOpen = false
                                 clipboard.setText(AnnotatedString(profile.uid.toString()))
                                 Toast.makeText(context, "UID disalin", Toast.LENGTH_SHORT).show()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Hadiahkan VIP", color = TextPrimary) },
+                            onClick = {
+                                menuOpen = false
+                                giftOpen = true
                             },
                         )
                         DropdownMenuItem(
@@ -620,6 +628,14 @@ fun PublicProfileScreen(
                 confirmRemoveFriend = false
                 viewModel.removeFriend()
             },
+        )
+    }
+    if (giftOpen && profile != null) {
+        VipGiftDialog(
+            uid = profile.uid,
+            name = profile.name.ifBlank { "Pengguna" },
+            onDismiss = { giftOpen = false },
+            onSent = { viewModel.load() },
         )
     }
     if (state.moderationOpen && profile != null) {

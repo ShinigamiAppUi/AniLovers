@@ -221,15 +221,31 @@ func registerCore(s *Server) {
 
 	s.Handle("GET /users/profile", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		me := currentUser(r).ID
-		u, found := s.queryOne(
-			"SELECT id,username,email,display_name,bio,avatar_url,vip,level,exp,rank,created_at FROM users WHERE id=?", me)
+		row, found := s.queryOne("SELECT * FROM users WHERE id=?", me)
 		if !found {
 			s.fail(w, http.StatusNotFound, "not found")
 			return
 		}
-		u["rank"] = levelingOf(u)["rank"]
-		u["vip"] = truthy(u["vip"])
-		s.ok(w, Row{"data": u, "user": u})
+		u := Row{
+			"id": row["id"], "username": row["username"], "email": row["email"],
+			"display_name": row["display_name"], "bio": row["bio"], "avatar_url": row["avatar_url"],
+			"avatar_frame": nullable(row["avatar_frame"]),
+			"vip":          truthy(row["vip"]), "level": row["level"], "exp": row["exp"],
+			"rank": levelingOf(row)["rank"], "created_at": row["created_at"],
+			"social_media": parseJSONMap(row["social_media"]),
+			"bg_komentar":  nullable(row["bg_komentar"]), "bg_shadow": toInt(row["bg_shadow"], 0),
+		}
+		cooldown := 30
+		if truthy(row["vip"]) {
+			cooldown = 7
+		}
+		var nextAt any
+		if last := msOf(row["name_changed_at"]); last > 0 {
+			nextAt = last + int64(cooldown)*24*60*60*1000
+		}
+		u["name_change_cooldown_days"] = cooldown
+		u["name_change_next_at"] = nextAt
+		s.ok(w, Row{"data": u, "user": u, "profile": u})
 	}))
 
 	s.Handle("PUT /users/profile", s.authed(func(w http.ResponseWriter, r *http.Request) {
@@ -254,12 +270,37 @@ func registerCore(s *Server) {
 			return
 		}
 		me := currentUser(r).ID
+		cur, _ := s.queryOne("SELECT * FROM users WHERE id=?", me)
+		oldName := toStr(cur["display_name"])
+		newName := strings.TrimSpace(toStr(b["display_name"]))
+		nameChanged := newName != "" && newName != oldName
+		if nameChanged {
+			cooldown := 30
+			if truthy(cur["vip"]) {
+				cooldown = 7
+			}
+			if last := msOf(cur["name_changed_at"]); last > 0 && time.Now().UnixMilli() < last+int64(cooldown)*24*60*60*1000 {
+				s.fail(w, http.StatusTooManyRequests, "NAME_CHANGE_LIMIT")
+				return
+			}
+			if _, taken := s.queryOne(
+				"SELECT id FROM users WHERE id!=? AND (LOWER(display_name)=LOWER(?) OR LOWER(username)=LOWER(?)) LIMIT 1",
+				me, newName, newName); taken {
+				s.fail(w, http.StatusConflict, "Nama itu sudah dipakai user lain, coba nama lain.")
+				return
+			}
+		}
 		if _, err := s.exec(
 			"UPDATE users SET display_name=COALESCE(?,display_name), bio=COALESCE(?,bio), avatar_url=COALESCE(?,avatar_url) WHERE id=?",
 			argStr(b, "display_name"), argStr(b, "bio"), argStr(b, "avatar_url"), me,
 		); err != nil {
 			s.fail(w, http.StatusBadRequest, err.Error())
 			return
+		}
+		if nameChanged {
+			_, _ = s.exec("INSERT INTO name_history (user_id,old_name,new_name,changed_at) VALUES (?,?,?,?)",
+				me, oldName, newName, nowIso())
+			_, _ = s.exec("UPDATE users SET name_changed_at=? WHERE id=?", nowIso(), me)
 		}
 		s.ok(w, Row{})
 	}))
@@ -301,12 +342,6 @@ func registerCore(s *Server) {
 			permissions = append(permissions, "user.mute", "user.ban", "voice.moderate", "chat.channel_mod")
 		}
 		s.ok(w, Row{"data": Row{"permissions": permissions, "roles": roles}})
-	}))
-	s.Handle("GET /users/settings", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": Row{}})
-	}))
-	s.Handle("PUT /users/settings", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{})
 	}))
 	s.Handle("GET /users/leveling/profile", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		s.ok(w, Row{"data": levelingFor(currentUser(r).ID)})
@@ -428,12 +463,6 @@ func registerCore(s *Server) {
 	s.Handle("GET /users/series-subscriptions", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		s.ok(w, Row{"data": []Row{}})
 	}))
-	s.Handle("GET /users/social-media", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": Row{}})
-	}))
-	s.Handle("GET /users/bg-komentar", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": Row{}})
-	}))
 
 	// Rekap Aktivitas: watch history, genre and activity counts for one period.
 	s.Handle("GET /users/recap", s.authed(func(w http.ResponseWriter, r *http.Request) {
@@ -531,12 +560,6 @@ func registerCore(s *Server) {
 
 	s.Handle("GET /users/recommendations", s.authed(func(w http.ResponseWriter, r *http.Request) {
 		s.ok(w, Row{"data": []Row{}})
-	}))
-	s.Handle("GET /users/theme-preferences", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": Row{}})
-	}))
-	s.Handle("PUT /users/theme-preferences", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{})
 	}))
 
 	// ---- series / episodes ----

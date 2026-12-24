@@ -751,3 +751,88 @@ Yang belum: menu moderasi hanya lewat profil pengguna lain (sama seperti aplikas
 asli), label khusus "Hapus (moderator)" pada postingan belum dibedakan, halaman
 `manage_komentar.dart` asli adalah personalisasi komentar (bukan moderasi) dan
 masih belum ada di aplikasi Kotlin, dan UI belum dicoba di perangkat.
+
+### Pembaruan 24 Desember 2026: Kustomisasi profil (edit profil, pengaturan, border avatar, tema chat, VIP gift)
+
+Sumber kontrak: `flutter-app/src/services/user_settings_service.dart`,
+`profile_service.dart`, `avatar_frame_service.dart`, `theme_preference_service.dart`,
+`vip_gift_service.dart`, `pages/home/screen_support/5/edit_profile_page.dart`,
+`border_preview_page.dart`, `manage_komentar.dart`,
+`pages/settings/settings_page.dart`, `pages/home/screen_support/chat/bubble_catalog_page.dart`,
+`widgets/vip/vip_gift_sheet.dart`, dan `utils/social_media.dart`.
+
+Kontrak aplikasi asli yang ditemukan:
+
+- Edit profil: `PUT users/profile` (nama tampilan, bio, avatar), `PUT users/social-media`
+  (urutan `instagram, tiktok, whatsapp, discord, facebook, x`), `GET users/profile`
+  membawa `social_media`, `bg_komentar`, `bg_shadow`, `name_change_next_at`, dan
+  `name_change_cooldown_days`. Ganti nama punya masa tunggu (VIP 7 hari).
+- Personalisasi komentar (`manage_komentar.dart`): `GET/PUT/DELETE users/bg-komentar`
+  dengan `bg_komentar` dan `bg_shadow` (persen 0-100), khusus member VIP.
+- Pengaturan: `GET/PUT users/settings` dengan `dm_policy` (`everyone`/`friends`),
+  `friend_requests`, `show_watching`, dan `push`.
+- Border avatar: `GET avatar-frames`, `POST avatar-frames/{id}/purchase`,
+  `GET avatar-frames/purchases/{ref}`, `POST avatar-frames/{id}/equip`,
+  `DELETE avatar-frames/equip`. Field item: `frame_key, name, description, category,
+  price, rank, level, vip, lock_text, can_buy, unlocked, equipped, badge, source`.
+- Tema chat: `GET theme-preferences?type=chat`, `POST theme-preferences/{id}/purchase`,
+  `GET theme-preferences/purchases/{ref}`, `POST theme-preferences/{id}/claim`,
+  `GET/PUT users/theme-preferences`. Kategori: `free`, `purchase`, `limited`, `vip`.
+- VIP gift: `GET vip-gifts/recipient/{uid}` (`can_gift`, `vip_level`, paket level
+  VIP I-III x durasi 1/3/6 bulan), `POST vip-gifts` (`recipient_uid, product_key,
+  message`), `GET vip-gifts/{id}` (status `pending`/`paid`/`expired` + QRIS).
+
+Perubahan backend `backend-go/` (24 route di `routes_customize.go`, menggantikan 6
+stub lama; total sekarang 298 route):
+
+| Route | Kegunaan |
+|---|---|
+| `GET/PUT users/settings` | Simpan `dm_policy`, `friend_requests`, `show_watching`, `push` di tabel `user_settings`. |
+| `GET/PUT users/social-media` | Simpan JSON sosial media (6 layanan, maks 200 huruf per isian). |
+| `GET/PUT/DELETE users/bg-komentar` | Simpan/hapus background komentar dan tingkat gelap 0-100. |
+| `GET avatar-frames` | Daftar border dengan status `unlocked`/`equipped`/`can_buy` sesuai pemilik. |
+| `POST avatar-frames/{id}/purchase` | Invoice QRIS `pending`, kode galat `FRAME_NOT_FOUND`, `FRAME_ALREADY_OWNED`, `FRAME_NOT_PURCHASABLE`. |
+| `GET avatar-frames/purchases/{ref}` | Status pembayaran border. |
+| `POST avatar-frames/purchases/{ref}/paid` | Alat uji: tandai lunas, border terbuka. |
+| `POST avatar-frames/{id}/equip`, `DELETE avatar-frames/equip` | Pasang/lepas border (`FRAME_LOCKED` bila belum terbuka). |
+| `GET theme-preferences?type=chat` | Daftar tema dengan `owned`, `equipped`, `can_buy`, `can_claim`. |
+| `POST theme-preferences/{id}/purchase` | Invoice QRIS tema (`THEME_ALREADY_OWNED`, `THEME_NOT_PURCHASABLE`). |
+| `GET theme-preferences/purchases/{ref}` | Status pembayaran tema. |
+| `POST theme-preferences/purchases/{ref}/paid` | Alat uji: tandai lunas. |
+| `POST theme-preferences/{id}/claim` | Klaim tema `free`/`limited` (`THEME_NOT_CLAIMABLE`). |
+| `GET/PUT users/theme-preferences` | Baca/pasang tema aktif (`THEME_NOT_OWNED` bila belum punya). |
+| `GET vip-gifts/recipient/{uid}` | Profil penerima, `can_gift`, dan daftar paket VIP. |
+| `POST vip-gifts` | Invoice QRIS hadiah VIP (`VIP_GIFT_SELF`, `RECIPIENT_NOT_FOUND`, `RECIPIENT_BLOCKED`, `INVALID_PRODUCT_KEY`). |
+| `GET vip-gifts/{id}` | Status hadiah (`pending`/`paid`/`expired`). |
+| `POST vip-gifts/{id}/paid` | Alat uji: tandai lunas, perpanjang `vip_until` penerima dan kirim notifikasi. |
+
+`PUT users/profile` sekarang mencatat riwayat nama, menolak nama yang dipakai
+pengguna lain, dan menegakkan masa tunggu ganti nama (30 hari, VIP 7 hari) dengan
+kode `NAME_CHANGE_LIMIT`. `GET users/profile` dan `GET users/{id}` membawa
+`avatar_frame`. Tabel baru: `user_settings`, `avatar_frames`,
+`avatar_frame_purchases`, `theme_preferences`, `theme_preference_purchases`,
+`theme_preference_claims`, `user_theme_preferences`, `vip_gifts`; kolom baru di
+`users`: `avatar_frame`, `social_media`, `bg_komentar`, `bg_shadow`,
+`name_changed_at`. Data awal border (6) dan tema (10) diisi saat server mulai.
+Tes: `TestProfileCustomizationFlow` di `customize_test.go`.
+
+Aplikasi Kotlin menambah `data/customize/CustomizeModels.kt` dan
+`CustomizeRepository.kt`, serta layar:
+
+- `EditProfileScreen`: nama, bio, URL foto, dan 6 sosial media.
+- `SettingsScreen`: privasi (pengirim pesan, permintaan teman, tampilkan tontonan)
+  dan notifikasi HP. Tombol gerigi di profil sekarang membuka Pengaturan.
+- `AvatarFrameScreen`: daftar border, pasang/lepas, beli lewat QRIS.
+- `ThemePreferenceScreen`: katalog tema chat (filter Semua/Gratis/Punya), klaim,
+  beli, dan pasang tema.
+- `CommentStyleScreen`: personalisasi komentar (background dan pergelap). Teks
+  "Pengaturan badge, warna, dan gaya komentar belum tersedia di aplikasi ini" di
+  `ProfilScreen.kt` sudah dihapus.
+- `VipGiftDialog`: hadiah VIP dari profil pengguna lain (menu "Hadiahkan VIP").
+
+Yang belum: pembayaran QRIS border, tema, dan VIP gift belum terhubung ke gateway
+asli (status lunas hanya lewat route alat uji `/paid`, sama seperti giveaway);
+profil publik dan komponen komentar belum menampilkan bingkai avatar atau gaya
+komentar pengguna lain; aplikasi Kotlin belum memakai tema chat aktif untuk bubble
+di layar Pesan/Obrolan; UI belum dicoba di perangkat atau emulator.
+

@@ -49,6 +49,11 @@ import id.anilovers.app.ui.screens.CallScreen
 import id.anilovers.app.ui.screens.CallViewModel
 import id.anilovers.app.ui.screens.CallsScreen
 import id.anilovers.app.ui.screens.GiveawayScreen
+import id.anilovers.app.ui.screens.AvatarFrameScreen
+import id.anilovers.app.ui.screens.CommentStyleScreen
+import id.anilovers.app.ui.screens.EditProfileScreen
+import id.anilovers.app.ui.screens.SettingsScreen
+import id.anilovers.app.ui.screens.ThemePreferenceScreen
 import id.anilovers.app.ui.screens.CategoryScreen
 import id.anilovers.app.ui.screens.ChatThreadScreen
 import id.anilovers.app.ui.screens.CoupleScreen
@@ -305,6 +310,29 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 )
                 return@GradientBackground
             }
+            "edit-profil" -> {
+                EditProfileScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
+            "pengaturan" -> {
+                SettingsScreen(
+                    onBack = { route = "" },
+                    onOpenEditProfile = { route = "edit-profil" },
+                )
+                return@GradientBackground
+            }
+            "border-avatar" -> {
+                AvatarFrameScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
+            "tema" -> {
+                ThemePreferenceScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
+            "gaya-komentar" -> {
+                CommentStyleScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
         }
         Scaffold(
             containerColor = Color.Transparent,
@@ -357,6 +385,11 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenCouple = { route = "pasangan" },
                         onOpenCalls = { route = "panggilan" },
                         onOpenGiveaway = { route = "giveaway" },
+                        onOpenSettings = { route = "pengaturan" },
+                        onOpenEditProfile = { route = "edit-profil" },
+                        onOpenFrames = { route = "border-avatar" },
+                        onOpenThemes = { route = "tema" },
+                        onOpenCommentStyle = { route = "gaya-komentar" },
                     )
                 }
                 ChatBubbleButton(

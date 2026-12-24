@@ -762,3 +762,99 @@ CREATE TABLE giveaway_claims (
   UNIQUE (giveaway_id, user_id)
 );
 CREATE INDEX idx_giveaway_claims_user ON giveaway_claims (user_id);
+
+CREATE TABLE user_settings (
+  user_id INTEGER PRIMARY KEY,
+  dm_policy TEXT DEFAULT 'everyone',
+  friend_requests INTEGER DEFAULT 1,
+  show_watching INTEGER DEFAULT 1,
+  push INTEGER DEFAULT 1,
+  updated_at TEXT
+);
+CREATE TABLE avatar_frames (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  frame_key TEXT UNIQUE NOT NULL,
+  name TEXT,
+  description TEXT,
+  category TEXT DEFAULT 'purchase',
+  price INTEGER DEFAULT 0,
+  rank TEXT,
+  level INTEGER DEFAULT 0,
+  vip_level INTEGER DEFAULT 0,
+  sort INTEGER DEFAULT 0,
+  active INTEGER DEFAULT 1,
+  created_at TEXT
+);
+CREATE TABLE avatar_frame_purchases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reference TEXT UNIQUE NOT NULL,
+  user_id INTEGER NOT NULL,
+  frame_id INTEGER,
+  frame_key TEXT,
+  amount INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'pending',
+  qr_string TEXT,
+  qr_url TEXT,
+  paid_at TEXT,
+  expires_at TEXT,
+  created_at TEXT
+);
+CREATE TABLE theme_preferences (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  theme_key TEXT UNIQUE NOT NULL,
+  name TEXT,
+  description TEXT,
+  type TEXT DEFAULT 'chat',
+  category TEXT DEFAULT 'purchase',
+  price INTEGER DEFAULT 0,
+  level INTEGER DEFAULT 0,
+  vip_level INTEGER DEFAULT 0,
+  sort INTEGER DEFAULT 0,
+  active INTEGER DEFAULT 1,
+  created_at TEXT
+);
+CREATE TABLE theme_preference_purchases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reference TEXT UNIQUE NOT NULL,
+  user_id INTEGER NOT NULL,
+  theme_id INTEGER,
+  theme_key TEXT,
+  amount INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'pending',
+  qr_string TEXT,
+  qr_url TEXT,
+  paid_at TEXT,
+  expires_at TEXT,
+  created_at TEXT
+);
+CREATE TABLE theme_preference_claims (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  theme_id INTEGER NOT NULL,
+  created_at TEXT,
+  UNIQUE (user_id, theme_id)
+);
+CREATE TABLE user_theme_preferences (
+  user_id INTEGER NOT NULL,
+  type TEXT NOT NULL DEFAULT 'chat',
+  theme_key TEXT,
+  updated_at TEXT,
+  PRIMARY KEY (user_id, type)
+);
+CREATE TABLE vip_gifts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reference TEXT UNIQUE NOT NULL,
+  sender_id INTEGER NOT NULL,
+  recipient_uid INTEGER NOT NULL,
+  product_key TEXT,
+  level INTEGER DEFAULT 1,
+  months INTEGER DEFAULT 1,
+  amount INTEGER DEFAULT 0,
+  message TEXT,
+  status TEXT DEFAULT 'pending',
+  qr_string TEXT,
+  qr_url TEXT,
+  paid_at TEXT,
+  expires_at TEXT,
+  created_at TEXT
+);

@@ -1,5 +1,6 @@
 package id.anilovers.app.data.auth
 
+import id.anilovers.app.data.customize.SocialMedia
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -11,10 +12,16 @@ data class AuthUser(
     @SerialName("display_name") val displayName: String? = null,
     val bio: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("avatar_frame") val avatarFrame: String? = null,
     val vip: Boolean = false,
     val level: Int? = null,
     val rank: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("social_media") val socialMedia: SocialMedia = SocialMedia(),
+    @SerialName("bg_komentar") val bgKomentar: String? = null,
+    @SerialName("bg_shadow") val bgShadow: Int = 0,
+    @SerialName("name_change_next_at") val nameChangeNextAt: Long? = null,
+    @SerialName("name_change_cooldown_days") val nameChangeCooldownDays: Int = 30,
 ) {
     val name: String
         get() = displayName?.takeIf { it.isNotBlank() } ?: username

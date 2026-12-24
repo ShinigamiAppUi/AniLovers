@@ -43,6 +43,7 @@ func newTestServer(t *testing.T) *Server {
 	registerFriends(s)
 	registerProfile(s)
 	registerModeration(s)
+	registerCustomize(s)
 	registerUpload(s)
 	t.Cleanup(func() {
 		db.Close()
