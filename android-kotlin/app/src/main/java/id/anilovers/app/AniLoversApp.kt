@@ -6,6 +6,7 @@ import id.anilovers.app.core.net.ApiClient
 import id.anilovers.app.core.store.TokenStore
 import id.anilovers.app.data.auth.AuthRepository
 import id.anilovers.app.data.calls.CallRepository
+import id.anilovers.app.data.coins.CoinRepository
 import id.anilovers.app.data.comments.CommentRepository
 import id.anilovers.app.data.customize.CustomizeRepository
 import id.anilovers.app.data.couple.CoupleRepository
@@ -61,6 +62,7 @@ class AppGraph(context: Context) {
     val publicProfileRepository = PublicProfileRepository(api, tokenStore)
     val callRepository = CallRepository(api, tokenStore)
     val giveawayRepository = GiveawayRepository(api, tokenStore)
+    val coinRepository = CoinRepository(api, tokenStore)
     val moderationRepository = ModerationRepository(api, tokenStore)
     val customizeRepository = CustomizeRepository(api, tokenStore)
     val stickerRepository = StickerRepository(api, tokenStore)

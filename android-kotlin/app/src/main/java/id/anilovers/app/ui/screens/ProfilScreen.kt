@@ -108,6 +108,7 @@ fun ProfilScreen(
     onOpenCouple: () -> Unit = {},
     onOpenCalls: () -> Unit = {},
     onOpenGiveaway: () -> Unit = {},
+    onOpenKoin: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenEditProfile: () -> Unit = {},
     onOpenFrames: () -> Unit = {},
@@ -137,7 +138,6 @@ fun ProfilScreen(
     var claimFailed by remember { mutableStateOf(false) }
 
     var showView by rememberSaveable { mutableStateOf(false) }
-    var comingSoon by remember { mutableStateOf<MenuEntry?>(null) }
 
     fun load() {
         scope.launch {
@@ -406,14 +406,7 @@ fun ProfilScreen(
         SectionLabel("Lainnya")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MenuCard(
-                MenuEntry("Koin & Pendapatan", "Saldo koin, pendapatan gift LIVE & pencairan", Icons.Filled.MonetizationOn, Color(0xFFFFC94D)) {
-                    comingSoon = MenuEntry(
-                        "Koin & Pendapatan",
-                        "Saldo koin dan pendapatan belum tersedia di aplikasi ini.",
-                        Icons.Filled.MonetizationOn,
-                        Color(0xFFFFC94D),
-                    ) {}
-                },
+                MenuEntry("Koin & Pendapatan", "Saldo koin, pendapatan gift LIVE & pencairan", Icons.Filled.MonetizationOn, Color(0xFFFFC94D), onOpenKoin),
                 modifier = Modifier.weight(1f),
             )
             MenuCard(
@@ -542,14 +535,6 @@ fun ProfilScreen(
         )
     }
 
-    comingSoon?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { comingSoon = null },
-            title = { Text(entry.title) },
-            text = { Text(entry.subtitle) },
-            confirmButton = { TextButton(onClick = { comingSoon = null }) { Text("Mengerti") } },
-        )
-    }
 }
 
 @Composable

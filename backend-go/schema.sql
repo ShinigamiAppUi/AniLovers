@@ -898,3 +898,65 @@ CREATE TABLE webapp_tokens (
   expires_at TEXT NOT NULL,
   created_at TEXT
 );
+
+CREATE TABLE coin_wallets (
+  user_id INTEGER PRIMARY KEY,
+  coins INTEGER NOT NULL DEFAULT 0,
+  earnings INTEGER NOT NULL DEFAULT 0,
+  total_earned INTEGER NOT NULL DEFAULT 0,
+  total_withdrawn INTEGER NOT NULL DEFAULT 0,
+  total_spent INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT
+);
+CREATE TABLE coin_transactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  coins INTEGER NOT NULL DEFAULT 0,
+  amount INTEGER NOT NULL DEFAULT 0,
+  title TEXT,
+  detail TEXT,
+  ref TEXT,
+  room_id TEXT,
+  peer_uid INTEGER,
+  created_at TEXT
+);
+CREATE TABLE coin_topups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reference TEXT UNIQUE NOT NULL,
+  user_id INTEGER NOT NULL,
+  package_key TEXT,
+  coins INTEGER NOT NULL DEFAULT 0,
+  amount INTEGER NOT NULL DEFAULT 0,
+  status TEXT DEFAULT 'pending',
+  qr_string TEXT,
+  qr_url TEXT,
+  paid_at TEXT,
+  expires_at TEXT,
+  created_at TEXT
+);
+CREATE TABLE coin_withdrawals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  reference TEXT UNIQUE NOT NULL,
+  amount INTEGER NOT NULL,
+  method TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  account_number TEXT NOT NULL,
+  account_name TEXT NOT NULL,
+  status TEXT DEFAULT 'pending',
+  note TEXT,
+  processed_at TEXT,
+  created_at TEXT
+);
+CREATE TABLE voice_gifts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_id TEXT,
+  sender_id INTEGER NOT NULL,
+  recipient_id INTEGER NOT NULL,
+  gift_key TEXT,
+  gift_name TEXT,
+  coins INTEGER NOT NULL DEFAULT 0,
+  earnings INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT
+);

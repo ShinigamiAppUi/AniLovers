@@ -19,14 +19,13 @@ tangkapan layar Anime Lovers V3.
 | Tab Koleksi | filter Tersimpan (pin) dan Download (antrian + unduhan offline) |
 | Tab Profil | profil, menu sosial, tampilan, progres, unduhan offline, pendukung, keluar |
 | Pencarian | `GET search`, `GET search/users`, riwayat `users/search-history` |
-| Lainnya | edit profil, pengaturan, border avatar, tema chat, gaya komentar, stiker (katalog + kirim dari chat dan timeline), arsip story, pesan, friends, family, pasangan, panggilan, voice room, giveaway VIP, VIP QRIS, CS, web app |
+| Lainnya | edit profil, pengaturan, border avatar, tema chat, gaya komentar, stiker (katalog + kirim dari chat dan timeline), arsip story, pesan, friends, family, pasangan, panggilan, voice room, giveaway VIP, koin & pendapatan, VIP QRIS, CS, web app |
 
 Tab mengikuti aplikasi asli: Beranda, Rekomendasi, Timeline, Koleksi, Profil.
 
 Yang belum tersambung:
 
 - Audio/video panggilan dan voice room belum memakai server media (SFU/WebRTC).
-- Koin & Pendapatan masih dialog "belum tersedia".
 - Belum ada Google Play Billing; VIP hanya lewat QRIS.
 - Login Google masih jatuh ke mode tamu.
 
@@ -134,6 +133,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Voice / panggilan | `GET voice/rooms`, `GET calls`, `POST calls` |
 | VIP | `GET payment/products`, `POST payment/request`, `GET payment/invoice/{id}` |
 | Giveaway | `POST giveaways`, `GET giveaways/{id}` |
+| Koin & Pendapatan | `GET coins/balance`, `GET coins/transactions`, `POST coins/topup`, `GET coins/topup/{ref}`, `POST coins/withdraw`, `GET coins/withdrawals` |
 | Customize | `GET avatar-frames`, `GET users/theme-preferences`, `GET users/bg-komentar` |
 
 Semua waktu timeline adalah epoch milidetik. `created_at` di model timeline
@@ -145,5 +145,5 @@ perlu handshake enkripsi.
 ## Urutan kerja berikutnya
 
 1. Sambungkan audio/video voice room dan panggilan ke server media.
-2. Halaman Koin & Pendapatan.
+2. Tombol kirim gift LIVE di dalam Voice Room.
 3. Login Google asli dan Google Play Billing untuk VIP.

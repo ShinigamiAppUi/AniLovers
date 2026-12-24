@@ -185,6 +185,7 @@ func main() {
 	registerVoice(s)
 	registerCalls(s)
 	registerGiveaways(s)
+	registerCoins(s)
 	registerModeration(s)
 	registerCustomize(s)
 	registerPaymentWebhook(s)

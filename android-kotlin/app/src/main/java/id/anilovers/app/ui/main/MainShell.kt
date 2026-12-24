@@ -67,6 +67,7 @@ import id.anilovers.app.ui.screens.CustomerServiceScreen
 import id.anilovers.app.ui.screens.FamilyScreen
 import id.anilovers.app.ui.screens.FriendsScreen
 import id.anilovers.app.ui.screens.GenreScreen
+import id.anilovers.app.ui.screens.KoinScreen
 import id.anilovers.app.ui.screens.KoleksiScreen
 import id.anilovers.app.ui.screens.LevelRankScreen
 import id.anilovers.app.ui.screens.NotificationsScreen
@@ -324,6 +325,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 GiveawayScreen(onBack = { route = "" }, onOpenTopDonatur = { route = "top-donatur" })
                 return@GradientBackground
             }
+            "koin" -> {
+                KoinScreen(onBack = { route = "" })
+                return@GradientBackground
+            }
             "friends" -> {
                 FriendsScreen(
                     onBack = { route = "" },
@@ -449,6 +454,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenCouple = { route = "pasangan" },
                         onOpenCalls = { route = "panggilan" },
                         onOpenGiveaway = { route = "giveaway" },
+                        onOpenKoin = { route = "koin" },
                         onOpenSettings = { route = "pengaturan" },
                         onOpenEditProfile = { route = "edit-profil" },
                         onOpenFrames = { route = "border-avatar" },

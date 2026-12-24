@@ -1041,3 +1041,47 @@ Perubahan Android: `TontonHubScreen.kt` (`NobarViewModel`, `NobarTab`,
 
 Yang belum diverifikasi: build Gradle dan UI di perangkat atau emulator belum
 dicoba di lingkungan ini; audio/video voice room tetap butuh server media.
+
+### Pembaruan 24 Desember 2026: Koin & Pendapatan
+
+Audit aplikasi asli: **tidak ada** endpoint atau halaman koin/earnings di
+`flutter-app/src` (`api_config.dart`, `services/`, `pages/`). Satu-satunya
+kemiripan adalah `exp_earned` di giveaway/VIP gift dan `balance` di gacha
+(proyek lain di `android-app/`). Menu "Koin & Pendapatan" di aplikasi Kotlin
+adalah tambahan baru, jadi backend dan kontraknya dibuat dari nol mengikuti pola
+pembayaran QRIS Tripay dan route voice yang sudah ada.
+
+Perubahan backend `backend-go/` (8 route di `routes_coins.go`, total 305 route
+termasuk webhook):
+
+| Route | Kegunaan |
+|---|---|
+| `GET coins/balance` | Saldo `coins`, `earnings`, `total_earned`, `total_withdrawn`, `total_spent`, `pending_withdraw`, `min_withdraw` 10000, `earning_rate` 70, paket koin, dan daftar gift LIVE. |
+| `GET coins/transactions?limit=` | Riwayat transaksi (topup, kirim gift, pendapatan gift, tarik, refund). |
+| `POST coins/topup` | Body `package_key` (`koin_50`, `koin_120`, `koin_300`, `koin_700`, `koin_1500`). Buat invoice QRIS Tripay; koin masuk setelah webhook `PAID` (idempoten). Kode galat `COIN_PACKAGE_NOT_FOUND`. |
+| `GET coins/topup/{ref}` | Status invoice top-up milik pengguna; `paid`/`pending`/`expired`/`failed`. |
+| `POST voice/channels/{id}/gifts` | Body `gift_key` (bunga 10, hati 30, musik 50, mahkota 200, roket 500, kastil 1000) dan `recipient_uid` opsional (bawaan pemilik room). Koin pengirim dipotong, penerima mendapat 70% nilai koin sebagai `earnings`; dicatat di ledger dan notifikasi. Kode galat `ROOM_NOT_FOUND`, `GIFT_NOT_FOUND`, `GIFT_SELF`, `RECIPIENT_NOT_FOUND`, `INSUFFICIENT_COINS`. |
+| `POST coins/withdraw` | Body `amount` (min 10000, maks 10 juta), `method` (`bank`/`ewallet`), `provider`, `account_number` (angka), `account_name`. Memotong `earnings` dan membuat pencairan `pending`. Galat `INSUFFICIENT_EARNINGS`, `WITHDRAWAL_PENDING` (satu pengajuan aktif). |
+| `GET coins/withdrawals` | Daftar pencairan milik pengguna. |
+| `POST coins/withdrawals/{id}/status` | Khusus moderator: `paid` atau `rejected` (+`note`). `rejected` mengembalikan saldo; ulangan ditolak `WITHDRAWAL_DONE`. |
+
+Tabel baru: `coin_wallets`, `coin_transactions`, `coin_topups`,
+`coin_withdrawals`, `voice_gifts`. Webhook Tripay di `payment_gateway.go`
+mengenali `coin_topups` dan memanggil `creditCoinTopupOnce`. Tes
+`TestCoinTopupGiftEarningWithdrawFlow` di `coins_test.go` menguji top-up lewat
+fake Tripay + webhook idempoten, kirim gift dan saldo host, validasi pencairan,
+tolak/kembalikan saldo, dan status `paid`.
+
+Aplikasi Kotlin (`android-kotlin/`):
+
+- `data/coins/CoinModels.kt` dan `CoinRepository.kt`, didaftarkan di `AppGraph`.
+- `KoinScreen` (`ui/screens/KoinScreen.kt`) dengan tab **Dompet** (saldo koin,
+  ringkasan rupiah, beli koin + dialog QRIS yang cek status otomatis, daftar
+  gift), **Riwayat** (ledger), dan **Tarik** (form pencairan + riwayat status).
+- Menu Profil → Koin & Pendapatan sekarang membuka layar ini, bukan dialog
+  "belum tersedia". Route `koin` ditambahkan di `MainShell`.
+
+Yang belum: layar Voice Room belum punya tombol kirim gift, jadi pengiriman
+gift saat ini baru lewat route backend (belum ada pemicu UI). Pencairan belum
+terhubung ke payout otomatis; moderator menandai `paid`/`rejected` lewat route.
+UI belum dicoba di perangkat atau emulator.

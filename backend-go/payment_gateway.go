@@ -307,6 +307,30 @@ func (s *Server) activateGiveawayOnce(row Row) bool {
 	return n > 0
 }
 
+// creditCoinTopupOnce adds the package coins to the wallet one time only. It
+// writes one ledger row so the Riwayat tab shows the top-up.
+func (s *Server) creditCoinTopupOnce(row Row) bool {
+	res, err := s.exec(
+		"UPDATE coin_topups SET status='paid', paid_at=? WHERE id=? AND status!='paid'",
+		time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), row["id"])
+	if err != nil {
+		return false
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false
+	}
+	uid := toInt(row["user_id"], 0)
+	coins := toInt(row["coins"], 0)
+	amount := toInt(row["amount"], 0)
+	_, _ = s.exec("INSERT OR IGNORE INTO coin_wallets (user_id,updated_at) VALUES (?,?)", uid, nowIso())
+	_, _ = s.exec("UPDATE coin_wallets SET coins=coins+?, updated_at=? WHERE user_id=?", coins, nowIso(), uid)
+	_, _ = s.exec(`INSERT INTO coin_transactions
+		(user_id,kind,coins,amount,title,detail,ref,created_at)
+		VALUES (?,?,?,?,?,?,?,?)`,
+		uid, "topup", coins, amount, "Beli koin", toStr(row["package_key"]), toStr(row["reference"]), nowIso())
+	return true
+}
+
 // applyGatewayStatus marks one purchase row paid, expired or failed. It returns
 // found=true when merchant_ref belongs to a known purchase, invoice or giveaway.
 func (s *Server) applyGatewayStatus(status string, merchantRef string, amount int) bool {
@@ -341,6 +365,20 @@ func (s *Server) applyGatewayStatus(status string, merchantRef string, amount in
 			_, _ = s.exec("UPDATE payment_invoices SET status='expired' WHERE id=? AND status='pending'", row["id"])
 		case "FAILED":
 			_, _ = s.exec("UPDATE payment_invoices SET status='cancelled' WHERE id=? AND status='pending'", row["id"])
+		}
+		return true
+	}
+	if row, found := s.queryOne("SELECT * FROM coin_topups WHERE reference=?", merchantRef); found {
+		if amount > 0 && amount != toInt(row["amount"], 0) {
+			return true
+		}
+		switch status {
+		case "PAID":
+			s.creditCoinTopupOnce(row)
+		case "EXPIRED":
+			_, _ = s.exec("UPDATE coin_topups SET status='expired' WHERE id=? AND status='pending'", row["id"])
+		case "FAILED":
+			_, _ = s.exec("UPDATE coin_topups SET status='failed' WHERE id=? AND status='pending'", row["id"])
 		}
 		return true
 	}
