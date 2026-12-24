@@ -368,6 +368,7 @@ private fun List<ChatMessage>.toChatLines(): List<HomeChat> = filter { it.pesan.
 
 @Composable
 fun BerandaScreen(
+    onOpenSearch: () -> Unit = {},
     onOpenAnimeList: () -> Unit = {},
     onOpenSeries: (Int) -> Unit = {},
     onOpenTrending: () -> Unit = {},
@@ -398,6 +399,7 @@ fun BerandaScreen(
                 level = state.level,
                 rank = state.rank,
                 unreadNotifications = state.unreadNotifications,
+                onOpenSearch = onOpenSearch,
                 onOpenAnimeList = onOpenAnimeList,
                 onOpenNotifications = onOpenNotifications,
             )
@@ -469,6 +471,7 @@ private fun BerandaHeader(
     level: Int?,
     rank: String?,
     unreadNotifications: Int,
+    onOpenSearch: () -> Unit,
     onOpenAnimeList: () -> Unit,
     onOpenNotifications: () -> Unit,
 ) {
@@ -536,6 +539,8 @@ private fun BerandaHeader(
                 }
             }
         }
+        HomeIconSquare(Icons.Filled.Search, "Cari", onOpenSearch)
+        Spacer(Modifier.width(8.dp))
         HomeIconSquare(
             Icons.Filled.NotificationsNone,
             "Notifikasi",

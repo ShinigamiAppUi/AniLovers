@@ -120,6 +120,7 @@ fun ProfilScreen(
     onOpenTopDonatur: () -> Unit = {},
     onOpenFollowed: () -> Unit = {},
     onOpenWebApp: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val scope = rememberCoroutineScope()
@@ -423,14 +424,7 @@ fun ProfilScreen(
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MenuCard(
-                MenuEntry("Download", "Episode yang tersimpan di HP, bisa ditonton tanpa internet", Icons.Filled.Download, Color(0xFF3ED6A5)) {
-                    comingSoon = MenuEntry(
-                        "Download",
-                        "Unduhan offline belum tersedia di aplikasi ini.",
-                        Icons.Filled.Download,
-                        Color(0xFF3ED6A5),
-                    ) {}
-                },
+                MenuEntry("Download", "Episode yang tersimpan di HP, bisa ditonton tanpa internet", Icons.Filled.Download, Color(0xFF3ED6A5), onOpenDownloads),
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.weight(1f))

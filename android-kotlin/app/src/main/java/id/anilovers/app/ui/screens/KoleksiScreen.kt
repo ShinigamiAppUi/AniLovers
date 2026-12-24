@@ -48,7 +48,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,13 +132,14 @@ fun KoleksiScreen(
     onOpenSeries: (Int) -> Unit = {},
     onPlayOffline: (DownloadedEpisode) -> Unit = {},
     onOpenNotifications: () -> Unit = {},
+    filter: Int = 0,
+    onFilterChange: (Int) -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as AniLoversApp
     val viewModel: KoleksiViewModel = viewModel(factory = KoleksiViewModel.factory(app.graph))
     val pinsState = viewModel.state
     val isOnline = remember(context) { isNetworkAvailable(context) }
-    var filter by rememberSaveable { mutableStateOf(0) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -166,8 +166,8 @@ fun KoleksiScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircleIcon(Icons.Filled.Notifications, "Pengingat")
-            PillChip(text = "Tersimpan", selected = filter == 0, onClick = { filter = 0 })
-            PillChip(text = "Download", selected = filter == 1, onClick = { filter = 1 })
+            PillChip(text = "Tersimpan", selected = filter == 0, onClick = { onFilterChange(0) })
+            PillChip(text = "Download", selected = filter == 1, onClick = { onFilterChange(1) })
         }
 
         if (!isOnline) {

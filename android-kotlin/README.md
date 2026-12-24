@@ -11,16 +11,43 @@ tangkapan layar Anime Lovers V3.
 | Gradle, manifest, tema Material 3 | ada |
 | Klien HTTP (`OkHttp` 5 + `kotlinx.serialization`) | ada |
 | Simpan token (`DataStore`) | ada |
-| Splash dan login | ada |
+| Splash, disclaimer, onboarding, login | ada |
 | Bottom nav 5 tab, gaya Dantotsu | ada |
-| Tab Beranda | profil, chip menu, banner, story kamu, riwayat |
+| Tab Beranda | profil, chip menu, banner, story, riwayat, tombol cari |
 | Tab Rekomendasi | daftar `GET series`, tab Jadwal dan Nobar masih kosong |
-| Tab Timeline | feed `GET timeline/feed`, filter Semua/Teman |
-| Tab Koleksi | tampilan kosong, belum ada data |
-| Tab Profil | profil, menu sosial, layar pendukung (arsip story, stiker, diblokir, tersimpan, top donatur, series diikuti, web app), keluar |
-| Composer, komentar, chat, voice, IAP | ada (lihat layar di `ui/screens/`) |
+| Tab Timeline | feed `GET timeline/feed`, filter Semua/Teman, composer, komentar, reaksi, story |
+| Tab Koleksi | filter Tersimpan (pin) dan Download (antrian + unduhan offline) |
+| Tab Profil | profil, menu sosial, tampilan, progres, unduhan offline, pendukung, keluar |
+| Pencarian | `GET search`, `GET search/users`, riwayat `users/search-history` |
+| Lainnya | edit profil, pengaturan, border avatar, tema chat, gaya komentar, stiker, arsip story, pesan, friends, family, pasangan, panggilan, voice room, giveaway VIP, VIP QRIS, CS, web app |
 
 Tab mengikuti aplikasi asli: Beranda, Rekomendasi, Timeline, Koleksi, Profil.
+
+Yang belum tersambung:
+
+- Audio/video panggilan dan voice room belum memakai server media (SFU/WebRTC).
+- Tab Jadwal dan Nobar di Rekomendasi masih kosong.
+- Koin & Pendapatan masih dialog "belum tersedia".
+- Belum ada Google Play Billing; VIP hanya lewat QRIS.
+- Login Google masih jatuh ke mode tamu.
+
+## Pencarian
+
+Tombol cari ada di header Beranda. Layar pencarian punya dua tab:
+
+- **Series**: `GET search?q=&page=&limit=`. Hasil bisa dibuka ke detail series.
+- **Pengguna**: `GET search/users?q=`. Hasil bisa dibuka ke profil publik.
+
+Setiap pencarian disimpan lewat `POST users/search-history` (`op=add`).
+Chip riwayat diambil dari `GET users/search-history`. Satu chip bisa dihapus
+dengan `op=del`, dan "Hapus semua" memanggil `DELETE users/search-history`.
+
+## Download offline
+
+Menu **Download** di Profil membuka tab Koleksi dengan filter Download.
+Episode diunduh dari layar tonton, masuk antrian, lalu bisa diputar lewat
+`OfflinePlayerScreen` tanpa internet. File tersimpan di folder aplikasi
+lewat `OfflineStore`.
 
 ## Bottom bar
 
@@ -81,11 +108,20 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 
 | Layar | Endpoint |
 |---|---|
-| Login | `POST auth/login` |
+| Login | `POST auth/login`, `POST auth/refresh` |
 | Splash / Profil | `GET users/profile` |
-| Beranda | `GET histories?page=0&limit=20` |
-| Rekomendasi | `GET series` |
-| Timeline | `GET timeline/feed?tab=all|friends&limit=20` |
+| Beranda | `GET histories?page=0&limit=20`, `GET home/cards`, `GET genres`, `GET characters`, `GET home-banners` |
+| Pencarian | `GET search?q=&page=&limit=`, `GET search/users?q=` |
+| Riwayat pencarian | `GET/POST/DELETE users/search-history` |
+| Rekomendasi | `GET series`, `GET series/ongoing`, `GET series/trending`, `GET series/movie`, `GET series/recommendation` |
+| Timeline | `GET timeline/feed?tab=all|friends&limit=20`, `GET timeline/stories`, `POST timeline/posts` |
+| Koleksi | `GET pins`, `GET users/series-subscriptions` |
+| Profil publik | `GET users/{id}` |
+| Komentar | `GET komentar`, `POST komentar`, `POST komentar/{id}/react` |
+| Pesan / teman | `GET messages`, `GET friends`, `GET search/users` (tambah teman) |
+| Voice / panggilan | `GET voice/rooms`, `GET calls`, `POST calls` |
+| VIP | `GET payment/products`, `POST payment/request` |
+| Customize | `GET avatar-frames`, `GET users/theme-preferences`, `GET users/bg-komentar` |
 
 Semua waktu timeline adalah epoch milidetik. `created_at` di model timeline
 bertipe `Long`.
@@ -95,8 +131,7 @@ perlu handshake enkripsi.
 
 ## Urutan kerja berikutnya
 
-1. Daftar akun (`auth/register`) dan pulihkan sesi.
-2. Timeline: buat postingan, komentar, reaksi.
-3. Story bar dan story viewer.
-4. Beranda: banner dari `home-banners`, jadwal tayang.
-5. Chat, teman, voice room.
+1. Sambungkan audio/video voice room dan panggilan ke server media.
+2. Isi tab Jadwal dan Nobar di Rekomendasi.
+3. Halaman Koin & Pendapatan.
+4. Login Google asli dan Google Play Billing untuk VIP.

@@ -24,6 +24,7 @@ import id.anilovers.app.data.recap.RecapRepository
 import id.anilovers.app.data.offline.DownloadManager
 import id.anilovers.app.data.offline.DownloadQueue
 import id.anilovers.app.data.offline.OfflineStore
+import id.anilovers.app.data.search.SearchRepository
 import id.anilovers.app.data.series.SeriesRepository
 import id.anilovers.app.data.stickers.StickerRepository
 import id.anilovers.app.data.webapp.WebAppRepository
@@ -39,6 +40,7 @@ class AppGraph(context: Context) {
     val api = ApiClient(BuildConfig.API_BASE_URL, tokenStore)
     val authRepository = AuthRepository(api, tokenStore)
     val seriesRepository = SeriesRepository(api, tokenStore)
+    val searchRepository = SearchRepository(api, tokenStore)
     val offlineStore = OfflineStore(appContext)
     val downloadQueue = DownloadQueue(appContext)
     val downloadManager = DownloadManager(appContext, offlineStore, downloadQueue)

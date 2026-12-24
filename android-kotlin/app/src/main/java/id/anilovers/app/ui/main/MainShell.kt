@@ -77,6 +77,7 @@ import id.anilovers.app.ui.screens.PublicChatScreen
 import id.anilovers.app.ui.screens.PublicProfileScreen
 import id.anilovers.app.ui.screens.RekapScreen
 import id.anilovers.app.ui.screens.RekomendasiScreen
+import id.anilovers.app.ui.screens.SearchScreen
 import id.anilovers.app.ui.screens.SeriesDetailScreen
 import id.anilovers.app.ui.screens.TimelinePostScreen
 import id.anilovers.app.ui.screens.TimelineScreen
@@ -113,6 +114,8 @@ fun MainShell(onLoggedOut: () -> Unit) {
         }
     }
     var selected by rememberSaveable { mutableStateOf(0) }
+    // Filter of the Koleksi tab: 0 = Tersimpan, 1 = Download.
+    var koleksiFilter by rememberSaveable { mutableStateOf(0) }
     // Series id of the watch screen; 0 means the screen is closed.
     var watching by rememberSaveable { mutableStateOf(0) }
     // Episode opened from the series page. 0 lets the player pick the first one.
@@ -212,6 +215,14 @@ fun MainShell(onLoggedOut: () -> Unit) {
             return@GradientBackground
         }
         when (route) {
+            "search" -> {
+                SearchScreen(
+                    onBack = { route = "" },
+                    onOpenSeries = { detailSeries = it },
+                    onOpenProfile = { profileUid = it },
+                )
+                return@GradientBackground
+            }
             "anime-list" -> {
                 AnimeListScreen(onBack = { route = "" }, onOpenSeries = { detailSeries = it })
                 return@GradientBackground
@@ -385,6 +396,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
             ) {
                 when (selected) {
                     0 -> BerandaScreen(
+                        onOpenSearch = { route = "search" },
                         onOpenAnimeList = { route = "anime-list" },
                         onOpenSeries = { detailSeries = it },
                         onOpenTrending = { route = "trending" },
@@ -410,6 +422,8 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenSeries = { detailSeries = it },
                         onPlayOffline = { offlineEpisode = it },
                         onOpenNotifications = { route = "notifikasi" },
+                        filter = koleksiFilter,
+                        onFilterChange = { koleksiFilter = it },
                     )
                     else -> ProfilScreen(
                         onLoggedOut = onLoggedOut,
@@ -435,6 +449,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenTopDonatur = { route = "top-donatur" },
                         onOpenFollowed = { route = "series-diikuti" },
                         onOpenWebApp = { route = "webapp" },
+                        onOpenDownloads = {
+                            koleksiFilter = 1
+                            selected = 3
+                        },
                     )
                 }
                 ChatBubbleButton(
