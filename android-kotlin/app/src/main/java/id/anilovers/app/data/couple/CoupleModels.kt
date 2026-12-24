@@ -9,6 +9,7 @@ data class CoupleUser(
     val uid: Int = 0,
     val name: String = "",
     val photo: String? = null,
+    @SerialName("avatar_frame") val avatarFrame: String? = null,
 )
 
 /** Share setting of one side: whether the partner can read and reply. */

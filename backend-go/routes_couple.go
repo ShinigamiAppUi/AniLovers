@@ -35,7 +35,7 @@ func registerCouple(s *Server) {
 		if name == "" {
 			name = toStr(u["username"])
 		}
-		return Row{"uid": u["id"], "name": name, "photo": nullable(u["avatar_url"])}
+		return Row{"uid": u["id"], "name": name, "photo": nullable(u["avatar_url"]), "avatar_frame": nullable(u["avatar_frame"])}
 	}
 
 	activeCouple := func(uid int) (Row, bool) {

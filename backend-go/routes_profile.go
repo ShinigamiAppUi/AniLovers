@@ -107,7 +107,8 @@ func registerProfile(s *Server) {
 				}
 				couple = Row{
 					"uid": partnerID, "name": pname, "photo": nullable(p["avatar_url"]),
-					"since": since, "days": days,
+					"avatar_frame": nullable(p["avatar_frame"]),
+					"since":        since, "days": days,
 				}
 			}
 		}

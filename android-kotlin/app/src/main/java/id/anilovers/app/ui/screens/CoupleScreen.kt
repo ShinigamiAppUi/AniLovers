@@ -120,7 +120,7 @@ class CoupleViewModel(private val graph: AppGraph) : ViewModel() {
         return CoupleUiState(
             loading = false,
             status = status,
-            me = CoupleUser(uid = me?.id ?: 0, name = me?.name.orEmpty(), photo = me?.avatarUrl),
+            me = CoupleUser(uid = me?.id ?: 0, name = me?.name.orEmpty(), photo = me?.avatarUrl, avatarFrame = me?.avatarFrame),
             logs = logs,
             messages = messages,
             readOnly = readOnly,
@@ -288,7 +288,7 @@ fun CoupleScreen(onBack: () -> Unit) {
                         item(key = "incoming-${request.id}") {
                             GlassCard {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Avatar(name = request.user.name, url = request.user.photo, size = 46.dp)
+                                    Avatar(name = request.user.name, url = request.user.photo, size = 46.dp, frameKey = request.user.avatarFrame)
                                     Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -323,7 +323,7 @@ fun CoupleScreen(onBack: () -> Unit) {
                         item(key = "outgoing") {
                             GlassCard {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Avatar(name = outgoing.user.name, url = outgoing.user.photo, size = 46.dp)
+                                    Avatar(name = outgoing.user.name, url = outgoing.user.photo, size = 46.dp, frameKey = outgoing.user.avatarFrame)
                                     Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -597,7 +597,7 @@ private fun HeroCard(me: CoupleUser, partner: CoupleUser, days: Int) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(name = me.name.ifBlank { "Kamu" }, url = me.photo, size = 76.dp, ringColor = Color.White)
+            Avatar(name = me.name.ifBlank { "Kamu" }, url = me.photo, size = 76.dp, ringColor = Color.White, frameKey = me.avatarFrame)
             Text(
                 text = " & ",
                 fontSize = 22.sp,
@@ -610,6 +610,7 @@ private fun HeroCard(me: CoupleUser, partner: CoupleUser, days: Int) {
                 url = partner.photo,
                 size = 76.dp,
                 ringColor = Color.White,
+                frameKey = partner.avatarFrame,
             )
         }
         Spacer(Modifier.height(12.dp))

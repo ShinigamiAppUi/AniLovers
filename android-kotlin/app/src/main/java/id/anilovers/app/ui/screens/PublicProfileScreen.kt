@@ -744,7 +744,7 @@ private fun ProfileHeader(profile: PublicProfile) {
             ) {
                 Icon(Icons.Filled.Favorite, contentDescription = null, tint = BrandPink, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Avatar(name = couple.name.ifBlank { "?" }, url = couple.photo, size = 34.dp)
+                Avatar(name = couple.name.ifBlank { "?" }, url = couple.photo, size = 34.dp, frameKey = couple.avatarFrame)
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(

@@ -24,6 +24,7 @@ data class PublicCouple(
     val uid: Int = 0,
     val name: String = "",
     val photo: String? = null,
+    @SerialName("avatar_frame") val avatarFrame: String? = null,
     val since: Long = 0,
     val days: Int = 0,
 )
