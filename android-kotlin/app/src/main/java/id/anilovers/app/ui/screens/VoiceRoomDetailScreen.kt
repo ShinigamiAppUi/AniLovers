@@ -20,13 +20,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -39,6 +43,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -67,6 +73,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.data.coins.GiftItem
 import id.anilovers.app.data.discover.VoiceMessage
 import id.anilovers.app.data.discover.VoiceRoom
 import id.anilovers.app.ui.components.Avatar
@@ -84,6 +91,12 @@ data class VoiceRoomUiState(
     val chatOpen: Boolean = false,
     val micOn: Boolean = false,
     val camOn: Boolean = false,
+    val gifts: List<GiftItem> = emptyList(),
+    val coins: Int = 0,
+    val giftOpen: Boolean = false,
+    val giftKeyBusy: String? = null,
+    val giftError: String? = null,
+    val notice: String? = null,
 )
 
 class VoiceRoomViewModel(private val graph: AppGraph, private val roomId: Int) : ViewModel() {
@@ -100,6 +113,57 @@ class VoiceRoomViewModel(private val graph: AppGraph, private val roomId: Int) :
                 refresh(join = false)
             }
         }
+        viewModelScope.launch { loadWallet() }
+    }
+
+    private suspend fun loadWallet() {
+        runCatching { graph.coinRepository.balance() }.onSuccess { balance ->
+            state = state.copy(gifts = balance.gifts, coins = balance.coins)
+        }
+    }
+
+    fun openGifts() {
+        state = state.copy(giftOpen = true, giftError = null)
+        viewModelScope.launch { loadWallet() }
+    }
+
+    fun closeGifts() {
+        if (state.giftKeyBusy != null) return
+        state = state.copy(giftOpen = false, giftError = null)
+    }
+
+    fun sendGift(gift: GiftItem) {
+        if (state.giftKeyBusy != null) return
+        state = state.copy(giftKeyBusy = gift.key, giftError = null)
+        viewModelScope.launch {
+            try {
+                val sent = graph.coinRepository.sendGift(roomId, gift.key)
+                state = state.copy(
+                    giftKeyBusy = null,
+                    giftOpen = false,
+                    coins = sent.senderCoins,
+                    notice = "${sent.icon.ifBlank { "\uD83C\uDF81" }} ${sent.giftName} terkirim ke pemilik room.",
+                )
+            } catch (e: Exception) {
+                val code = e.message.orEmpty()
+                state = state.copy(
+                    giftKeyBusy = null,
+                    giftError = when (code) {
+                        "INSUFFICIENT_COINS" -> "Koin tidak cukup. Isi koin dulu di halaman Koin."
+                        "GIFT_SELF" -> "Kamu pemilik room ini. Gift hanya bisa dikirim ke pemilik room lain."
+                        "GIFT_NOT_FOUND" -> "Gift tidak tersedia."
+                        "RECIPIENT_NOT_FOUND" -> "Penerima tidak ditemukan."
+                        "ROOM_NOT_FOUND" -> "Room sudah berakhir."
+                        else -> code.ifBlank { "Gift gagal dikirim. Coba lagi." }
+                    },
+                )
+                if (code == "INSUFFICIENT_COINS") loadWallet()
+            }
+        }
+    }
+
+    fun clearNotice() {
+        state = state.copy(notice = null)
     }
 
     private suspend fun refresh(join: Boolean) {
@@ -395,11 +459,36 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
                 }
             }
         }
+        if (state.notice != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF2B2350))
+                    .clickable { viewModel.clearNotice() }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = state.notice!!,
+                    color = TextPrimary,
+                    fontSize = 11.5.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "Tutup",
+                    color = Color(0xFF9FB4FF),
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             ControlButton(
                 icon = if (state.camOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
@@ -438,6 +527,12 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
                 onClick = viewModel::toggleChat,
             )
             ControlButton(
+                icon = Icons.Filled.CardGiftcard,
+                label = "Hadiah",
+                active = state.giftOpen,
+                onClick = viewModel::openGifts,
+            )
+            ControlButton(
                 icon = Icons.Filled.CallEnd,
                 label = "Keluar",
                 active = true,
@@ -458,6 +553,147 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
                 .padding(bottom = 12.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
+    }
+
+    if (state.giftOpen) {
+        GiftDialog(
+            gifts = state.gifts,
+            coins = state.coins,
+            busyKey = state.giftKeyBusy,
+            error = state.giftError,
+            roomName = state.room?.name.orEmpty().ifBlank { "voice room" },
+            ownerName = state.room?.owner?.name.orEmpty(),
+            onDismiss = viewModel::closeGifts,
+            onSend = viewModel::sendGift,
+        )
+    }
+}
+
+@Composable
+private fun GiftDialog(
+    gifts: List<GiftItem>,
+    coins: Int,
+    busyKey: String?,
+    error: String?,
+    roomName: String,
+    ownerName: String,
+    onDismiss: () -> Unit,
+    onSend: (GiftItem) -> Unit,
+) {
+    Dialog(onDismissRequest = { if (busyKey == null) onDismiss() }) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF1A1430))
+                .padding(18.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.CardGiftcard,
+                    contentDescription = null,
+                    tint = Color(0xFFFFD75E),
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Kirim hadiah",
+                    color = TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = "Tutup",
+                    tint = TextMuted,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clickable(enabled = busyKey == null) { onDismiss() },
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (ownerName.isBlank()) {
+                    "Hadiah untuk pemilik room $roomName."
+                } else {
+                    "Hadiah untuk $ownerName, pemilik room $roomName."
+                },
+                color = TextMuted,
+                fontSize = 11.sp,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Koinmu: $coins",
+                color = Color(0xFFFFD75E),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (error != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(text = error, color = Color(0xFFFF8A8A), fontSize = 11.sp, lineHeight = 15.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            if (gifts.isEmpty()) {
+                Text("Belum ada gift LIVE. Coba lagi nanti.", color = TextMuted, fontSize = 11.5.sp)
+            } else {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    gifts.forEach { gift ->
+                        val busy = busyKey == gift.key
+                        val enough = coins >= gift.coins
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(alpha = 0.05f))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(gift.icon.ifBlank { "\uD83C\uDF81" }, fontSize = 22.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = gift.name,
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(text = "${gift.coins} koin", color = TextMuted, fontSize = 10.5.sp)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        if (busyKey != null || !enough) Color.White.copy(alpha = 0.10f)
+                                        else Color(0xFF8B7BFF),
+                                    )
+                                    .clickable(enabled = busyKey == null && enough) { onSend(gift) }
+                                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (busy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White,
+                                    )
+                                } else {
+                                    Text(
+                                        text = if (enough) "Kirim" else "Kurang",
+                                        color = Color.White,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

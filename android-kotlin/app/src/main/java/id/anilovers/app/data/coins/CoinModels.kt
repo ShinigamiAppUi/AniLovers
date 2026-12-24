@@ -133,3 +133,34 @@ data class CoinWithdrawalListResponse(
     val error: String? = null,
     val data: List<CoinWithdrawal> = emptyList(),
 )
+
+/** Body of POST voice/channels/{id}/gifts. recipient_uid 0 goes to the room owner. */
+@Serializable
+data class SendGiftRequest(
+    @SerialName("gift_key") val giftKey: String,
+    @SerialName("recipient_uid") val recipientUid: Int = 0,
+)
+
+@Serializable
+data class GiftSent(
+    val id: Int = 0,
+    @SerialName("gift_key") val giftKey: String = "",
+    @SerialName("gift_name") val giftName: String = "",
+    val icon: String = "",
+    val coins: Int = 0,
+    val earnings: Int = 0,
+    @SerialName("room_id") val roomId: String = "",
+    @SerialName("sender_uid") val senderUid: Int = 0,
+    @SerialName("recipient_uid") val recipientUid: Int = 0,
+    @SerialName("sender_coins") val senderCoins: Int = 0,
+    @SerialName("recipient_earnings") val recipientEarnings: Int = 0,
+    @SerialName("created_at") val createdAt: Long = 0,
+)
+
+@Serializable
+data class SendGiftResponse(
+    val ok: Boolean = false,
+    val success: Boolean = false,
+    val error: String? = null,
+    val data: GiftSent = GiftSent(),
+)

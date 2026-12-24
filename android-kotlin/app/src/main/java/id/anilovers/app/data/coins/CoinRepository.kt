@@ -35,4 +35,12 @@ class CoinRepository(
 
     suspend fun withdrawals(): List<CoinWithdrawal> =
         api.get("coins/withdrawals", store.currentToken(), CoinWithdrawalListResponse.serializer()).data
+
+    suspend fun sendGift(roomId: Int, giftKey: String, recipientUid: Int = 0): GiftSent = api.post(
+        path = "voice/channels/$roomId/gifts",
+        body = SendGiftRequest(giftKey, recipientUid),
+        bodySerializer = SendGiftRequest.serializer(),
+        token = store.currentToken(),
+        serializer = SendGiftResponse.serializer(),
+    ).data
 }
