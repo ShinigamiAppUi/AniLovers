@@ -66,15 +66,16 @@ fun GiveawayCard(giveaway: GiveawayInfo, modifier: Modifier = Modifier) {
     var info by remember(giveaway.id) { mutableStateOf(giveaway) }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    var myUid by remember { mutableStateOf(0) }
 
     LaunchedEffect(giveaway.id) {
+        myUid = app.graph.tokenStore.currentUid() ?: 0
         val fresh = runCatching {
             app.graph.giveawayRepository.statuses(listOf(giveaway.id))
         }.getOrNull()?.firstOrNull()
         if (fresh != null && fresh.id != 0) info = fresh
     }
 
-    val myUid = app.graph.tokenStore.currentUid() ?: 0
     val mine = myUid != 0 && (info.giverUid == myUid || info.uid == myUid)
     val canClaim = info.status == "active" && !info.claimedByMe && info.remaining > 0 && !mine
     val statusText = when {
