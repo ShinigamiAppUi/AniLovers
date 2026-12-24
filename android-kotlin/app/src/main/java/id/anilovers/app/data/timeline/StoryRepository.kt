@@ -24,9 +24,10 @@ class StoryRepository(
         url: String? = null,
         caption: String? = null,
         bg: String? = null,
+        overlays: List<StoryOverlay>? = null,
     ): Story? = api.post(
         "timeline/stories",
-        StoryCreateBody(kind = kind, url = url, caption = caption, bg = bg),
+        StoryCreateBody(kind = kind, url = url, caption = caption, bg = bg, overlays = overlays),
         StoryCreateBody.serializer(),
         store.currentToken(),
         StoryResponse.serializer(),

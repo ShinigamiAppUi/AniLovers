@@ -1376,3 +1376,61 @@ family), sehingga border avatar anggota keluarga belum punya tempat tampil;
 `ProfilScreen` belum punya tombol kelola highlight di kartu profil (kelola
 masih lewat layar Arsip Story); animasi partikel tema chat belum ditiru; UI
 belum dicoba di perangkat atau emulator.
+
+### Pembaruan 24 Desember 2026: Stiker di komentar episode dan story + "Terakhir Digunakan"
+
+Sumber kontrak: `flutter-app/src/pages/series/watch_page.dart` (komentar episode
+memakai `showStickerPicker` dan `RecentStickersStore::push`),
+`widgets/series/sticker_picker.dart` (tab "Terakhir Digunakan", teks kosong
+"Belum ada sticker yang dipakai.\nPilih dari pack di bawah."),
+`services/recent_stickers_store.dart` (kunci SharedPreferences
+`sticker_recents_v1`), `pages/story/story_composer_page.dart` (stiker pada
+story), dan `models/story.dart` (`StoryOverlay` dengan `t`, `x`, `y`, `s`, `r`,
+plus stiker anime `series_id`/`episode_id`).
+
+Aplikasi asli memakai stiker katalog dari `sticker-packs` di komentar episode
+dan menyimpan riwayat "Terakhir Digunakan" di perangkat. Pada story, aplikasi
+asli menempelkan overlay "Stiker anime" (kartu seri/episode). Aplikasi Kotlin
+memakai stiker katalog sebagai overlay story agar memakai pemilih stiker yang
+sama dengan komentar.
+
+Perubahan backend `backend-go/`:
+
+| Route / perilaku | Perubahan |
+|---|---|
+| `GET /komentar`, `GET /komentar/{id}/balasan` | Tiap komentar membawa `sticker_id` dan `sticker_url` (URL stiker aktif). |
+| `POST /komentar` | Menerima `sticker_id`; stiker harus aktif (400 `sticker not found`). Teks boleh kosong bila ada stiker; teks dan stiker sama-sama kosong tetap 400 `komentar required`. |
+| `GET /timeline/stories`, `GET /timeline/stories/{id}`, arsip, highlight, `POST /timeline/stories` | `overlays` dibaca dari kolom JSON `timeline_stories.overlays`; overlay bertipe `sticker` mendapat `image_url` dari stiker aktif. `POST` menerima `overlays` (maks 8, tipe `sticker`, `anime`, `text`, `mention`, `post`, `poll`, `quiz`, `question`, `draw`, `story`); tipe lain atau stiker nonaktif dapat 400. |
+
+Kolom/tabel: `comments.sticker_id` dan `timeline_stories.overlays` ditambahkan
+lewat `ensureColumn` di `main.go` dan di `schema.sql`. Tes
+`TestStickerSendFlow` di `stickers_test.go` diperluas: komentar episode dengan
+stiker saja, daftar komentar membawa `sticker_url`, stiker nonaktif/teks kosong
+ditolak, overlay stiker story mengisi `image_url`, overlay `anime` diterima,
+overlay salah ditolak.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `data/stickers/StickerRecentsStore.kt` baru: menyimpan maksimal 24 stiker
+  terakhir di DataStore (`stickers`), diurutkan terbaru dulu dan tanpa duplikat.
+  `AppGraph` menyediakan `stickerRecents`.
+- `StickerPickerDialog`: tab pertama "Terakhir Digunakan" (default), diikuti
+  tab pack. Saat kosong menampilkan "Belum ada sticker yang dipakai.\nPilih dari
+  pack di bawah." Stiker yang dipilih langsung masuk riwayat. Ini berlaku untuk
+  komentar episode, komentar Timeline, DM, chat publik, dan story.
+- `EpisodeComments.kt`: tombol stiker di baris input, pratinjau stiker terpilih
+  dengan tombol "Hapus", kirim boleh tanpa teks bila ada stiker, stiker tampil
+  di komentar dan balasan. `CommentModels.kt` menambah `stickerId`/`stickerUrl`
+  dan `CommentBody.stickerId`; `CommentRepository.add` menerima `stickerId`.
+- `StoryComposerScreen`: tombol "Stiker"/"Ganti stiker", pratinjau stiker di
+  kanvas, "Hapus stiker", dan mengirim overlay `{t:"sticker", x:0.5, y:0.5,
+  s:1, r:0, sticker_id}`.
+- `StoryModels.kt`: `StoryOverlay` dan `Story.overlays`; `StoryCreateBody.overlays`;
+  `StoryRepository.create` menerima `overlays`.
+- `StoryViewerScreen`: overlay `sticker` digambar di posisi `x`/`y` pecahan
+  kanvas dengan ukuran dari `s`.
+
+Yang belum: overlay `anime`/`quiz`/`poll`/`draw` belum dibuat di aplikasi
+Kotlin (hanya diterima dan dikirim balik backend); riwayat stiker belum
+disinkronkan ke server (memang lokal seperti aplikasi asli); UI belum dicoba di
+perangkat atau emulator.

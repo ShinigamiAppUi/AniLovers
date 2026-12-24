@@ -21,9 +21,14 @@ class CommentRepository(
         CommentListResponse.serializer(),
     ).data
 
-    suspend fun add(episodeId: Int, text: String, parentId: Int? = null): EpisodeComment? = api.post(
+    suspend fun add(
+        episodeId: Int,
+        text: String,
+        parentId: Int? = null,
+        stickerId: Int? = null,
+    ): EpisodeComment? = api.post(
         "komentar",
-        CommentBody(postId = episodeId, komentar = text, komentarId = parentId),
+        CommentBody(postId = episodeId, komentar = text, komentarId = parentId, stickerId = stickerId),
         CommentBody.serializer(),
         store.currentToken(),
         CommentResponse.serializer(),

@@ -27,6 +27,7 @@ import id.anilovers.app.data.offline.DownloadQueue
 import id.anilovers.app.data.offline.OfflineStore
 import id.anilovers.app.data.search.SearchRepository
 import id.anilovers.app.data.series.SeriesRepository
+import id.anilovers.app.data.stickers.StickerRecentsStore
 import id.anilovers.app.data.stickers.StickerRepository
 import id.anilovers.app.data.webapp.WebAppRepository
 import id.anilovers.app.data.support.SupportRepository
@@ -66,6 +67,7 @@ class AppGraph(context: Context) {
     val moderationRepository = ModerationRepository(api, tokenStore)
     val customizeRepository = CustomizeRepository(api, tokenStore)
     val stickerRepository = StickerRepository(api, tokenStore)
+    val stickerRecents = StickerRecentsStore(appContext)
     val webAppRepository = WebAppRepository(api, tokenStore)
 }
 

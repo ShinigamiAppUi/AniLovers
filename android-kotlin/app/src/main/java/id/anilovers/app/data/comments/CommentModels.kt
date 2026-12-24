@@ -38,6 +38,8 @@ data class EpisodeComment(
     @SerialName("can_delete") val canDelete: Boolean = false,
     @SerialName("bg_komentar") val bgKomentar: String? = null,
     @SerialName("bg_shadow") val bgShadow: Int = 0,
+    @SerialName("sticker_id") val stickerId: Int? = null,
+    @SerialName("sticker_url") val stickerUrl: String? = null,
 ) {
     val text: String get() = komentar
     val commentBackground: String? get() = author.bgKomentar?.takeIf { it.isNotBlank() } ?: bgKomentar
@@ -71,6 +73,7 @@ data class CommentBody(
     @SerialName("post_type") val postType: Int = 4,
     val komentar: String,
     @SerialName("komentarId") val komentarId: Int? = null,
+    @SerialName("sticker_id") val stickerId: Int? = null,
 )
 
 @Serializable

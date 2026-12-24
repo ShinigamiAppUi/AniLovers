@@ -5,12 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -269,6 +271,31 @@ fun StoryViewerScreen(
             else -> {
                 val story = item.story
                 StoryBody(story)
+
+                // Sticker overlays are placed by fractional x/y on the story canvas.
+                if (story.overlays.isNotEmpty()) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val canvasW = maxWidth
+                        val canvasH = maxHeight
+                        story.overlays.forEach { overlay ->
+                            val image = absoluteUrl(overlay.imageUrl)
+                            if (overlay.t == "sticker" && image != null) {
+                                val size = (96.0 * overlay.s.coerceIn(0.3, 3.0)).dp
+                                AsyncImage(
+                                    model = image,
+                                    contentDescription = "Stiker",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .offset(
+                                            x = canvasW * overlay.x.toFloat() - size / 2,
+                                            y = canvasH * overlay.y.toFloat() - size / 2,
+                                        )
+                                        .size(size),
+                                )
+                            }
+                        }
+                    }
+                }
 
                 // Tap zones: left half goes back, right half goes forward.
                 Row(modifier = Modifier.fillMaxSize()) {

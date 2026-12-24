@@ -45,6 +45,7 @@ CREATE TABLE comments (
   user_id INTEGER,
   body TEXT,
   parent_id INTEGER,
+  sticker_id INTEGER,
   deleted INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now'))
 );
@@ -167,6 +168,7 @@ CREATE TABLE timeline_stories (
   thumb_url TEXT,
   caption TEXT,
   bg TEXT,
+  overlays TEXT,
   deleted INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now')),
   expires_at TEXT

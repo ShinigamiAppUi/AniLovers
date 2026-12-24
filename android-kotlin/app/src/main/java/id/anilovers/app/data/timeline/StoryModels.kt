@@ -4,6 +4,24 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class StoryOverlay(
+    val t: String = "",
+    val x: Double = 0.5,
+    val y: Double = 0.5,
+    val s: Double = 1.0,
+    val r: Double = 0.0,
+    @SerialName("sticker_id") val stickerId: Int? = null,
+    @SerialName("image_url") val imageUrl: String? = null,
+    val text: String? = null,
+    @SerialName("series_id") val seriesId: Int? = null,
+    @SerialName("episode_id") val episodeId: Int? = null,
+    val title: String? = null,
+    val cover: String? = null,
+    val url: String? = null,
+    val episode: String? = null,
+)
+
+@Serializable
 data class Story(
     val id: Int = 0,
     val kind: String = "photo",
@@ -19,6 +37,7 @@ data class Story(
     @SerialName("view_count") val viewCount: Int = 0,
     @SerialName("can_delete") val canDelete: Boolean = false,
     val video: Boolean = false,
+    val overlays: List<StoryOverlay> = emptyList(),
 ) {
     /** A story without media shows its caption on a colored background. */
     val isText: Boolean get() = kind == "text" || url.isNullOrBlank()
@@ -90,6 +109,7 @@ data class StoryCreateBody(
     val url: String? = null,
     val caption: String? = null,
     val bg: String? = null,
+    val overlays: List<StoryOverlay>? = null,
 )
 
 @Serializable

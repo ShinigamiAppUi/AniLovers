@@ -298,7 +298,37 @@ func registerHome(s *Server) {
 		}
 	}
 
-	const storyColumns = "id,user_id,kind,media_url,thumb_url,caption,bg,created_at,expires_at"
+	const storyColumns = "id,user_id,kind,media_url,thumb_url,caption,bg,overlays,created_at,expires_at"
+
+	// parseOverlays reads the stored overlays JSON and resolves sticker URLs.
+	parseOverlays := func(raw any) []any {
+		out := []any{}
+		str := toStr(raw)
+		if str == "" {
+			return out
+		}
+		var list []any
+		if err := json.Unmarshal([]byte(str), &list); err != nil {
+			return out
+		}
+		for _, item := range list {
+			m, ok := item.(map[string]any)
+			if !ok || m == nil {
+				continue
+			}
+			row := Row{}
+			for k, v := range m {
+				row[k] = v
+			}
+			if toStr(row["t"]) == "sticker" {
+				if url := stickerImageURL(s, row["sticker_id"]); url != nil {
+					row["image_url"] = url
+				}
+			}
+			out = append(out, row)
+		}
+		return out
+	}
 
 	storyJSON := func(row Row, viewerID int) Row {
 		seen := false
@@ -324,7 +354,7 @@ func registerHome(s *Server) {
 			"url": nullable(row["media_url"]), "image": nullable(row["media_url"]),
 			"thumb_url": nullable(row["thumb_url"]), "caption": nullable(row["caption"]),
 			"width": nil, "height": nil,
-			"duration_ms": 0, "nsfw": false, "bg": nullable(row["bg"]), "overlays": []any{},
+			"duration_ms": 0, "nsfw": false, "bg": nullable(row["bg"]), "overlays": parseOverlays(row["overlays"]),
 			"series_id": nil, "judul": nil, "cover": nil, "episode_id": nil, "episode": nil,
 			"privacy": "public", "created_at": msOf(row["created_at"]),
 			"published_at": msOf(row["created_at"]), "expires_at": msOf(row["expires_at"]),
@@ -1673,9 +1703,50 @@ func registerHome(s *Server) {
 			fieldRule{Key: "text", MaxLen: 500},
 			fieldRule{Key: "caption", MaxLen: 500},
 			fieldRule{Key: "bg", MaxLen: 50},
+			fieldRule{Key: "overlays", Type: "array", MaxItems: 8},
 		)
 		if !valid {
 			return
+		}
+		var overlaysArg any
+		if raw, ok := b["overlays"]; ok && raw != nil {
+			arr, _ := raw.([]any)
+			out := []Row{}
+			for _, item := range arr {
+				m, isMap := item.(map[string]any)
+				if !isMap || m == nil {
+					s.fail(w, http.StatusBadRequest, "invalid overlays")
+					return
+				}
+				ov := Row{}
+				for k, v := range m {
+					ov[k] = v
+				}
+				switch toStr(ov["t"]) {
+				case "sticker":
+					sid := toInt(ov["sticker_id"], 0)
+					st, found := activeSticker(s, sid)
+					if !found {
+						s.fail(w, http.StatusBadRequest, "sticker not found")
+						return
+					}
+					ov["sticker_id"] = sid
+					ov["image_url"] = nullable(st["image_url"])
+				case "anime", "text", "mention", "post", "poll", "quiz", "question", "draw", "story":
+				default:
+					s.fail(w, http.StatusBadRequest, "invalid overlay type")
+					return
+				}
+				out = append(out, ov)
+			}
+			if len(out) > 0 {
+				buf, err := json.Marshal(out)
+				if err != nil {
+					s.fail(w, http.StatusBadRequest, "invalid overlays")
+					return
+				}
+				overlaysArg = string(buf)
+			}
 		}
 		kind := toStr(b["kind"])
 		if kind == "" {
@@ -1699,8 +1770,8 @@ func registerHome(s *Server) {
 			bgArg = b["bg"]
 		}
 		expires := time.Now().Add(24 * time.Hour).UTC().Format("2006-01-02T15:04:05.000Z")
-		res, _ := s.exec("INSERT INTO timeline_stories (user_id,kind,media_url,thumb_url,caption,bg,expires_at) VALUES (?,?,?,?,?,?,?)",
-			me, kind, mediaArg, thumbArg, text, bgArg, expires)
+		res, _ := s.exec("INSERT INTO timeline_stories (user_id,kind,media_url,thumb_url,caption,bg,overlays,expires_at) VALUES (?,?,?,?,?,?,?,?)",
+			me, kind, mediaArg, thumbArg, text, bgArg, overlaysArg, expires)
 		id, _ := res.LastInsertId()
 		row, _ := s.queryOne("SELECT "+storyColumns+" FROM timeline_stories WHERE id=?", id)
 		s.ok(w, Row{"data": storyJSON(row, me)})

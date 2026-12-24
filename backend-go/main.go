@@ -88,6 +88,8 @@ func openDB(path string) (*sql.DB, error) {
 	// Older comment tables lack the reply link and the soft-delete flag.
 	ensureColumn(db, "comments", "parent_id", "ALTER TABLE comments ADD COLUMN parent_id INTEGER")
 	ensureColumn(db, "comments", "deleted", "ALTER TABLE comments ADD COLUMN deleted INTEGER DEFAULT 0")
+	ensureColumn(db, "comments", "sticker_id", "ALTER TABLE comments ADD COLUMN sticker_id INTEGER")
+	ensureColumn(db, "timeline_stories", "overlays", "ALTER TABLE timeline_stories ADD COLUMN overlays TEXT")
 	ensureColumn(db, "calls", "accepted_device", "ALTER TABLE calls ADD COLUMN accepted_device TEXT")
 	ensureColumn(db, "users", "avatar_frame", "ALTER TABLE users ADD COLUMN avatar_frame TEXT")
 	ensureColumn(db, "users", "social_media", "ALTER TABLE users ADD COLUMN social_media TEXT")

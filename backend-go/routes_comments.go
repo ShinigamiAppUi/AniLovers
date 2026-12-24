@@ -125,12 +125,15 @@ func registerComments(s *Server) {
 			bgKomentar = a["bg_komentar"]
 			bgShadow = toInt(a["bg_shadow"], 0)
 		}
+		stickerID := toInt(row["sticker_id"], 0)
 		return Row{
 			"id":          row["id"],
 			"uid":         row["user_id"],
 			"author":      commentAuthor,
 			"bg_komentar": bgKomentar,
 			"bg_shadow":   bgShadow,
+			"sticker_id":  zeroNil(stickerID),
+			"sticker_url": stickerImageURL(s, stickerID),
 			"komentar":    toStr(row["body"]),
 			"body":        toStr(row["body"]),
 			"text":        toStr(row["body"]),
@@ -276,6 +279,7 @@ func registerComments(s *Server) {
 			fieldRule{Key: "body", MaxLen: 1000},
 			fieldRule{Key: "comment", MaxLen: 1000},
 			fieldRule{Key: "komentar", MaxLen: 1000},
+			fieldRule{Key: "sticker_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 		)
 		if !valid {
 			return
@@ -291,7 +295,14 @@ func registerComments(s *Server) {
 			return
 		}
 		body := strings.TrimSpace(firstNonEmpty(b, "komentar", "body", "comment"))
-		if body == "" {
+		stickerID := toInt(b["sticker_id"], 0)
+		if stickerID > 0 {
+			if _, found := activeSticker(s, stickerID); !found {
+				s.fail(w, http.StatusBadRequest, "sticker not found")
+				return
+			}
+		}
+		if body == "" && stickerID == 0 {
 			s.fail(w, http.StatusBadRequest, "komentar required")
 			return
 		}
@@ -317,8 +328,8 @@ func registerComments(s *Server) {
 			}
 			parentUID = toInt(parent["user_id"], 0)
 		}
-		res, err := s.exec("INSERT INTO comments (target_type,target_id,user_id,body,parent_id,deleted,created_at) VALUES (?,?,?,?,?,0,?)",
-			targetType, targetID, me, body, parentID, nowIso())
+		res, err := s.exec("INSERT INTO comments (target_type,target_id,user_id,body,parent_id,sticker_id,deleted,created_at) VALUES (?,?,?,?,?,?,0,?)",
+			targetType, targetID, me, body, parentID, zeroNil(stickerID), nowIso())
 		if err != nil {
 			s.fail(w, http.StatusInternalServerError, "comment not saved")
 			return

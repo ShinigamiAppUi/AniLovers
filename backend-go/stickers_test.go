@@ -91,4 +91,60 @@ func TestStickerSendFlow(t *testing.T) {
 		t.Fatalf("timeline comment: %d %s", rr.Code, rr.Body.String())
 	}
 	assertSticker("timeline comment", rr.Body.Bytes())
+
+	// Episode comment accepts a sticker without text and returns sticker_url.
+	rr = doReq(s, "POST", "/komentar", `{"post_id":99,"post_type":4,"sticker_id":7}`, authHeaders(s))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("episode comment: %d %s", rr.Code, rr.Body.String())
+	}
+	assertSticker("episode comment", rr.Body.Bytes())
+	var commentOut struct {
+		Data struct {
+			ID        int    `json:"id"`
+			Komentar  string `json:"komentar"`
+			StickerID *int   `json:"sticker_id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &commentOut); err != nil {
+		t.Fatalf("episode comment: bad json: %s", rr.Body.String())
+	}
+	if commentOut.Data.ID == 0 || commentOut.Data.StickerID == nil || commentOut.Data.Komentar != "" {
+		t.Fatalf("episode comment payload unexpected: %s", rr.Body.String())
+	}
+	rr = doReq(s, "GET", "/komentar?post_id=99&post_type=4", "", authHeaders(s))
+	if !strings.Contains(rr.Body.String(), `"sticker_url":"https://cdn.example/sticker7.png"`) {
+		t.Fatalf("episode comment list missing sticker: %s", rr.Body.String())
+	}
+	rr = doReq(s, "POST", "/komentar", `{"post_id":99,"post_type":4,"sticker_id":8}`, authHeaders(s))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("episode comment inactive sticker: want 400, got %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doReq(s, "POST", "/komentar", `{"post_id":99,"post_type":4,"komentar":""}`, authHeaders(s))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("episode comment empty: want 400, got %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Story overlays: a sticker overlay resolves its image; unknown types fail.
+	rr = doReq(s, "POST", "/timeline/stories", `{"kind":"text","caption":"Halo","overlays":[{"t":"sticker","sticker_id":7,"x":5000,"y":6000,"s":10000}]}`, authHeaders(s))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("story sticker overlay: %d %s", rr.Code, rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), `"image_url":"https://cdn.example/sticker7.png"`) {
+		t.Fatalf("story overlay missing sticker image: %s", rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), `"t":"sticker"`) {
+		t.Fatalf("story overlay type missing: %s", rr.Body.String())
+	}
+	rr = doReq(s, "POST", "/timeline/stories", `{"kind":"text","caption":"Halo","overlays":[{"t":"sticker","sticker_id":8}]}`, authHeaders(s))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("story inactive sticker: want 400, got %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doReq(s, "POST", "/timeline/stories", `{"kind":"text","caption":"Halo","overlays":[{"t":"nope"}]}`, authHeaders(s))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("story bad overlay: want 400, got %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doReq(s, "POST", "/timeline/stories", `{"kind":"text","caption":"Halo","overlays":[{"t":"anime","series_id":5,"episode_id":2}]}`, authHeaders(s))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("story anime overlay: %d %s", rr.Code, rr.Body.String())
+	}
 }

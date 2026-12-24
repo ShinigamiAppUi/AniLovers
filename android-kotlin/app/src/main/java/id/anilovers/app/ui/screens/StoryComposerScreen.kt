@@ -42,9 +42,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
+import id.anilovers.app.data.stickers.Sticker
+import id.anilovers.app.data.timeline.StoryOverlay
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.PillChip
+import id.anilovers.app.ui.components.StickerPickerDialog
+import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.theme.BrandPurple
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
@@ -65,6 +69,8 @@ fun StoryComposerScreen(
     val scope = rememberCoroutineScope()
     var picked by remember { mutableStateOf<Uri?>(null) }
     var caption by rememberSaveable { mutableStateOf("") }
+    var sticker by remember { mutableStateOf<Sticker?>(null) }
+    var showStickers by remember { mutableStateOf(false) }
     var posting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -75,12 +81,23 @@ fun StoryComposerScreen(
         }
     }
 
-    val canPost = (picked != null || caption.isNotBlank()) && !posting
+    val canPost = (picked != null || caption.isNotBlank() || sticker != null) && !posting
     val submit: () -> Unit = {
         posting = true
         error = null
         scope.launch {
             try {
+                val overlay = sticker?.let { chosen ->
+                    StoryOverlay(
+                        t = "sticker",
+                        x = 0.5,
+                        y = 0.5,
+                        s = 1.0,
+                        r = 0.0,
+                        stickerId = chosen.id,
+                        imageUrl = chosen.imageUrl,
+                    )
+                }
                 val imageUrl = picked?.let { uri ->
                     withContext(Dispatchers.IO) {
                         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -94,6 +111,7 @@ fun StoryComposerScreen(
                     url = imageUrl,
                     caption = caption.trim().ifBlank { null },
                     bg = if (imageUrl == null) "#3A2F6B" else null,
+                    overlays = overlay?.let { listOf(it) },
                 )
                 posting = false
                 onPosted()
@@ -190,6 +208,23 @@ fun StoryComposerScreen(
                     )
                 }
             }
+            sticker?.let { chosen ->
+                val preview = absoluteUrl(chosen.imageUrl)
+                if (preview != null) {
+                    AsyncImage(
+                        model = preview,
+                        contentDescription = chosen.name.ifBlank { "Stiker" },
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(110.dp),
+                    )
+                } else {
+                    Text(
+                        text = chosen.name.ifBlank { "Stiker" },
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -218,12 +253,20 @@ fun StoryComposerScreen(
             ),
         )
 
-        if (picked != null) {
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (sticker != null) {
+                PillChip(text = "Hapus stiker", onClick = { sticker = null })
+            }
+            PillChip(
+                text = if (sticker == null) "Stiker" else "Ganti stiker",
+                onClick = { showStickers = true },
+            )
+            if (picked != null) {
                 PillChip(text = "Ganti foto", onClick = { picker.launch("image/*") })
             }
         }
@@ -238,5 +281,15 @@ fun StoryComposerScreen(
         }
 
         Spacer(Modifier.height(14.dp))
+    }
+
+    if (showStickers) {
+        StickerPickerDialog(
+            onDismiss = { showStickers = false },
+            onPick = { chosen ->
+                sticker = chosen
+                showStickers = false
+            },
+        )
     }
 }
