@@ -47,9 +47,11 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,6 +75,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.data.giveaways.GiveawayConfig
+import id.anilovers.app.data.giveaways.GiveawayCreateRequest
+import id.anilovers.app.data.giveaways.GiveawayInfo
 import id.anilovers.app.data.stickers.Sticker
 import id.anilovers.app.data.timeline.StoryBar
 import id.anilovers.app.data.timeline.TimelinePoll
@@ -83,12 +88,15 @@ import id.anilovers.app.ui.components.CoverBox
 import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.GiveawayCard
+import id.anilovers.app.ui.components.GiveawayConfigDialog
+import id.anilovers.app.ui.components.GiveawayPayDialog
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.PillChip
 import id.anilovers.app.ui.components.StickerPickerDialog
 import id.anilovers.app.ui.components.StoryRow
 import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.components.formatRelative
+import id.anilovers.app.ui.components.giveawayRupiah
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
 import id.anilovers.app.ui.theme.BrandTeal
@@ -407,8 +415,13 @@ fun TimelineScreen(
             avatar = state.myAvatar,
             allowPoll = true,
             allowSticker = true,
+            allowGiveaway = true,
             onBack = { showComposer = false },
             onSubmit = { text, privacy, poll, stickerId, onDone -> viewModel.createPost(text, privacy, poll, stickerId, onDone) },
+            onGiveawayPaid = {
+                showComposer = false
+                viewModel.refresh()
+            },
         )
         return
     }
@@ -693,9 +706,13 @@ internal fun TimelineComposerScreen(
     allowPoll: Boolean = false,
     allowEmpty: Boolean = false,
     allowSticker: Boolean = false,
+    allowGiveaway: Boolean = false,
     onBack: () -> Unit,
     onSubmit: (text: String, privacy: String, poll: List<String>?, stickerId: Int?, onDone: (Result<Unit>) -> Unit) -> Unit,
+    onGiveawayPaid: () -> Unit = {},
 ) {
+    val app = LocalContext.current.applicationContext as AniLoversApp
+    val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf(initialText) }
     var privacy by rememberSaveable { mutableStateOf(initialPrivacy) }
     var busy by remember { mutableStateOf(false) }
@@ -704,6 +721,28 @@ internal fun TimelineComposerScreen(
     var pollOptions by remember { mutableStateOf(listOf("", "")) }
     var sticker by remember { mutableStateOf<Sticker?>(null) }
     var showStickers by remember { mutableStateOf(false) }
+    var giveawayOn by rememberSaveable { mutableStateOf(false) }
+    var giveawayConfig by remember { mutableStateOf<GiveawayConfig?>(null) }
+    var giveawayConfigFailed by remember { mutableStateOf(false) }
+    var giveawayConfigReload by remember { mutableStateOf(0) }
+    var giveawaySlots by rememberSaveable { mutableStateOf(1) }
+    var giveawayDays by rememberSaveable { mutableStateOf(1) }
+    var showGiveawayConfig by remember { mutableStateOf(false) }
+    var giveawayBusy by remember { mutableStateOf(false) }
+    var giveawayInvoice by remember { mutableStateOf<GiveawayInfo?>(null) }
+
+    LaunchedEffect(allowGiveaway, giveawayConfigReload) {
+        if (allowGiveaway && giveawayConfig == null) {
+            giveawayConfigFailed = false
+            runCatching { app.graph.giveawayRepository.config() }
+                .onSuccess { cfg ->
+                    giveawayConfig = cfg
+                    giveawaySlots = giveawaySlots.coerceIn(cfg.minSlots, cfg.maxSlots)
+                    giveawayDays = giveawayDays.coerceIn(cfg.minDays, cfg.maxDays)
+                }
+                .onFailure { giveawayConfigFailed = true }
+        }
+    }
 
     val filledOptions = pollOptions.map { it.trim() }.filter { it.isNotEmpty() }
     val pollProblem: String? = when {
@@ -713,7 +752,49 @@ internal fun TimelineComposerScreen(
         filledOptions.any { it.length > 100 } -> "Pilihan maksimal 100 huruf."
         else -> null
     }
-    val canPost = !busy && (allowEmpty || text.isNotBlank() || sticker != null) && pollProblem == null
+    val gCfg = giveawayConfig
+    val giveawayTotal = if (gCfg != null) (gCfg.pricePerUnit * giveawaySlots * giveawayDays * gCfg.costMultiplier).toInt() else 0
+    val giveawayIssue: String? = when {
+        !giveawayOn -> null
+        gCfg == null -> if (giveawayConfigFailed) "Pengaturan giveaway gagal dimuat." else "Memuat pengaturan giveaway..."
+        giveawayTotal < gCfg.minAmount -> "Minimal transaksi Rp ${giveawayRupiah(gCfg.minAmount)}."
+        else -> null
+    }
+    val canPost = !busy && !giveawayBusy && pollProblem == null && giveawayIssue == null &&
+        (if (giveawayOn) true else allowEmpty || text.isNotBlank() || sticker != null)
+
+    val submitPost: (() -> Unit)? = if (!canPost) null else {
+        {
+            if (giveawayOn) {
+                giveawayBusy = true
+                error = null
+                scope.launch {
+                    try {
+                        val invoice = app.graph.giveawayRepository.create(
+                            GiveawayCreateRequest(
+                                slots = giveawaySlots,
+                                days = giveawayDays,
+                                message = text.trim(),
+                                target = "timeline",
+                            ),
+                        )
+                        giveawayInvoice = invoice
+                    } catch (e: Exception) {
+                        error = giveawayComposerError(e)
+                    }
+                    giveawayBusy = false
+                }
+            } else {
+                busy = true
+                error = null
+                onSubmit(text, privacy, if (pollOn) filledOptions else null, sticker?.id) { result ->
+                    busy = false
+                    result.onSuccess { onBack() }
+                    result.onFailure { error = it.message ?: "Postingan belum terkirim." }
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -737,21 +818,9 @@ internal fun TimelineComposerScreen(
                 modifier = Modifier.weight(1f),
             )
             PillChip(
-                text = if (busy) "Mengirim..." else submitLabel,
+                text = if (busy || giveawayBusy) "Mengirim..." else if (giveawayOn) "Bayar" else submitLabel,
                 selected = canPost,
-                onClick = if (canPost) {
-                    {
-                        busy = true
-                        error = null
-                        onSubmit(text, privacy, if (pollOn) filledOptions else null, sticker?.id) { result ->
-                            busy = false
-                            result.onSuccess { onBack() }
-                            result.onFailure { error = it.message ?: "Postingan belum terkirim." }
-                        }
-                    }
-                } else {
-                    null
-                },
+                onClick = submitPost,
             )
         }
 
@@ -848,8 +917,12 @@ internal fun TimelineComposerScreen(
                     text = if (pollOn) "Polling aktif" else "Polling",
                     selected = pollOn,
                     onClick = {
-                        pollOn = !pollOn
-                        error = null
+                        if (!pollOn && giveawayOn) {
+                            error = "Giveaway tidak bisa digabung dengan polling."
+                        } else {
+                            pollOn = !pollOn
+                            error = null
+                        }
                     },
                 )
                 if (pollOn) {
@@ -916,24 +989,106 @@ internal fun TimelineComposerScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "Pilih penonton postingan ini",
-            style = MaterialTheme.typography.labelMedium,
-            color = TextMuted,
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillChip(
-                text = "Publik",
-                selected = privacy == "public",
-                onClick = { privacy = "public" },
+        if (allowGiveaway) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PillChip(
+                    text = if (giveawayOn) "Giveaway aktif" else "Giveaway",
+                    selected = giveawayOn,
+                    onClick = {
+                        if (giveawayOn) {
+                            giveawayOn = false
+                        } else {
+                            giveawayOn = true
+                            pollOn = false
+                            privacy = "public"
+                            error = null
+                        }
+                    },
+                )
+                if (giveawayOn) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Hapus giveaway",
+                        color = BrandPink,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                giveawayOn = false
+                                error = null
+                            }
+                            .padding(6.dp),
+                    )
+                }
+            }
+            if (giveawayOn) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Postingan giveaway selalu publik supaya semua orang bisa klaim.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                if (gCfg == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = giveawayIssue.orEmpty(),
+                            color = if (giveawayConfigFailed) MaterialTheme.colorScheme.error else TextMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (giveawayConfigFailed) {
+                            TextButton(onClick = { giveawayConfigReload++ }) { Text("Coba lagi") }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .padding(12.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Giveaway VIP ${giveawayDays} hari untuk ${giveawaySlots} orang",
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.5.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { showGiveawayConfig = true }) { Text("Atur") }
+                        }
+                        Text(
+                            text = "Total bayar Rp ${giveawayRupiah(giveawayTotal)} · dibayar QRIS setelah ketuk Bayar",
+                            color = TextMuted,
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (!giveawayOn) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "Pilih penonton postingan ini",
+                style = MaterialTheme.typography.labelMedium,
+                color = TextMuted,
             )
-            PillChip(
-                text = "Teman",
-                selected = privacy == "friends",
-                onClick = { privacy = "friends" },
-            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillChip(
+                    text = "Publik",
+                    selected = privacy == "public",
+                    onClick = { privacy = "public" },
+                )
+                PillChip(
+                    text = "Teman",
+                    selected = privacy == "friends",
+                    onClick = { privacy = "friends" },
+                )
+            }
         }
 
         val message = error
@@ -957,6 +1112,44 @@ internal fun TimelineComposerScreen(
                 error = null
             },
         )
+    }
+
+    if (showGiveawayConfig && gCfg != null) {
+        GiveawayConfigDialog(
+            config = gCfg,
+            slots = giveawaySlots,
+            days = giveawayDays,
+            onConfirm = { slots, days ->
+                giveawaySlots = slots
+                giveawayDays = days
+                showGiveawayConfig = false
+            },
+            onDismiss = { showGiveawayConfig = false },
+        )
+    }
+
+    giveawayInvoice?.let { invoice ->
+        GiveawayPayDialog(
+            giveaway = invoice,
+            onPaid = {
+                giveawayInvoice = null
+                onGiveawayPaid()
+            },
+            onDismiss = { giveawayInvoice = null },
+        )
+    }
+}
+
+private fun giveawayComposerError(e: Throwable?): String {
+    val code = e?.message.orEmpty()
+    return when (code) {
+        "GIVEAWAY_MIN_AMOUNT" -> "Total bayar masih di bawah minimal transaksi."
+        "GIVEAWAY_SLOTS_RANGE" -> "Jumlah orang di luar batas."
+        "GIVEAWAY_DAYS_RANGE" -> "Durasi VIP di luar batas."
+        "PAYMENT_GATEWAY_NOT_CONFIGURED" -> "Pembayaran QRIS belum dikonfigurasi di server."
+        "PAYMENT_GATEWAY_ERROR" -> "Gateway pembayaran sedang bermasalah. Coba lagi nanti."
+        "USER_BANNED" -> "Akunmu sedang diblokir."
+        else -> if (code.isBlank()) "Permintaan gagal. Coba lagi." else code
     }
 }
 

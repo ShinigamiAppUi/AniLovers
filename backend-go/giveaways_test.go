@@ -132,16 +132,22 @@ func TestGiveawayCreatePaidClaimFlow(t *testing.T) {
 		t.Fatalf("unexpected statuses: %s", rr.Body.String())
 	}
 
-	// Claimers list shows the user.
+	// Claimers list shows the user, days and avatar frame for the
+	// "Lihat siapa saja" sheet on the giveaway card.
+	if _, err := s.DB.Exec("UPDATE users SET avatar_frame='sakura' WHERE id=3"); err != nil {
+		t.Fatal(err)
+	}
 	rr = doReq(s, "GET", fmt.Sprintf("/giveaways/%d/claims", id), "", nil)
 	var claimers struct {
 		Data []struct {
-			UID  int    `json:"uid"`
-			Name string `json:"name"`
+			UID         int    `json:"uid"`
+			Name        string `json:"name"`
+			Days        int    `json:"days"`
+			AvatarFrame string `json:"avatar_frame"`
 		} `json:"data"`
 	}
 	_ = json.Unmarshal(rr.Body.Bytes(), &claimers)
-	if len(claimers.Data) != 1 || claimers.Data[0].UID != 3 || claimers.Data[0].Name != "Claimer" {
+	if len(claimers.Data) != 1 || claimers.Data[0].UID != 3 || claimers.Data[0].Name != "Claimer" || claimers.Data[0].Days != 3 || claimers.Data[0].AvatarFrame != "sakura" {
 		t.Fatalf("unexpected claimers: %s", rr.Body.String())
 	}
 

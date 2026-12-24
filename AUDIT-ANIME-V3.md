@@ -1266,3 +1266,64 @@ Aplikasi Kotlin (`android-kotlin/`):
 
 Yang belum: highlight di profil sendiri belum ditampilkan di `ProfilScreen`
 (masih lewat Arsip Story), dan UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 24 Desember 2026: Giveaway dari composer Timeline dan daftar pengklaim
+
+Sumber kontrak: `flutter-app/src/pages/timeline/timeline_composer_page.dart`
+(`_editGiveaway`, `_submitGiveaway`, `ComposerGiveawayCard`),
+`widgets/timeline/post_giveaway.dart` (`showGiveawayConfigSheet`,
+`showGiveawayClaimersSheet`, `TimelineGiveawayCard`), dan
+`widgets/chat/giveaway_card.dart`.
+
+Audit aplikasi asli:
+
+- Composer Timeline punya chip Giveaway. Saat aktif, composer menampilkan kartu
+  `ComposerGiveawayCard` berisi ringkasan slot, hari, dan total bayar, dengan
+  tombol ubah (membuka lembar `Giveaway VIP`) dan hapus giveaway.
+- Giveaway tidak bisa digabung dengan polling ("Giveaway tidak bisa digabung
+  dengan polling.") dan postingannya selalu publik ("Postingan giveaway selalu
+  publik supaya semua orang bisa klaim."). Tombol kirim berlabel "Bayar".
+- Setelah `POST giveaways` dengan `target: timeline`, aplikasi menampilkan lembar
+  QRIS dan memeriksa status invoice sampai dibayar. Kartu giveaway baru tayang
+  di Timeline setelah webhook Tripay menerima pembayaran.
+- `TimelineGiveawayCard` punya tautan "Lihat siapa saja"; kartu chat punya tautan
+  "Lihat". Tautan membuka lembar pengklaim dari `GET giveaways/{id}/claims`:
+  avatar, nama, label "Sudah klaim (<hari> hari)", waktu klaim, atau teks
+  "Belum ada yang klaim." bila masih kosong.
+
+Perubahan backend `backend-go/`:
+
+- Tidak ada route baru. `POST /giveaways` sudah menerima `target: timeline`,
+  `GET giveaways/{id}/claims` sudah mengirim `uid, name, photo, avatar_frame,
+  days, created_at`, dan webhook Tripay sudah menerbitkan kartu giveaway di
+  Timeline setelah pembayaran.
+- Tes `giveaways_test.go` diperluas: daftar pengklaim kini diperiksa membawa
+  `days` dan `avatar_frame` (border avatar untuk lembar pengklaim).
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `ui/components/GiveawayCard.kt`:
+  - Tautan "Lihat siapa saja" di kartu giveaway (Timeline dan Obrolan Publik).
+  - `GiveawayClaimersDialog`: memuat daftar pengklaim dengan avatar + border,
+    jumlah hari, tanggal klaim, keadaan memuat, galat dengan "Coba lagi", dan
+    teks "Belum ada yang klaim." bila kosong.
+  - `GiveawayConfigDialog`: pemilih jumlah orang dan hari per orang, total bayar,
+    peringatan minimal transaksi, dan catatan postingan selalu publik.
+  - `GiveawayPayDialog`: gambar QRIS, total, durasi, status, dan polling tiap
+    2,5 detik lewat `GET giveaways/{id}` sampai aktif/kedaluwarsa/gagal.
+  - Helper `giveawayRupiah` untuk format rupiah.
+- `ui/screens/TimelineScreen.kt`:
+  - `TimelineComposerScreen` mendapat parameter `allowGiveaway` dan
+    `onGiveawayPaid`. Chip Giveaway memuat `GET giveaways/config`, menampilkan
+    kartu ringkasan, membuka `GiveawayConfigDialog`, dan mengganti label kirim
+    menjadi "Bayar". Giveaway mematikan polling dan mengunci privasi ke publik.
+  - Saat dibuat, composer memanggil `POST giveaways` dengan `target: timeline`
+    dan membuka `GiveawayPayDialog`. Setelah pembayaran aktif, composer ditutup
+    dan Timeline dimuat ulang agar kartu giveaway langsung terlihat.
+  - Galat gateway, batas slot/hari, nominal minimal, dan akun diblokir diberi
+    pesan Indonesia.
+
+Yang belum: unggah foto/video dari composer timeline belum ada di aplikasi
+Kotlin, sehingga giveaway Timeline hanya memakai teks caption sebagai pesan;
+lembar pengklaim belum dibuka dari layar Giveaway VIP (hanya dari kartu); UI
+belum dicoba di perangkat atau emulator.
