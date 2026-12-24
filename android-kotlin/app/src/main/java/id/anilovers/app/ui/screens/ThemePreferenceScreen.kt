@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
+import id.anilovers.app.data.customize.ActiveChatTheme
 import id.anilovers.app.data.customize.ThemePreference
 import id.anilovers.app.data.customize.ThemePurchase
 import id.anilovers.app.data.customize.customizeError
@@ -78,6 +79,7 @@ fun ThemePreferenceScreen(onBack: () -> Unit) {
                 val list = app.graph.customizeRepository.themes("chat")
                 themes = list
                 active = list.firstOrNull { it.equipped }?.themeKey.orEmpty()
+                ActiveChatTheme.update(active)
                 error = null
             } catch (e: Exception) {
                 error = customizeError(e, "Gagal memuat tema.")
@@ -91,6 +93,7 @@ fun ThemePreferenceScreen(onBack: () -> Unit) {
             runCatching { app.graph.customizeRepository.themes("chat") }.getOrNull()?.let { list ->
                 themes = list
                 active = list.firstOrNull { it.equipped }?.themeKey.orEmpty()
+                ActiveChatTheme.update(active)
             }
         }
     }
@@ -223,6 +226,7 @@ fun ThemePreferenceScreen(onBack: () -> Unit) {
                                     if (theme.themeKey == "original") return@Button
                                     act(theme.themeKey, "Gagal memakai tema.") {
                                         app.graph.customizeRepository.clearActiveTheme("chat")
+                                        ActiveChatTheme.update("")
                                         message = "Tema \"Original\" dipakai untuk chat kamu."
                                     }
                                 },
@@ -235,6 +239,7 @@ fun ThemePreferenceScreen(onBack: () -> Unit) {
                                 onClick = {
                                     act(theme.themeKey, "Gagal memakai tema.") {
                                         app.graph.customizeRepository.setActiveTheme(theme.themeKey, "chat")
+                                        ActiveChatTheme.update(theme.themeKey)
                                         message = "Tema \"${theme.label}\" dipakai untuk chat kamu."
                                     }
                                 },

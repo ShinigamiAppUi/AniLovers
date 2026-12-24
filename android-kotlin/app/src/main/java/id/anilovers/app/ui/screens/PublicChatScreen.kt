@@ -1,6 +1,7 @@
 package id.anilovers.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,14 +56,17 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.data.customize.ActiveChatTheme
 import id.anilovers.app.data.discover.PublicChat
 import id.anilovers.app.data.moderation.moderationWriteError
 import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.components.ChatBubbleStyle
 import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.StickerPickerDialog
 import id.anilovers.app.ui.components.absoluteUrl
+import id.anilovers.app.ui.components.chatThemeStyle
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
 import kotlinx.coroutines.launch
@@ -75,6 +79,7 @@ data class PublicChatUiState(
     val error: String? = null,
     val channel: Int = 1,
     val messages: List<PublicChat> = emptyList(),
+    val myUid: Int = 0,
     val sending: Boolean = false,
     val sendError: String? = null,
 )
@@ -91,10 +96,12 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
     fun load(channel: Int) {
         state = state.copy(loading = true, error = null, channel = channel, sendError = null)
         viewModelScope.launch {
+            ActiveChatTheme.refresh(graph.customizeRepository)
+            val myUid = graph.tokenStore.currentUid() ?: 0
             state = try {
-                state.copy(loading = false, messages = graph.discoverRepository.publicChats(channel))
+                state.copy(loading = false, myUid = myUid, messages = graph.discoverRepository.publicChats(channel))
             } catch (e: Exception) {
-                state.copy(loading = false, error = e.message ?: "Gagal memuat obrolan.")
+                state.copy(loading = false, myUid = myUid, error = e.message ?: "Gagal memuat obrolan.")
             }
         }
     }
@@ -242,7 +249,11 @@ fun PublicChatScreen(onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(state.messages, key = { it.id }) { message ->
-                        ChatBubble(message)
+                        ChatBubble(
+                            message = message,
+                            mine = state.myUid != 0 && message.uid == state.myUid,
+                            style = chatThemeStyle(ActiveChatTheme.key),
+                        )
                     }
                 }
             }
@@ -337,7 +348,7 @@ fun PublicChatScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ChatBubble(message: PublicChat) {
+private fun ChatBubble(message: PublicChat, mine: Boolean, style: ChatBubbleStyle?) {
     val nameColor = remember(message.id) {
         val palette = listOf(
             Color(0xFFFF9ED2),
@@ -406,15 +417,31 @@ private fun ChatBubble(message: PublicChat) {
                     }
                     if (message.pesan.isNotBlank() || sticker == null) {
                         if (sticker != null) Spacer(Modifier.height(4.dp))
+                        val themed = mine && style != null
+                        val bubbleShape = if (themed && style != null)
+                            RoundedCornerShape(4.dp, style.radius, style.radius, style.radius)
+                        else RoundedCornerShape(4.dp, 14.dp, 14.dp, 14.dp)
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp, 14.dp, 14.dp, 14.dp))
-                                .background(Color.White.copy(alpha = 0.07f))
+                                .clip(bubbleShape)
+                                .then(
+                                    if (themed && style != null) {
+                                        Modifier
+                                            .then(
+                                                if (style.borderColor != null && style.borderWidth > 0.dp)
+                                                    Modifier.border(style.borderWidth, style.borderColor, bubbleShape)
+                                                else Modifier,
+                                            )
+                                            .background(Brush.linearGradient(style.colors))
+                                    } else {
+                                        Modifier.background(Color.White.copy(alpha = 0.07f))
+                                    },
+                                )
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         ) {
                             Text(
                                 text = message.pesan.ifBlank { "(media)" },
-                                color = TextPrimary,
+                                color = if (themed && style != null) style.textColor else TextPrimary,
                                 fontSize = 12.5.sp,
                                 lineHeight = 17.sp,
                             )

@@ -299,6 +299,17 @@ func TestProfileCustomizationFlow(t *testing.T) {
 	if activeResp.Data.ThemeKey != "sakura" {
 		t.Fatalf("theme not active: %s", rr.Body.String())
 	}
+	// GET users/profile carries the active chat theme for the app restore path.
+	rr = doReq(s, "GET", "/users/profile", "", me)
+	var profileThemeResp struct {
+		Data struct {
+			ThemePreferences map[string]string `json:"theme_preferences"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &profileThemeResp)
+	if profileThemeResp.Data.ThemePreferences["chat"] != "sakura" {
+		t.Fatalf("profile theme_preferences.chat = %q, want sakura: %s", profileThemeResp.Data.ThemePreferences["chat"], rr.Body.String())
+	}
 	// Limited theme can be claimed.
 	rr = doReq(s, "POST", "/theme-preferences/aurora_dream/claim", "", me)
 	if rr.Code != http.StatusOK {

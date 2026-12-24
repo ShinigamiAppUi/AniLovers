@@ -1,6 +1,7 @@
 package id.anilovers.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -54,9 +56,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.data.customize.ActiveChatTheme
 import id.anilovers.app.data.messages.DmMessage
 import id.anilovers.app.data.messages.MessageThread
 import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.components.chatThemeStyle
 import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
@@ -309,6 +313,7 @@ class ChatViewModel(private val graph: AppGraph, private val peerId: Int) : View
     fun load() {
         viewModelScope.launch {
             val myUid = graph.tokenStore.currentUid() ?: 0
+            ActiveChatTheme.refresh(graph.customizeRepository)
             state = try {
                 ChatUiState(
                     loading = false,
@@ -370,6 +375,7 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
     var draft by rememberSaveable { mutableStateOf("") }
     var showStickers by remember { mutableStateOf(false) }
     val myId = state.myUid
+    val bubbleStyle = chatThemeStyle(ActiveChatTheme.key)
     val peerMessage = state.messages.firstOrNull { it.senderUid != 0 && it.senderUid != myId }
 
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
@@ -419,6 +425,10 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                 items(state.messages) { message ->
                     val mine = myId != 0 && message.senderUid == myId
                     val sticker = absoluteUrl(message.stickerUrl)
+                    val stickerOnly = sticker != null && message.message.isBlank()
+                    val themed = mine && bubbleStyle != null && !stickerOnly
+                    val shape = RoundedCornerShape(if (themed) bubbleStyle?.radius ?: 16.dp else 16.dp)
+                    val textColor = if (themed) bubbleStyle?.textColor ?: Color.White else Color.White
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -426,11 +436,20 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth(0.78f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    if (sticker != null && message.message.isBlank()) Color.Transparent
-                                    else if (mine) MaterialTheme.colorScheme.primary
-                                    else Color.White.copy(alpha = 0.08f),
+                                .clip(shape)
+                                .then(
+                                    when {
+                                        themed && bubbleStyle != null -> Modifier
+                                            .then(
+                                                if (bubbleStyle.borderColor != null && bubbleStyle.borderWidth > 0.dp)
+                                                    Modifier.border(bubbleStyle.borderWidth, bubbleStyle.borderColor, shape)
+                                                else Modifier,
+                                            )
+                                            .background(Brush.linearGradient(bubbleStyle.colors))
+                                        stickerOnly -> Modifier.background(Color.Transparent)
+                                        mine -> Modifier.background(MaterialTheme.colorScheme.primary)
+                                        else -> Modifier.background(Color.White.copy(alpha = 0.08f))
+                                    },
                                 )
                                 .padding(horizontal = 12.dp, vertical = 9.dp),
                         ) {
@@ -446,20 +465,24 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                                 Text(
                                     text = message.message,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White,
+                                    color = textColor,
                                 )
                             } else if (sticker == null) {
                                 Text(
                                     text = "Media",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White,
+                                    color = textColor,
                                 )
                             }
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 text = formatRelative(message.createdAt),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (sticker != null && message.message.isBlank()) TextMuted else Color.White.copy(alpha = 0.6f),
+                                color = when {
+                                    stickerOnly -> TextMuted
+                                    themed -> textColor.copy(alpha = 0.7f)
+                                    else -> Color.White.copy(alpha = 0.6f)
+                                },
                             )
                         }
                     }

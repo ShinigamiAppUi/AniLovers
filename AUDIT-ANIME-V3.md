@@ -1085,3 +1085,49 @@ Yang belum: layar Voice Room belum punya tombol kirim gift, jadi pengiriman
 gift saat ini baru lewat route backend (belum ada pemicu UI). Pencairan belum
 terhubung ke payout otomatis; moderator menandai `paid`/`rejected` lewat route.
 UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 24 Desember 2026: Tema chat aktif di gelembung Pesan dan Obrolan Publik
+
+Sumber kontrak: `flutter-app/src/services/active_theme_store.dart`,
+`theme_preference_service.dart`, `models/theme_preference.dart`,
+`pages/home/global_chat_page.dart`, `pages/home/screen_support/chat/bubble_catalog_page.dart`,
+dan `services/profile_service.dart`.
+
+Audit aplikasi asli:
+
+- `ActiveThemeStore.load()` membaca `active_chat_theme_key` dari penyimpanan lokal
+  milik pengguna aktif, lalu `refreshFromServer()` memanggil `profileV2()` dan membaca
+  `profile.theme_preferences['chat']` sebagai kunci tema aktif.
+- `global_chat_page.dart` mendengarkan `ActiveThemeStore.notifier` dan memakai tema
+  aktif untuk gelembung chat.
+- Katalog aplikasi asli punya puluhan kunci tema (sakura, galaxy, cyberpunk, comic,
+  lo_fi, y2k, crystal, aurora_dream, christmas, dan tema animasi lain). Backend Go
+  menyediakan 10 tema awal dengan kunci yang sama.
+
+Perubahan backend `backend-go/`:
+
+| Route / perilaku | Perubahan |
+|---|---|
+| `GET users/profile` | Menambah `theme_preferences: {"chat": "<kunci tema aktif>"}` (kosong bila belum ada). Ini jalur yang dipakai aplikasi asli untuk memulihkan tema aktif setelah login. |
+
+Tes `customize_test.go` (`TestProfileCustomizationFlow`) memeriksa bahwa setelah tema
+`chat` dipasang, `GET users/profile` mengembalikan `theme_preferences.chat = "sakura"`.
+
+Aplikasi Kotlin (`android-kotlin/`):
+
+- `data/customize/ActiveChatTheme.kt`: penyimpan tema aktif di memori, dibaca dari
+  `GET users/theme-preferences?type=chat`, diperbarui langsung oleh `ThemePreferenceScreen`.
+- `ui/components/ChatTheme.kt`: gaya gelembung per kunci tema (gradasi, border, warna
+  teks, sudut). Tema awal memakai tampilan bawaan; kunci yang tidak dikenal memakai
+  gradasi ungu bawaan.
+- `PesanScreen` (chat DM): gelembung pesan sendiri memakai tema aktif; gelembung lawan
+  bicara dan stiker saja tidak berubah.
+- `PublicChatScreen` (Obrolan Publik): model `PublicChat` membaca `uid`; gelembung pesan
+  sendiri memakai tema aktif, pesan pengguna lain tidak berubah.
+- `ThemePreferenceScreen`: memuat tema aktif ke penyimpan saat layar dibuka dan
+  memperbaruinya setelah "Pakai" atau "Kembali ke bawaan".
+
+Yang belum: animasi partikel tema (petals, aurora, salju, kembang api) tidak ditiru;
+tema hanya diwujudkan sebagai gradasi, border, warna teks, dan sudut. Tema aktif belum
+dipakai di komponen lain (komentar, timeline, voice room). UI belum dicoba di perangkat
+atau emulator; build Android diverifikasi lewat GitHub Actions.

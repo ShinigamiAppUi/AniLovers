@@ -245,6 +245,13 @@ func registerCore(s *Server) {
 		}
 		u["name_change_cooldown_days"] = cooldown
 		u["name_change_next_at"] = nextAt
+		chatTheme := ""
+		if tr, ok := s.queryOne("SELECT theme_key FROM user_theme_preferences WHERE user_id=? AND type='chat'", me); ok {
+			chatTheme = toStr(tr["theme_key"])
+		}
+		// The original app reads profile.theme_preferences.chat to restore the
+		// active chat theme after login (ActiveThemeStore.refreshFromServer).
+		u["theme_preferences"] = Row{"chat": chatTheme}
 		s.ok(w, Row{"data": u, "user": u, "profile": u})
 	}))
 

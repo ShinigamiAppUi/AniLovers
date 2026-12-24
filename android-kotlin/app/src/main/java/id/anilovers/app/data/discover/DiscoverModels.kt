@@ -239,6 +239,7 @@ data class CreateVoiceRoomResponse(
 @Serializable
 data class PublicChat(
     val id: Int = 0,
+    val uid: Int = 0,
     val nama: String = "",
     val pesan: String = "",
     @SerialName("sticker_id") val stickerId: Int? = null,
