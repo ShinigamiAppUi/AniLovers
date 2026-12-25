@@ -316,15 +316,17 @@ fun EditProfileScreen(onBack: () -> Unit) {
                         title = "Pilih lagu",
                         subtitle = "Untuk profilmu",
                         currentTrackId = musicState?.music?.trackId ?: 0,
+                        trim = true,
+                        confirmLabel = "Pasang di profil",
                         onDismiss = { musicPickerOpen = false },
-                        onPick = { track ->
+                        onPick = { track, startMs, durMs ->
                             if (musicBusy || track.id <= 0) return@MusicPickerSheet
                             musicBusy = true
                             musicError = null
                             musicMessage = null
                             scope.launch {
                                 try {
-                                    musicState = app.graph.profileExtrasRepository.setMusic(track.id)
+                                    musicState = app.graph.profileExtrasRepository.setMusic(track.id, startMs, durMs)
                                     musicMessage = "Lagu profil terpasang."
                                     musicPickerOpen = false
                                 } catch (e: Exception) {

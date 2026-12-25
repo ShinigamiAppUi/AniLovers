@@ -780,7 +780,7 @@ private fun MusicOverlayDialog(onDismiss: () -> Unit, onAdd: (MusicTrack) -> Uni
         title = "Pilih lagu",
         subtitle = "Untuk story-mu",
         onDismiss = onDismiss,
-        onPick = onAdd,
+        onPick = { track, _, _ -> onAdd(track) },
     )
 }
 

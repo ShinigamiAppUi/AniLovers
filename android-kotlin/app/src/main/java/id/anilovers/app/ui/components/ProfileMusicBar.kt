@@ -3,6 +3,8 @@ package id.anilovers.app.ui.components
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -80,6 +82,10 @@ class ProfileMusicController {
     private var muted = false
     private var userPaused = false
     private var backgroundPaused = false
+    private val handler = Handler(Looper.getMainLooper())
+    private var ticker: Runnable? = null
+    private var segmentStart = 0
+    private var segmentEnd = 0
 
     var prepared by mutableStateOf(false)
         private set
@@ -88,13 +94,19 @@ class ProfileMusicController {
     var failed by mutableStateOf(false)
         private set
 
-    fun load(url: String) {
+    /**
+     * Loads [url]. When [durMs] > 0 only the part [startMs]..startMs+durMs is
+     * played and looped, like the original profile music segment.
+     */
+    fun load(url: String, startMs: Int = 0, durMs: Int = 0) {
         releasePlayer()
         prepared = false
         playing = false
         failed = false
         userPaused = false
         backgroundPaused = false
+        segmentStart = startMs.coerceAtLeast(0)
+        segmentEnd = if (durMs > 0) segmentStart + durMs else 0
         if (url.isBlank()) {
             failed = true
             return
@@ -109,12 +121,18 @@ class ProfileMusicController {
                     .build(),
             )
             mp.setDataSource(url)
-            mp.isLooping = true
+            mp.isLooping = segmentEnd <= segmentStart
             applyVolume(mp)
             mp.setOnPreparedListener { p ->
                 if (player !== p) return@setOnPreparedListener
                 prepared = true
-                if (!userPaused) startPlayer(p)
+                if (segmentEnd > segmentStart) {
+                    runCatching { p.seekTo(segmentStart) }
+                }
+                if (!userPaused) {
+                    startPlayer(p)
+                    startTicker()
+                }
             }
             mp.setOnErrorListener { p, _, _ ->
                 if (player === p) {
@@ -140,7 +158,12 @@ class ProfileMusicController {
             playing = false
             userPaused = true
         } else {
+            if (segmentEnd > segmentStart) {
+                val pos = runCatching { p.currentPosition }.getOrDefault(segmentStart)
+                if (pos < segmentStart || pos >= segmentEnd) runCatching { p.seekTo(segmentStart) }
+            }
             startPlayer(p)
+            startTicker()
             userPaused = false
             backgroundPaused = false
         }
@@ -162,7 +185,10 @@ class ProfileMusicController {
 
     fun onForeground() {
         val p = player
-        if (p != null && prepared && backgroundPaused && !userPaused) startPlayer(p)
+        if (p != null && prepared && backgroundPaused && !userPaused) {
+            startPlayer(p)
+            startTicker()
+        }
         backgroundPaused = false
     }
 
@@ -178,12 +204,39 @@ class ProfileMusicController {
         backgroundPaused = false
     }
 
+    /** Keeps a segment selection inside [segmentStart]..[segmentEnd]. */
+    private fun startTicker() {
+        stopTicker()
+        if (segmentEnd <= segmentStart) return
+        val runnable = object : Runnable {
+            override fun run() {
+                val p = player ?: return
+                if (playing) {
+                    val pos = runCatching { p.currentPosition }.getOrDefault(segmentStart)
+                    if (pos >= segmentEnd || pos < segmentStart) {
+                        val ok = runCatching { p.seekTo(segmentStart) }.isSuccess
+                        if (ok) runCatching { p.start() }
+                    }
+                }
+                handler.postDelayed(this, 80)
+            }
+        }
+        ticker = runnable
+        handler.postDelayed(runnable, 80)
+    }
+
+    private fun stopTicker() {
+        ticker?.let { handler.removeCallbacks(it) }
+        ticker = null
+    }
+
     private fun applyVolume(p: MediaPlayer) {
         val volume = if (muted) 0f else 1f
         runCatching { p.setVolume(volume, volume) }
     }
 
     private fun releasePlayer() {
+        stopTicker()
         val p = player
         player = null
         if (p != null) runCatching { p.release() }
@@ -216,10 +269,10 @@ fun ProfileMusicBar(
     val url = remember(music?.url) { music?.url?.let { absoluteUrl(it) ?: it } }
     val active = controller.playing && !muted && music != null
 
-    LaunchedEffect(music?.trackId, url) {
+    LaunchedEffect(music?.trackId, url, music?.startMs, music?.durMs) {
         controller.setMuted(muted)
         if (music != null && !url.isNullOrBlank()) {
-            controller.load(url)
+            controller.load(url, music.startMs, music.durMs)
         } else {
             controller.release()
         }
@@ -358,13 +411,15 @@ fun ProfileMusicBar(
             title = "Pilih lagu",
             subtitle = "Untuk profilmu",
             currentTrackId = music?.trackId ?: 0,
+            trim = true,
+            confirmLabel = "Pasang di profil",
             onDismiss = { pickerOpen = false },
-            onPick = { track ->
+            onPick = { track, startMs, durMs ->
                 if (busy || track.id <= 0) return@MusicPickerSheet
                 busy = true
                 scope.launch {
                     try {
-                        val fresh = app.graph.profileExtrasRepository.setMusic(track.id)
+                        val fresh = app.graph.profileExtrasRepository.setMusic(track.id, startMs, durMs)
                         onMusicChanged(fresh)
                         pickerOpen = false
                         Toast.makeText(app, "Lagu profil terpasang.", Toast.LENGTH_SHORT).show()

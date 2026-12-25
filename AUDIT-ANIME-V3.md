@@ -2676,3 +2676,43 @@ yang membuka `MusicPickerSheet`, bukan daftar 12 lagu tanpa pencarian.
 `go test ./... -count=1` lulus. Build `:app:assembleDebug` berhasil. UI (bottom
 sheet menu, pencarian musik, pil tambah lagu) belum dicoba di perangkat atau
 emulator.
+
+### Pembaruan 25 Desember 2026: Potongan lagu profil (start_ms/dur_ms)
+
+Sumber kontrak di aplikasi asli: `flutter-app/src/widgets/story/story_music.dart`
+(`_openTrim`, `_defaultDur`, `_trimView`, `_durOptions`, `_WavePainter`) dan
+`flutter-app/src/services/profile_music_service.dart` (`set` mengirim `track_id`,
+`start_ms`, `dur_ms`).
+
+Audit aplikasi asli:
+
+- Setelah lagu dipilih, pemilih masuk ke tampilan Pilih bagian lagu. Durasi awal
+= min(15 detik, durasi lagu) (`_defaultDur`), dan posisi awal = 30% durasi lagu
+di-clamp ke 0..(durasi - durasi pilihan) (`_openTrim`).
+- Pilihan durasi: 30, 60, dan 120 detik, disaring agar tidak melebihi durasi lagu
+(`_durOptions`). Tampilan punya gelombang (`_WavePainter`) dengan jendela
+terpilih yang digeser horizontal, petunjuk Geser untuk memilih, jam mulai dan
+selesai, tombol Lagu lain, serta tombol Pasang di profil.
+- Saat memilih bagian, lagu contoh diputar (`_playPick`). Backend Go sudah
+menyimpan dan mengembalikan `start_ms`/`dur_ms` di `profile-music`; tes
+`TestProfileCoverMusicAndUtm` sudah memeriksa keduanya, jadi tidak ada perubahan
+backend.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `ProfileMusicController`: `load(url, startMs, durMs)` memulai dari `startMs`,
+memutar hanya sampai `startMs + durMs`, lalu kembali ke `startMs` (ticker 80 ms).
+Tanpa `durMs`, perilaku loop penuh tetap seperti sebelumnya.
+- `MusicPickerSheet`: parameter `trim`, `confirmLabel`, dan callback
+`onPick(track, startMs, durMs)`. Bila `trim` true, memilih lagu membuka tampilan
+Pilih bagian lagu: pratinjau putar/jeda, jam mulai-selesai, gelombang dengan
+jendela yang digeser, chip durasi 15/30/60/120 detik (disaring sesuai durasi
+lagu), tombol Lagu lain dan Pasang di profil. Lagi yang sedang terpasang tetap
+bisa diketuk untuk mengubah potongannya. Lagu story tetap langsung terpakai.
+- `ProfileMusicBar`: memuat controller dengan `music.startMs`/`music.durMs` dan
+mengirim `setMusic(track.id, startMs, durMs)`. `EditProfileScreen` juga memakai
+pemilih dengan potongan yang sama.
+
+`go test ./... -count=1` lulus. Build `:app:assembleDebug` berhasil. UI (geser
+jendela, pratinjau, pemutaran potongan di pil) belum dicoba di perangkat atau
+emulator.

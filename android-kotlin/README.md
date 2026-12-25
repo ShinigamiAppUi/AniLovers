@@ -152,7 +152,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Jadwal | `GET series/schedule` (7 hari, WIB) |
 | Koleksi | `GET pins`, `GET users/series-subscriptions` |
 | Profil publik | `GET users/{id}` |
-| Lagu profil | `GET profile-music/{id}`, `PUT/DELETE profile-music`, `GET timeline/music/tracks`, `GET timeline/music/search?q=` (diputar dengan MediaPlayer, autoplay + loop; pemilik punya pil "Tambah lagu profil", menu bottom sheet Ganti/Hapus lagu, dan pemilih musik bottom sheet dengan pencarian "Judul lagu, anime, atau penyanyi") |
+| Lagu profil | `GET profile-music/{id}`, `PUT/DELETE profile-music`, `GET timeline/music/tracks`, `GET timeline/music/search?q=` (diputar dengan MediaPlayer, autoplay + loop; pemilik punya pil "Tambah lagu profil", menu bottom sheet Ganti/Hapus lagu, dan pemilih musik bottom sheet dengan pencarian "Judul lagu, anime, atau penyanyi", lalu geser untuk memilih potongan lagu (start_ms/dur_ms, durasi 15/30/60/120 detik); pil hanya memutar potongan itu) |
 | Komentar | `GET komentar`, `POST komentar`, `POST komentar/{id}/react` |
 | Pesan / teman | `GET messages`, `GET friends`, `GET search/users` (tambah teman) |
 | Tema chat | `GET theme-preferences?type=chat`, `GET/PUT/DELETE users/theme-preferences`; gelembung memakai tema pengirim dari `theme_preferences.chat` di DM, obrolan publik, komentar episode/timeline, kartu timeline, dan obrolan voice. Partikel khusus per tema (Natal, Merdeka, Eid, roket, api, gunung, dll.), jeda saat daftar digulir, dan mode hemat gerak (sakelar di layar tema + skala animasi sistem) |
