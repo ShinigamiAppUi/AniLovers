@@ -64,6 +64,7 @@ import id.anilovers.app.data.timeline.StoryOverlay
 import id.anilovers.app.data.timeline.StoryStroke
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.CircleIcon
+import id.anilovers.app.ui.components.MusicPickerSheet
 import id.anilovers.app.ui.components.PillChip
 import id.anilovers.app.ui.components.StickerPickerDialog
 import id.anilovers.app.ui.components.StoryOverlayLayer
@@ -775,40 +776,11 @@ private fun MentionOverlayDialog(onDismiss: () -> Unit, onAdd: (SearchUserItem) 
 
 @Composable
 private fun MusicOverlayDialog(onDismiss: () -> Unit, onAdd: (MusicTrack) -> Unit) {
-    val graph = (LocalContext.current.applicationContext as AniLoversApp).graph
-    var tracks by remember { mutableStateOf<List<MusicTrack>>(emptyList()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        runCatching { graph.profileExtrasRepository.musicTracks() }
-            .onSuccess { tracks = it }
-            .onFailure { error = it.message ?: "Lagu gagal dimuat." }
-        loading = false
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } },
-        title = { Text("Musik story") },
-        text = {
-            Column {
-                when {
-                    loading -> Text("Memuat lagu...", color = TextMuted)
-                    error != null && tracks.isEmpty() -> Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
-                    tracks.isEmpty() -> Text("Belum ada lagu.", color = TextMuted)
-                    else -> tracks.take(12).forEach { track ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onAdd(track) }
-                                .padding(vertical = 6.dp),
-                        ) {
-                            Text(track.title.ifBlank { "Tanpa judul" }, color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
-                            Text(track.artist.ifBlank { "Tanpa artis" }, color = TextMuted, style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-            }
-        },
+    MusicPickerSheet(
+        title = "Pilih lagu",
+        subtitle = "Untuk story-mu",
+        onDismiss = onDismiss,
+        onPick = onAdd,
     )
 }
 

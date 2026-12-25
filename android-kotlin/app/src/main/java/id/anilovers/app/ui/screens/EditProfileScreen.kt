@@ -37,7 +37,6 @@ import androidx.compose.ui.platform.LocalContext
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.data.customize.SocialMedia
 import id.anilovers.app.data.customize.customizeError
-import id.anilovers.app.data.profile.MusicTrack
 import id.anilovers.app.data.profile.ProfileCoverState
 import id.anilovers.app.data.profile.ProfileMusicState
 import id.anilovers.app.data.profile.profileExtrasError
@@ -45,6 +44,7 @@ import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
+import id.anilovers.app.ui.components.MusicPickerSheet
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
 import id.anilovers.app.ui.theme.Danger
@@ -85,7 +85,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
     var coverMessage by remember { mutableStateOf<String?>(null) }
     var coverError by remember { mutableStateOf<String?>(null) }
     var musicState by remember { mutableStateOf<ProfileMusicState?>(null) }
-    var musicTracks by remember { mutableStateOf<List<MusicTrack>>(emptyList()) }
+    var musicPickerOpen by remember { mutableStateOf(false) }
     var musicBusy by remember { mutableStateOf(false) }
     var musicMessage by remember { mutableStateOf<String?>(null) }
     var musicError by remember { mutableStateOf<String?>(null) }
@@ -114,7 +114,6 @@ fun EditProfileScreen(onBack: () -> Unit) {
                         coverUrl = it.coverUrl.orEmpty()
                     }
                     runCatching { app.graph.profileExtrasRepository.music(p.id) }.getOrNull()?.let { musicState = it }
-                    runCatching { app.graph.profileExtrasRepository.musicTracks() }.getOrNull()?.let { musicTracks = it }
                 }
                 loadError = null
             } catch (e: Exception) {
@@ -284,60 +283,58 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     )
                     else -> Text("Belum ada lagu profil.", color = TextMuted, fontSize = 12.sp)
                 }
-                if (currentMusic != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
-                        onClick = {
-                            if (musicBusy) return@TextButton
-                            musicBusy = true
-                            musicError = null
-                            musicMessage = null
-                            scope.launch {
-                                try {
-                                    musicState = app.graph.profileExtrasRepository.removeMusic()
-                                    musicMessage = "Lagu profil dihapus."
-                                } catch (e: Exception) {
-                                    musicError = profileExtrasError(e, "Lagu gagal dihapus. Coba lagi.")
-                                }
-                                musicBusy = false
-                            }
-                        },
+                        onClick = { if (!musicBusy) musicPickerOpen = true },
                         enabled = !musicBusy,
-                    ) { Text("Hapus lagu profil") }
-                }
-                if (musicTracks.isEmpty()) {
-                    Text("Belum ada lagu di daftar musik.", color = TextMuted, fontSize = 12.sp)
-                }
-                musicTracks.take(12).forEach { track ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(track.title.ifBlank { "Tanpa judul" }, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            Text(track.artist.ifBlank { "Tanpa artis" }, color = TextMuted, fontSize = 11.5.sp)
-                        }
+                    ) { Text(if (currentMusic != null) "Ganti lagu" else "Pilih lagu") }
+                    if (currentMusic != null) {
                         TextButton(
                             onClick = {
-                                if (musicBusy || track.id <= 0) return@TextButton
+                                if (musicBusy) return@TextButton
                                 musicBusy = true
                                 musicError = null
                                 musicMessage = null
                                 scope.launch {
                                     try {
-                                        musicState = app.graph.profileExtrasRepository.setMusic(track.id)
-                                        musicMessage = "Lagu profil terpasang."
+                                        musicState = app.graph.profileExtrasRepository.removeMusic()
+                                        musicMessage = "Lagu profil dihapus."
                                     } catch (e: Exception) {
-                                        musicError = profileExtrasError(e, "Lagu gagal dipasang. Coba lagi.")
+                                        musicError = profileExtrasError(e, "Lagu gagal dihapus. Coba lagi.")
                                     }
                                     musicBusy = false
                                 }
                             },
                             enabled = !musicBusy,
-                        ) { Text("Pasang") }
+                        ) { Text("Hapus lagu profil", color = Danger) }
                     }
                 }
                 musicError?.let { Text(it, color = Danger, fontSize = 12.5.sp) }
                 musicMessage?.let { Text(it, color = BrandPurple, fontSize = 12.5.sp) }
+                if (musicPickerOpen) {
+                    MusicPickerSheet(
+                        title = "Pilih lagu",
+                        subtitle = "Untuk profilmu",
+                        currentTrackId = musicState?.music?.trackId ?: 0,
+                        onDismiss = { musicPickerOpen = false },
+                        onPick = { track ->
+                            if (musicBusy || track.id <= 0) return@MusicPickerSheet
+                            musicBusy = true
+                            musicError = null
+                            musicMessage = null
+                            scope.launch {
+                                try {
+                                    musicState = app.graph.profileExtrasRepository.setMusic(track.id)
+                                    musicMessage = "Lagu profil terpasang."
+                                    musicPickerOpen = false
+                                } catch (e: Exception) {
+                                    musicError = profileExtrasError(e, "Lagu gagal dipasang. Coba lagi.")
+                                }
+                                musicBusy = false
+                            }
+                        },
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Text("Sosial media", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 Text(

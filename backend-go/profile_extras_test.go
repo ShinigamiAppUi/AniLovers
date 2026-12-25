@@ -142,3 +142,30 @@ func TestProfileCoverMusicAndUtm(t *testing.T) {
 		t.Fatalf("utm without auth: want 401, got %d %s", rr.Code, rr.Body.String())
 	}
 }
+
+func TestTimelineMusicSearchQuery(t *testing.T) {
+	s := newTestServer(t)
+	for _, stmt := range []string{
+		"INSERT INTO timeline_tracks (id,title,artist,audio_url,duration_ms) VALUES (1,'Lagu Uji','Artis Uji','https://cdn.example/1.mp3',120000)",
+		"INSERT INTO timeline_tracks (id,title,artist,audio_url,duration_ms) VALUES (2,'Lain','Penyanyi Lain','https://cdn.example/2.mp3',90000)",
+	} {
+		if _, err := s.DB.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rr := doReq(s, "GET", "/timeline/music/search?q=Uji", "", nil)
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"title":"Lagu Uji"`) {
+		t.Fatalf("music search by title: %d %s", rr.Code, rr.Body.String())
+	}
+	if strings.Contains(rr.Body.String(), `"title":"Lain"`) {
+		t.Fatalf("music search returned unrelated track: %s", rr.Body.String())
+	}
+	rr = doReq(s, "GET", "/timeline/music/search?q=Penyanyi", "", nil)
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"title":"Lain"`) {
+		t.Fatalf("music search by artist: %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doReq(s, "GET", "/timeline/music/search?q=tidakada", "", nil)
+	if rr.Code != http.StatusOK || strings.Contains(rr.Body.String(), `"title"`) {
+		t.Fatalf("music search empty: %d %s", rr.Code, rr.Body.String())
+	}
+}

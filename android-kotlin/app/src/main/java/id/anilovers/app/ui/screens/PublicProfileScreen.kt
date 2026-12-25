@@ -810,9 +810,10 @@ private fun ProfileHeader(
         }
         val musicTrack = music?.music
         val musicHidden = music?.hidden.orEmpty()
-        if (musicTrack != null || musicHidden.isNotBlank()) {
+        val canSetMusic = music?.canSet == true
+        if (musicTrack != null || musicHidden.isNotBlank() || canSetMusic) {
             Spacer(Modifier.height(8.dp))
-            if (musicTrack != null) {
+            if (musicTrack != null || canSetMusic) {
                 ProfileMusicBar(
                     music = musicTrack,
                     isOwner = profile.relation.isSelf,

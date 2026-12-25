@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import id.anilovers.app.core.net.ApiClient
 import id.anilovers.app.core.store.TokenStore
+import java.net.URLEncoder
 
 /** Profile cover, profile music and install UTM (POST utm) calls. */
 class ProfileExtrasRepository(
@@ -54,11 +55,19 @@ class ProfileExtrasRepository(
         ProfileMusicResponse.serializer(),
     ).data
 
-    suspend fun musicTracks(): List<MusicTrack> = api.get(
-        "timeline/music/tracks",
-        store.currentToken(),
-        MusicTracksResponse.serializer(),
-    ).data.items
+    /** GET timeline/music/tracks, or timeline/music/search?q= when a query is given. */
+    suspend fun musicTracks(query: String = ""): List<MusicTrack> {
+        val path = if (query.isBlank()) {
+            "timeline/music/tracks"
+        } else {
+            "timeline/music/search?q=" + URLEncoder.encode(query.trim(), "UTF-8")
+        }
+        return api.get(
+            path,
+            store.currentToken(),
+            MusicTracksResponse.serializer(),
+        ).data.items
+    }
 
     /**
      * Reports the Play Install Referrer UTM and device metadata once per

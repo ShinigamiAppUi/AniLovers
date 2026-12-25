@@ -2629,3 +2629,50 @@ Perubahan aplikasi Kotlin (`android-kotlin/`):
 Build `:app:assembleDebug` berhasil. UI (bentuk partikel, warna, sakelar hemat
 gerak, jeda saat gulir, komentar/timeline/voice) belum dicoba di perangkat atau
 emulator.
+
+### Pembaruan 25 Desember 2026: Menu lagu profil dan pemilih musik
+
+Sumber kontrak di aplikasi asli: `flutter-app/src/widgets/profile/
+profile_music_bar.dart` (`_ownerMenu`, _pick) dan `flutter-app/src/widgets/story/
+story_music.dart` (`showStoryMusicPicker`), serta `flutter-app/src/config/
+api_config.dart` (`timeline/music/search?q=`).
+
+Audit aplikasi asli:
+
+- Menu pemilik lagu profil adalah bottom sheet (`showModalBottomSheet`) dengan dua
+aitem: Ganti lagu (mengembalikan `change`, lalu membuka pemilih lagu) dan
+Hapus lagu (`remove`, berwarna merah). Bila pemilik belum memasang lagu, pil
+menampilkan teks Tambah lagu profil dan langsung membuka pemilih lagu.
+- Pemilih musik adalah bottom sheet `Pilih lagu` dengan subjudul Untuk profilmu /
+Untuk story-mu. Ada kolom pencarian ber-placeholder Judul lagu, anime, atau
+penyanyi yang memanggil `GET timeline/music/search?q=`; saat kosong memakai
+`GET timeline/music/tracks`. Pesan: Lagu tidak ditemukan. Coba kata lain.,
+Pencarian gagal. Coba lagi., dan tombol Coba lagi.
+- Backend Go sudah punya `GET timeline/music/search` dan `GET timeline/music/
+tracks` dengan parameter `q` (filter judul atau artis) di `routes_home.go`; tidak
+perlu perubahan route. Tes baru `TestTimelineMusicSearchQuery` di
+`profile_extras_test.go` memeriksa cari berdasarkan judul, artis, dan hasil kosong.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `ui/components/MusicPickerSheet.kt` (baru): bottom sheet pemilih musik dengan
+kolom pencarian (debounce 350 ms), pemuatan ulang, pesan error dan kosong, daftar
+lagu dengan sampul, judul, artis, durasi, serta penanda Terpasang. Dipakai untuk
+profil dan story.
+- `data/profile/ProfileExtrasRepository.kt`: `musicTracks(query = "")` memakai
+`timeline/music/search?q=` (URL-encoded) bila ada kata kunci, dan
+`timeline/music/tracks` bila kosong.
+- `ui/components/ProfileMusicBar.kt`: menu pemilik diganti dari `DropdownMenu`
+menjadi `ModalBottomSheet` (`OwnerMusicMenuSheet`) berisi Ganti lagu dan Hapus
+lagu; pemilih dialog lama diganti `MusicPickerSheet`; parameter `music` boleh
+null agar pemilik bisa melihat pil Tambah lagu profil dan membuka pemilih.
+- `ProfilScreen` dan `PublicProfileScreen`: menampilkan pil tambah lagu bila
+`can_set` true dan belum ada lagu.
+- `StoryComposerScreen`: dialog musik story diganti `MusicPickerSheet` dengan
+subjudul Untuk story-mu.
+- `EditProfileScreen`: bagian Lagu profil memakai tombol Pilih lagu / Ganti lagu
+yang membuka `MusicPickerSheet`, bukan daftar 12 lagu tanpa pencarian.
+
+`go test ./... -count=1` lulus. Build `:app:assembleDebug` berhasil. UI (bottom
+sheet menu, pencarian musik, pil tambah lagu) belum dicoba di perangkat atau
+emulator.

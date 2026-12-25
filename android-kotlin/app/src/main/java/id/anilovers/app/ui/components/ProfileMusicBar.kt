@@ -18,25 +18,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,16 +49,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import id.anilovers.app.AniLoversApp
-import id.anilovers.app.data.profile.MusicTrack
 import id.anilovers.app.data.profile.ProfileMusicState
 import id.anilovers.app.data.profile.ProfileMusicTrack
 import id.anilovers.app.data.profile.profileExtrasError
@@ -195,11 +192,12 @@ class ProfileMusicController {
 
 /**
  * Profile music pill used on the own profile and the public profile.
- * The owner gets a menu to change or remove the track directly from the pill.
+ * The owner gets a bottom sheet menu to change or remove the track, and a
+ * "Tambah lagu profil" pill when no track is set yet.
  */
 @Composable
 fun ProfileMusicBar(
-    music: ProfileMusicTrack,
+    music: ProfileMusicTrack?,
     modifier: Modifier = Modifier,
     isOwner: Boolean = false,
     onMusicChanged: (ProfileMusicState) -> Unit = {},
@@ -215,12 +213,16 @@ fun ProfileMusicBar(
     var pickerOpen by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val controller = remember { ProfileMusicController() }
-    val url = remember(music.url) { absoluteUrl(music.url) ?: music.url }
-    val active = controller.playing && !muted
+    val url = remember(music?.url) { music?.url?.let { absoluteUrl(it) ?: it } }
+    val active = controller.playing && !muted && music != null
 
-    LaunchedEffect(music.trackId, url) {
+    LaunchedEffect(music?.trackId, url) {
         controller.setMuted(muted)
-        controller.load(url)
+        if (music != null && !url.isNullOrBlank()) {
+            controller.load(url)
+        } else {
+            controller.release()
+        }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -246,7 +248,13 @@ fun ProfileMusicBar(
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.White.copy(alpha = 0.055f))
                 .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))
-                .clickable { controller.toggle() }
+                .clickable {
+                    if (music != null) {
+                        controller.toggle()
+                    } else if (isOwner && !busy) {
+                        pickerOpen = true
+                    }
+                }
                 .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -263,7 +271,7 @@ fun ProfileMusicBar(
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = music.title.ifBlank { "Lagu profil" },
+                    text = music?.title?.ifBlank { "Lagu profil" } ?: "Tambah lagu profil",
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -272,6 +280,7 @@ fun ProfileMusicBar(
                 )
                 Text(
                     text = when {
+                        music == null -> "Khusus member VIP III."
                         controller.failed -> "Musik tidak dapat diputar."
                         music.artist.isNotBlank() -> music.artist
                         else -> "Tanpa artis"
@@ -282,22 +291,24 @@ fun ProfileMusicBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(
-                onClick = {
-                    muted = !muted
-                    prefs.edit().putBoolean(KEY_MUTED, muted).apply()
-                    controller.setMuted(muted)
-                },
-                modifier = Modifier.size(36.dp),
-            ) {
-                Icon(
-                    imageVector = if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                    contentDescription = if (muted) "Nyalakan lagu profil" else "Bisukan lagu profil",
-                    tint = if (muted) Color.White.copy(alpha = 0.5f) else BrandPink,
-                    modifier = Modifier.size(19.dp),
-                )
+            if (music != null) {
+                IconButton(
+                    onClick = {
+                        muted = !muted
+                        prefs.edit().putBoolean(KEY_MUTED, muted).apply()
+                        controller.setMuted(muted)
+                    },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                        contentDescription = if (muted) "Nyalakan lagu profil" else "Bisukan lagu profil",
+                        tint = if (muted) Color.White.copy(alpha = 0.5f) else BrandPink,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
-            if (isOwner) {
+            if (isOwner && music != null) {
                 IconButton(
                     onClick = { if (!busy) menuOpen = true },
                     modifier = Modifier.size(36.dp),
@@ -311,51 +322,45 @@ fun ProfileMusicBar(
                 }
             }
         }
-        if (isOwner) {
-            DropdownMenu(
-                expanded = menuOpen,
-                onDismissRequest = { menuOpen = false },
-                containerColor = Color(0xFF221B3F),
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Ganti lagu", color = TextPrimary) },
-                    onClick = {
-                        menuOpen = false
-                        pickerOpen = true
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Hapus lagu", color = Danger) },
-                    onClick = {
-                        menuOpen = false
-                        if (busy) return@DropdownMenuItem
-                        busy = true
-                        scope.launch {
-                            try {
-                                val fresh = app.graph.profileExtrasRepository.removeMusic()
-                                onMusicChanged(fresh)
-                                Toast.makeText(app, "Lagu profil dihapus.", Toast.LENGTH_SHORT).show()
-                            } catch (e: Exception) {
-                                Toast.makeText(
-                                    app,
-                                    profileExtrasError(e, "Gagal menghapus. Coba lagi."),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                            busy = false
-                        }
-                    },
-                )
-            }
-        }
+    }
+
+    if (menuOpen) {
+        OwnerMusicMenuSheet(
+            onDismiss = { menuOpen = false },
+            onChange = {
+                menuOpen = false
+                pickerOpen = true
+            },
+            onRemove = {
+                menuOpen = false
+                if (busy) return@OwnerMusicMenuSheet
+                busy = true
+                scope.launch {
+                    try {
+                        val fresh = app.graph.profileExtrasRepository.removeMusic()
+                        onMusicChanged(fresh)
+                        Toast.makeText(app, "Lagu profil dihapus.", Toast.LENGTH_SHORT).show()
+                    } catch (e: Exception) {
+                        Toast.makeText(
+                            app,
+                            profileExtrasError(e, "Gagal menghapus. Coba lagi."),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    busy = false
+                }
+            },
+        )
     }
 
     if (pickerOpen) {
-        ProfileMusicPickerDialog(
-            currentTrackId = music.trackId,
+        MusicPickerSheet(
+            title = "Pilih lagu",
+            subtitle = "Untuk profilmu",
+            currentTrackId = music?.trackId ?: 0,
             onDismiss = { pickerOpen = false },
             onPick = { track ->
-                if (busy || track.id <= 0) return@ProfileMusicPickerDialog
+                if (busy || track.id <= 0) return@MusicPickerSheet
                 busy = true
                 scope.launch {
                     try {
@@ -377,110 +382,59 @@ fun ProfileMusicBar(
     }
 }
 
-/** Track picker opened from the owner menu, using GET timeline/music/tracks. */
+/** Bottom sheet from the original _ownerMenu: change or remove the track. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProfileMusicPickerDialog(
-    currentTrackId: Int,
+private fun OwnerMusicMenuSheet(
     onDismiss: () -> Unit,
-    onPick: (MusicTrack) -> Unit,
+    onChange: () -> Unit,
+    onRemove: () -> Unit,
 ) {
-    val app = LocalContext.current.applicationContext as AniLoversApp
-    var tracks by remember { mutableStateOf<List<MusicTrack>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var reload by remember { mutableStateOf(0) }
-
-    LaunchedEffect(reload) {
-        loading = true
-        error = null
-        try {
-            tracks = app.graph.profileExtrasRepository.musicTracks()
-        } catch (e: Exception) {
-            error = profileExtrasError(e, "Daftar lagu gagal dimuat. Coba lagi.")
-        }
-        loading = false
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFF1C1633),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.25f)) },
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 280.dp, max = 480.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF1C1633))
-                .padding(16.dp),
+                .padding(start = 14.dp, end = 14.dp, bottom = 18.dp),
         ) {
-            Text("Ganti lagu", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(2.dp))
-            Text("Lagu profil khusus VIP III. Pilih lagu dari daftar musik.", color = TextMuted, fontSize = 11.5.sp)
-            Spacer(Modifier.height(10.dp))
-            when {
-                loading -> Box(
-                    modifier = Modifier.fillMaxWidth().height(140.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = BrandPink, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
-                }
-                error != null -> Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(error.orEmpty(), color = Danger, fontSize = 12.5.sp)
-                    TextButton(onClick = { reload++ }) { Text("Coba lagi") }
-                }
-                tracks.isEmpty() -> Box(
-                    modifier = Modifier.fillMaxWidth().height(120.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Belum ada lagu di daftar musik.", color = TextMuted, fontSize = 12.5.sp)
-                }
-                else -> LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
-                    items(tracks, key = { it.id }) { track ->
-                        val installed = track.id == currentTrackId
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(enabled = !installed) { onPick(track) }
-                                .padding(horizontal = 6.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.MusicNote,
-                                contentDescription = null,
-                                tint = if (installed) BrandPink else Color.White.copy(alpha = 0.5f),
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = track.title.ifBlank { "Tanpa judul" },
-                                    color = TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = track.artist.ifBlank { "Tanpa artis" },
-                                    color = TextMuted,
-                                    fontSize = 11.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (installed) {
-                                Text("Terpasang", color = BrandPink, fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(onClick = onChange)
+                    .padding(horizontal = 10.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SwapHoriz,
+                    contentDescription = null,
+                    tint = TextPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text("Ganti lagu", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(onClick = onRemove)
+                    .padding(horizontal = 10.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismiss) { Text("Batal", color = TextMuted) }
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = null,
+                    tint = Danger,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text("Hapus lagu", color = Danger, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
         }
     }

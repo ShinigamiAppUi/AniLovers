@@ -326,9 +326,10 @@ fun ProfilScreen(
 
         val musicTrack = musicState?.music
         val musicHidden = musicState?.hidden.orEmpty()
-        if (musicTrack != null || musicHidden.isNotBlank()) {
+        val canSetMusic = musicState?.canSet == true
+        if (musicTrack != null || musicHidden.isNotBlank() || canSetMusic) {
             Spacer(Modifier.height(10.dp))
-            if (musicTrack != null) {
+            if (musicTrack != null || canSetMusic) {
                 ProfileMusicBar(
                     music = musicTrack,
                     isOwner = true,
