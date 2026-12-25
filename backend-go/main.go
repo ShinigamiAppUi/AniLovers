@@ -38,6 +38,8 @@ type Server struct {
 	DB     *sql.DB
 	secret []byte
 	mux    *http.ServeMux
+	// pushSend captures outgoing FCM messages in tests; nil uses real FCM.
+	pushSend func(token, title, body string, data map[string]string, highPriority bool) error
 }
 
 const defaultJWTSecret = "anime-lovers-dev-secret-change-me"

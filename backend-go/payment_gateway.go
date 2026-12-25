@@ -260,6 +260,10 @@ func (s *Server) grantVipGiftOnce(row Row) bool {
 	_, _ = s.exec(
 		"INSERT INTO notifications (user_id,notification_type,category,title,text,uid_sender,associated_id,is_read,created_at) VALUES (?,?,?,?,?,?,?,0,?)",
 		row["recipient_uid"], "vip_gift", "info", "Hadiah VIP", text, row["sender_id"], row["id"], nowIso())
+	s.pushNotification(row["recipient_uid"], Row{
+		"type": "vip_gift", "category": "info", "title": "Hadiah VIP", "text": text,
+		"uid_sender": row["sender_id"], "associated_id": row["id"],
+	})
 	return true
 }
 

@@ -600,10 +600,15 @@ func registerGiveaways(s *Server) {
 		}
 		_, _ = s.exec("UPDATE giveaways SET claimed=?, status=?, updated_at=? WHERE id=?", claimed, status, nowIso(), row["id"])
 		_, _ = s.exec("UPDATE users SET vip=1, vip_until=?, vip_level=? WHERE id=?", until, level, me)
+		claimText := "Giveaway VIP " + strconv.Itoa(days) + " hari milikmu sudah diklaim."
 		_, _ = s.exec(`INSERT INTO notifications (user_id,notification_type,category,title,text,uid_sender,associated_id,created_at)
 			VALUES (?,?,?,?,?,?,?,?)`,
 			row["user_id"], "giveaway_claimed", "giveaway", "Giveaway diklaim",
-			"Giveaway VIP "+strconv.Itoa(days)+" hari milikmu sudah diklaim.", me, row["id"], nowIso())
+			claimText, me, row["id"], nowIso())
+		s.pushNotification(row["user_id"], Row{
+			"type": "giveaway_claimed", "category": "giveaway", "title": "Giveaway diklaim",
+			"text": claimText, "uid_sender": me, "associated_id": row["id"],
+		})
 		updated, _ := getGiveaway(row["id"])
 		item := giveawayJSON(updated, me)
 		item["vip_expired_after"] = until

@@ -22,6 +22,14 @@ example `wss://voice.animeverse.id`), `LIVEKIT_API_KEY`, and
 `LIVEKIT_API_SECRET`. Without them, `calls/*` join records and
 `voice/channels/{id}/token` fall back to the old stub room/token.
 
+Push notifications use Firebase Cloud Messaging HTTP v1. Set
+`FCM_SERVICE_ACCOUNT_FILE` (path to the Firebase service account JSON) or
+`FCM_SERVICE_ACCOUNT_JSON` (the JSON text); `FCM_PROJECT_ID` is only needed when
+the JSON lacks `project_id`. Without a service account, notifications are still
+stored in the database but no phone push is sent. Device tokens come from
+`POST /calls/device` (`fcm_token`). The same Firebase project as the Android app
+(`wibuku-c87cc`) must have the Cloud Messaging API enabled.
+
 
 This project contains the dissected source code of the Android app **Wibuku** (package `wibuku.app.wibuku`, version 1.4.9, versionCode 87) extracted from the provided XAPK, plus a newly built backend API that replaces the original backend.
 

@@ -78,6 +78,29 @@ func registerCalls(s *Server) {
 		_, found := s.queryOne("SELECT id FROM call_devices WHERE user_id=? LIMIT 1", userID)
 		return found
 	}
+	// pushCall sends a call event (ringing, canceled, declined) to the
+	// devices of userID with the same keys the original app reads.
+	pushCall := func(userID int, title, body, pushType string, row Row, actor int) {
+		if userID <= 0 {
+			return
+		}
+		room := toStr(row["room_id"])
+		if room == "" {
+			room = "call-" + toStr(row["id"])
+		}
+		name, photo := "", ""
+		if a, ok := peerJSON(actor).(Row); ok {
+			name = toStr(a["name"])
+			photo = toStr(a["photo"])
+		}
+		s.pushToUser(userID, title, body, map[string]string{
+			"type": pushType, "action": strings.TrimPrefix(pushType, "call_"),
+			"call_id": toStr(row["id"]), "room": room, "room_id": room,
+			"caller_uid": toStr(row["caller_id"]), "callee_uid": toStr(row["callee_id"]),
+			"caller_name": name, "caller_photo": photo, "kind": toStr(row["type"]),
+			"title": title, "text": body,
+		})
+	}
 	settingsRow := func(userID int) Row {
 		row, found := s.queryOne("SELECT * FROM call_settings WHERE user_id=?", userID)
 		if !found {
@@ -558,6 +581,15 @@ func registerCalls(s *Server) {
 		_, _ = s.exec("UPDATE calls SET room_id=?, token=? WHERE id=?",
 			"call-"+toStr(id), "tok-"+toStr(id)+"-"+randHexToken(4), id)
 		row := getCall(id)
+		callerName := s.userNameForMedia(me)
+		if callerName == "" {
+			callerName = "Seseorang"
+		}
+		kindLabel := "panggilan suara"
+		if kind == "video" {
+			kindLabel = "panggilan video"
+		}
+		pushCall(target, "Panggilan masuk", callerName+" memanggilmu ("+kindLabel+")", "call_ringing", row, me)
 		s.ok(w, Row{"success": true, "data": callPayload(row, me)})
 	}))
 
@@ -598,6 +630,19 @@ func registerCalls(s *Server) {
 			}
 			_, _ = s.exec("UPDATE calls SET status=?, accepted_at=COALESCE(accepted_at,?) WHERE id=?", status, acceptedAt, row["id"])
 			next := getCall(row["id"])
+			if action == "decline" {
+				other := toInt(row["caller_id"], 0)
+				if toInt(row["callee_id"], 0) == me {
+					other = toInt(row["caller_id"], 0)
+				} else {
+					other = toInt(row["callee_id"], 0)
+				}
+				name := s.userNameForMedia(me)
+				if name == "" {
+					name = "Seseorang"
+				}
+				pushCall(other, "Panggilan ditolak", name+" menolak panggilanmu.", "call_declined", next, me)
+			}
 			s.ok(w, Row{"success": true, "data": callPayload(next, me)})
 		}))
 	}
@@ -647,12 +692,24 @@ func registerCalls(s *Server) {
 			s.fail(w, http.StatusNotFound, "call not found")
 			return
 		}
-		if !terminalStatus(toStr(row["status"])) {
+		prev := toStr(row["status"])
+		if !terminalStatus(prev) {
 			status := "ended"
-			if toStr(row["status"]) == "ringing" {
+			if prev == "ringing" {
 				status = "canceled"
 			}
 			_, _ = s.exec("UPDATE calls SET status=?, ended_at=? WHERE id=?", status, nowIso(), row["id"])
+			if prev == "ringing" {
+				other := toInt(row["caller_id"], 0)
+				if toInt(row["caller_id"], 0) == me {
+					other = toInt(row["callee_id"], 0)
+				}
+				name := s.userNameForMedia(me)
+				if name == "" {
+					name = "Seseorang"
+				}
+				pushCall(other, "Panggilan dibatalkan", name+" membatalkan panggilan.", "call_canceled", row, me)
+			}
 		}
 		next := getCall(row["id"])
 		s.ok(w, Row{"success": true, "data": callPayload(next, me)})

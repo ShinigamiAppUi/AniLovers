@@ -87,5 +87,6 @@ class AniLoversApp : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        id.anilovers.app.push.FcmService.ensurePushChannel(this)
     }
 }

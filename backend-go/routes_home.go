@@ -414,22 +414,7 @@ func registerHome(s *Server) {
 	}
 
 	notify := func(userID any, data Row) {
-		uid := toInt(userID, 0)
-		if uid == 0 {
-			return
-		}
-		val := func(key string, def any) any {
-			if v, ok := data[key]; ok && v != nil && v != "" {
-				return v
-			}
-			return def
-		}
-		_, _ = s.exec(`INSERT INTO notifications
-			(user_id,notification_type,category,title,text,image,uid_sender,associated_id,comment_id)
-			VALUES (?,?,?,?,?,?,?,?,?)`,
-			uid, val("type", "info"), val("category", "info"), val("title", "Notifikasi"),
-			val("text", ""), val("image", nil), val("uid_sender", nil),
-			val("associated_id", nil), val("comment_id", nil))
+		s.notifyUser(userID, data)
 	}
 	authorName := func(uid int) string {
 		if a, ok := author(uid).(Row); ok {

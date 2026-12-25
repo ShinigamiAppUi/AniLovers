@@ -304,11 +304,15 @@ func registerCoins(s *Server) {
 		insertTx(recipient, "gift_earned", 0, earnings,
 			"Pendapatan "+gift.Name,
 			"Dari "+senderName+" di room "+roomName, "gift-"+strconv.FormatInt(giftID, 10), toStr(room["id"]), me)
+		giftText := senderName + " mengirim " + gift.Name + " di room " + roomName + ". Pendapatan Rp " + strconv.Itoa(earnings) + " masuk ke saldomu."
 		_, _ = s.exec(
 			"INSERT INTO notifications (user_id,notification_type,category,title,text,uid_sender,associated_id,is_read,created_at) VALUES (?,?,?,?,?,?,?,0,?)",
-			recipient, "gift", "info", "Hadiah LIVE",
-			senderName+" mengirim "+gift.Name+" di room "+roomName+". Pendapatan Rp "+strconv.Itoa(earnings)+" masuk ke saldomu.",
+			recipient, "gift", "info", "Hadiah LIVE", giftText,
 			me, giftID, nowIso())
+		s.pushNotification(recipient, Row{
+			"type": "gift", "category": "info", "title": "Hadiah LIVE", "text": giftText,
+			"uid_sender": me, "associated_id": giftID,
+		})
 
 		var senderCoins = toInt(wallet(me)["coins"], 0)
 		s.ok(w, Row{"success": true, "data": Row{
@@ -424,14 +428,18 @@ func registerCoins(s *Server) {
 			insertTx(uid, "withdraw_refund", 0, amount, "Pencairan ditolak",
 				toStr(row["provider"])+" · "+toStr(row["reference"]), toStr(row["reference"]), "", 0)
 		}
+		withdrawText := map[string]string{
+			"paid":     "Pencairan Rp " + strconv.Itoa(amount) + " sudah dibayar.",
+			"rejected": "Pencairan Rp " + strconv.Itoa(amount) + " ditolak. Saldo dikembalikan.",
+		}[next]
 		_, _ = s.exec(
 			"INSERT INTO notifications (user_id,notification_type,category,title,text,associated_id,is_read,created_at) VALUES (?,?,?,?,?,?,0,?)",
-			uid, "withdraw", "info", "Pencairan koin",
-			map[string]string{
-				"paid":     "Pencairan Rp " + strconv.Itoa(amount) + " sudah dibayar.",
-				"rejected": "Pencairan Rp " + strconv.Itoa(amount) + " ditolak. Saldo dikembalikan.",
-			}[next],
+			uid, "withdraw", "info", "Pencairan koin", withdrawText,
 			row["id"], nowIso())
+		s.pushNotification(uid, Row{
+			"type": "withdraw", "category": "info", "title": "Pencairan koin", "text": withdrawText,
+			"associated_id": row["id"],
+		})
 		updated, _ := s.queryOne("SELECT * FROM coin_withdrawals WHERE id=?", row["id"])
 		s.ok(w, Row{"success": true, "data": withdrawalJSON(updated)})
 	}))

@@ -2277,3 +2277,46 @@ Aplikasi Kotlin `android-kotlin/`:
   LiveKit. `app/build.gradle.kts`: `io.livekit:livekit-android:2.32.0`.
 - Verifikasi: `./gradlew :app:assembleDebug` berhasil. Belum diuji di perangkat
   atau emulator dan belum diuji dengan server LiveKit sungguhan.
+
+## Pembaruan: Push notification FCM benar-benar terkirim
+
+Audit aplikasi asli (`flutter-app/` dan `android-app/`):
+
+- Aplikasi Flutter memakai Firebase project `wibuku-c87cc` dan `firebase_messaging`.
+  Aplikasi asli Android berlangganan topic `wibuku_anime_<series_id>` untuk update
+  episode; Flutter menyimpan topic pengguna di SharedPreferences `fcm_topic_uid`.
+- Handler foreground memeriksa `data["type"]`: tipe yang dimulai dengan `call_`
+  diteruskan ke `CallService` dengan field `caller_name`, `caller_photo`,
+  `caller_uid`, `callee_uid`, `kind`, dan `call_id`. Tipe lain diteruskan ke
+  `PushRouter` (`dm`, `friend_request`, `couple_request`, `family_*`,
+  `gift_vip`, `vip_paid`, `vip_expiring`, `checkin_reminder`, `cs_ticket`,
+  `timeline_*`, `story_reply`, dan lainnya).
+- Backend lama (Node `backend-anime/` dan Go `backend-go/`) hanya menyimpan baris
+  ke tabel `notifications`; tidak ada pengiriman FCM sama sekali. Aplikasi Kotlin
+  hanya mendaftarkan token FCM ke `POST /calls/device`, jadi push tidak pernah
+  sampai ke HP.
+
+Perubahan:
+
+- `backend-go/push.go` (baru): kirim FCM HTTP v1 memakai service account Firebase
+  (`FCM_SERVICE_ACCOUNT_JSON`, `FCM_SERVICE_ACCOUNT_FILE`, atau
+  `GOOGLE_APPLICATION_CREDENTIALS`), token OAuth2 RS256 di-cache, pesan dikirim
+  ke semua `fcm_token` pengguna di `call_devices`. Pengaturan `user_settings.push`
+  dihormati; token yang dilaporkan `UNREGISTERED`/`NOT_FOUND` dihapus.
+- `notifyUser` menggantikan penyimpanan notifikasi di `routes_home.go` dan
+  `routes_comments.go`; notifikasi koin (`routes_coins.go`), giveaway
+  (`routes_giveaways.go`), dan VIP gift (`payment_gateway.go`) juga ikut
+  mengirim push.
+- `routes_calls.go`: panggilan masuk mengirim push prioritas tinggi `call_ringing`
+  ke perangkat penerima (field `call_id`, `caller_uid`, `caller_name`,
+  `caller_photo`, `callee_uid`, `kind`, `room`), dan pembatalan/penolakan mengirim
+  `call_canceled`/`call_declined`.
+- Android: `FcmService` memakai channel `anilovers_general`, memeriksa izin
+  `POST_NOTIFICATIONS`, membuka `MainActivity` saat notifikasi diketuk, dan
+  memakai ID tetap untuk notifikasi panggilan. Channel dibuat di
+  `AniLoversApp`; manifest menambah `default_notification_channel_id`.
+- Tes `backend-go/push_test.go`: kirim HTTP v1 + cache token OAuth, notifikasi
+  tersimpan + push terkirim, sakelar `push` mati menghentikan push, dan mulai
+  panggilan mengirim push `call_ringing` prioritas tinggi. `go test ./...` lulus.
+- Verifikasi Android: `./gradlew :app:assembleDebug` berhasil. Pengiriman nyata
+  ke HP belum diuji karena service account Firebase belum diisi di lingkungan ini.

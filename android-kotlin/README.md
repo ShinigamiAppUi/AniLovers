@@ -36,6 +36,16 @@ Backend membutuhkan variabel `LIVEKIT_URL` (mis. `wss://voice.animeverse.id`),
 join record kembali ke token lama dan aplikasi menampilkan "Server media belum
 diatur."
 
+## Push notification (FCM)
+
+Token FCM didaftarkan ke backend lewat `POST calls/device` (`fcm_token`).
+Backend mengirim push FCM HTTP v1 untuk notifikasi aplikasi (komentar, reaksi,
+pesan, teman, VIP, giveaway, pencairan, dan panggilan masuk) ke semua perangkat
+pengguna. `FcmService` menampilkan notifikasi di channel `anilovers_general`
+dan membuka aplikasi saat diketuk; izin notifikasi diminta di Android 13+.
+Backend membutuhkan service account Firebase lewat `FCM_SERVICE_ACCOUNT_FILE`
+atau `FCM_SERVICE_ACCOUNT_JSON`.
+
 Yang belum tersambung:
 
 - Belum ada Google Play Billing; VIP hanya lewat QRIS.
