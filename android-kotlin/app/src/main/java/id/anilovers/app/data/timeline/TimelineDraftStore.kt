@@ -15,6 +15,8 @@ data class DraftMedia(
     val durationMs: Int = 0,
     val uploadId: Int = 0,
     val received: Int = 0,
+    val uploadState: String = "",
+    val uploadError: String? = null,
     val thumbPath: String? = null,
 )
 
@@ -34,6 +36,7 @@ class TimelineDraftStore(context: Context) {
     private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val dir = File(appContext.filesDir, "timeline_draft")
 
+    @Synchronized
     fun load(): TimelineDraft? {
         val raw = prefs.getString(KEY_DRAFT, null) ?: return null
         return runCatching {
@@ -53,6 +56,8 @@ class TimelineDraftStore(context: Context) {
                     durationMs = o.optInt("duration_ms", 0),
                     uploadId = o.optInt("upload_id", 0),
                     received = o.optInt("received", 0),
+                    uploadState = o.optString("upload_state", ""),
+                    uploadError = o.optString("upload_error").takeIf { it.isNotBlank() && it != "null" },
                     thumbPath = o.optString("thumb_path").takeIf { it.isNotBlank() && File(it).exists() },
                 )
             }
@@ -65,6 +70,7 @@ class TimelineDraftStore(context: Context) {
         }.getOrNull()
     }
 
+    @Synchronized
     fun save(draft: TimelineDraft) {
         val root = JSONObject()
         root.put("text", draft.text)
@@ -81,6 +87,8 @@ class TimelineDraftStore(context: Context) {
                     .put("duration_ms", m.durationMs)
                     .put("upload_id", m.uploadId)
                     .put("received", m.received)
+                    .put("upload_state", m.uploadState)
+                    .put("upload_error", m.uploadError ?: "")
                     .put("thumb_path", m.thumbPath ?: ""),
             )
         }
@@ -88,7 +96,13 @@ class TimelineDraftStore(context: Context) {
         prefs.edit().putString(KEY_DRAFT, root.toString()).apply()
     }
 
+    /** Returns the saved media with this local path, if the draft still exists. */
+    @Synchronized
+    fun mediaByPath(path: String): DraftMedia? =
+        load()?.media?.firstOrNull { it.path == path }
+
     /** Updates the upload id and received bytes of one saved media item. */
+    @Synchronized
     fun updateUpload(index: Int, uploadId: Int, received: Int) {
         val draft = load() ?: return
         if (index !in draft.media.indices) return
@@ -98,7 +112,67 @@ class TimelineDraftStore(context: Context) {
         save(draft.copy(media = media))
     }
 
+    /** Updates the upload id and received bytes of the saved media at path. */
+    @Synchronized
+    fun updateUploadByPath(path: String, uploadId: Int, received: Int) {
+        updateMedia(path) { it.copy(uploadId = uploadId, received = received) }
+    }
+
+    /** Sets the upload state of the saved media at path. */
+    @Synchronized
+    fun setUploadState(path: String, state: String, error: String? = null) {
+        updateMedia(path) { it.copy(uploadState = state, uploadError = error) }
+    }
+
+    /** Clears any partial upload for path, for a fresh retry from byte zero. */
+    @Synchronized
+    fun resetUpload(path: String) {
+        updateMedia(path) {
+            it.copy(uploadId = 0, received = 0, uploadState = "", uploadError = null)
+        }
+    }
+
+    private fun updateMedia(path: String, transform: (DraftMedia) -> DraftMedia) {
+        val draft = load() ?: return
+        if (draft.media.none { it.path == path }) return
+        save(draft.copy(media = draft.media.map { if (it.path == path) transform(it) else it }))
+    }
+
+    /** Marks that the user cancelled the background upload of this media. */
+    @Synchronized
+    fun markCancelRequested(path: String) {
+        val paths = cancelPaths().toMutableSet()
+        if (!paths.add(path)) return
+        prefs.edit().putString(KEY_CANCEL, JSONArray(paths.toList()).toString()).apply()
+    }
+
+    /** Clears the cancel mark before a fresh upload of this media. */
+    @Synchronized
+    fun clearCancelRequested(path: String) {
+        val paths = cancelPaths()
+        if (path !in paths) return
+        val next = paths - path
+        prefs.edit().putString(KEY_CANCEL, JSONArray(next.toList()).toString()).apply()
+    }
+
+    @Synchronized
+    fun isCancelRequested(path: String): Boolean = path in cancelPaths()
+
+    private fun cancelPaths(): Set<String> {
+        val raw = prefs.getString(KEY_CANCEL, null) ?: return emptySet()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val out = mutableSetOf<String>()
+            for (i in 0 until arr.length()) {
+                val value = arr.optString(i)
+                if (value.isNotBlank()) out += value
+            }
+            out
+        }.getOrDefault(emptySet())
+    }
+
     /** Copies media bytes into app storage and returns the saved path. */
+    @Synchronized
     fun storeBytes(bytes: ByteArray, name: String): String {
         if (!dir.exists()) dir.mkdirs()
         val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "media" }
@@ -108,6 +182,7 @@ class TimelineDraftStore(context: Context) {
     }
 
     /** Deletes the saved draft and all copied media files. */
+    @Synchronized
     fun clear() {
         val draft = load()
         prefs.edit().remove(KEY_DRAFT).apply()
@@ -120,5 +195,6 @@ class TimelineDraftStore(context: Context) {
     private companion object {
         const val PREFS = "timeline_draft"
         const val KEY_DRAFT = "draft_v1"
+        const val KEY_CANCEL = "cancel_paths"
     }
 }

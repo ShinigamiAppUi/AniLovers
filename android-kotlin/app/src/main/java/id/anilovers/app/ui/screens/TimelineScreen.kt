@@ -91,6 +91,7 @@ import id.anilovers.app.data.timeline.DraftMedia
 import id.anilovers.app.data.timeline.StoryBar
 import id.anilovers.app.data.timeline.TimelineDraft
 import id.anilovers.app.data.timeline.TimelineMedia
+import id.anilovers.app.data.timeline.TimelineUploadCanceledException
 import id.anilovers.app.data.timeline.TimelineMediaBody
 import id.anilovers.app.data.timeline.TimelinePoll
 import id.anilovers.app.data.timeline.TimelinePost
@@ -117,7 +118,10 @@ import id.anilovers.app.ui.theme.ChipBlue
 import id.anilovers.app.ui.theme.ChipPink
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -823,10 +827,19 @@ internal fun TimelineComposerScreen(
     var pickedMedia by remember { mutableStateOf(listOf<ComposerMedia>()) }
     var progressLabel by remember { mutableStateOf<String?>(null) }
     var pendingDraft by remember { mutableStateOf<TimelineDraft?>(null) }
+    var submitJob by remember { mutableStateOf<Job?>(null) }
+    var uploadingVideo by remember { mutableStateOf(false) }
+    var activeUploadPath by remember { mutableStateOf<String?>(null) }
     val draftStore = app.graph.timelineDraftStore
 
     LaunchedEffect(allowMedia) {
-        if (allowMedia) pendingDraft = runCatching { draftStore.load() }.getOrNull()
+        if (!allowMedia) return@LaunchedEffect
+        while (true) {
+            if (pickedMedia.isEmpty() && !busy) {
+                pendingDraft = runCatching { draftStore.load() }.getOrNull()
+            }
+            delay(700)
+        }
     }
 
     val addPickedMedia: (Uri, Boolean) -> Unit = { uri, video ->
@@ -924,22 +937,27 @@ internal fun TimelineComposerScreen(
                 error = null
                 val chosen = pickedMedia.toList()
                 val sharePoll = if (pollOn) filledOptions else null
-                scope.launch {
+                submitJob = scope.launch {
                     val bodies = mutableListOf<TimelineMediaBody>()
                     var failedIndex = -1
                     var failedVideo = false
                     try {
-                        // Copy chosen media to app storage first so the draft can resume later.
+                        // Copy chosen media to app storage first so the draft and background upload can use it.
                         val prepared = withContext(Dispatchers.IO) {
                             chosen.map { item ->
-                                if (item.localPath != null && File(item.localPath).exists()) {
-                                    item
+                                val path = if (item.localPath != null && File(item.localPath).exists()) {
+                                    item.localPath
                                 } else {
                                     val bytes = context.contentResolver.openInputStream(item.uri)?.use { it.readBytes() }
                                         ?: error(if (item.video) "Video tidak terbaca." else "Gambar tidak terbaca.")
-                                    val path = draftStore.storeBytes(bytes, item.name)
-                                    item.copy(uri = Uri.fromFile(File(path)), localPath = path)
+                                    draftStore.storeBytes(bytes, item.name)
                                 }
+                                val file = File(path)
+                                item.copy(
+                                    uri = Uri.fromFile(file),
+                                    localPath = path,
+                                    size = if (file.length() > 0) file.length().coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else item.size,
+                                )
                             }
                         }
                         if (prepared.isNotEmpty()) {
@@ -966,19 +984,15 @@ internal fun TimelineComposerScreen(
                         prepared.forEachIndexed { index, item ->
                             failedIndex = index
                             failedVideo = item.video
-                            val bytes = withContext(Dispatchers.IO) {
-                                File(item.localPath ?: error("Media tidak terbaca.")).readBytes()
-                            }
                             if (item.video) {
+                                val path = item.localPath ?: error("Video tidak terbaca.")
                                 val startPct = (item.received * 100 / item.size.coerceAtLeast(1)).coerceIn(0, 100)
+                                uploadingVideo = true
+                                activeUploadPath = path
                                 progressLabel = "Mengunggah video $startPct%"
-                                val id = app.graph.timelineRepository.uploadVideo(
-                                    bytes = bytes,
-                                    filename = item.name,
-                                    durationMs = item.durationMs,
-                                    existingId = item.uploadId,
-                                    onUploadState = { vid, received ->
-                                        draftStore.updateUpload(index, vid, received)
+                                val id = app.graph.timelineUploadManager.uploadAwait(
+                                    path = path,
+                                    onState = { vid, received ->
                                         pickedMedia = pickedMedia.mapIndexed { i, m ->
                                             if (i == index) m.copy(uploadId = vid, received = received) else m
                                         }
@@ -986,8 +1000,13 @@ internal fun TimelineComposerScreen(
                                 ) { pct ->
                                     progressLabel = "Mengunggah video $pct%"
                                 }
+                                uploadingVideo = false
+                                activeUploadPath = null
                                 bodies += TimelineMediaBody(type = "video", id = id)
                             } else {
+                                val bytes = withContext(Dispatchers.IO) {
+                                    File(item.localPath ?: error("Media tidak terbaca.")).readBytes()
+                                }
                                 progressLabel = if (prepared.size > 1) "Mengunggah foto ${index + 1}/${prepared.size}..." else "Mengunggah foto..."
                                 val url = app.graph.timelineRepository.uploadImage(bytes, item.name, item.mime)
                                 bodies += TimelineMediaBody(type = "image", url = url)
@@ -995,6 +1014,7 @@ internal fun TimelineComposerScreen(
                         }
                         progressLabel = "Memposting..."
                         onSubmit(text, privacy, sharePoll, sticker?.id, bodies.takeIf { it.isNotEmpty() }) { result ->
+                            submitJob = null
                             busy = false
                             progressLabel = null
                             result.onSuccess {
@@ -1004,11 +1024,23 @@ internal fun TimelineComposerScreen(
                             }
                             result.onFailure { error = it.message ?: "Postingan belum terkirim." }
                         }
-                    } catch (e: Exception) {
+                    } catch (e: TimelineUploadCanceledException) {
+                        submitJob = null
                         busy = false
+                        uploadingVideo = false
+                        activeUploadPath = null
+                        progressLabel = null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        submitJob = null
+                        busy = false
+                        uploadingVideo = false
+                        activeUploadPath = null
                         progressLabel = null
                         val fallback = when {
-                            failedVideo -> "Video gagal diunggah. Coba posting lagi."
+                            failedVideo -> e.message?.takeIf { it.isNotBlank() && it != "Dibatalkan" }
+                                ?: "Video gagal diunggah. Coba posting lagi."
                             chosen.size > 1 && failedIndex > 0 -> "Foto ke-${failedIndex + 1} gagal diunggah. Coba posting lagi."
                             else -> "Foto gagal diunggah. Coba posting lagi."
                         }
@@ -1040,6 +1072,29 @@ internal fun TimelineComposerScreen(
                 color = TextPrimary,
                 modifier = Modifier.weight(1f),
             )
+            if (uploadingVideo) {
+                PillChip(
+                    text = "Batal",
+                    selected = false,
+                    onClick = {
+                        val path = activeUploadPath
+                        submitJob?.cancel()
+                        submitJob = null
+                        busy = false
+                        uploadingVideo = false
+                        activeUploadPath = null
+                        progressLabel = null
+                        error = null
+                        if (path != null) {
+                            pickedMedia = pickedMedia.map {
+                                if (it.localPath == path) it.copy(uploadId = 0, received = 0) else it
+                            }
+                            scope.launch { runCatching { app.graph.timelineUploadManager.cancel(path) } }
+                        }
+                    },
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             PillChip(
                 text = progressLabel ?: if (busy || giveawayBusy) "Mengirim..." else if (giveawayOn) "Bayar" else submitLabel,
                 selected = canPost,
@@ -1166,14 +1221,30 @@ internal fun TimelineComposerScreen(
                 ) {
                     val video = draft.media.firstOrNull { it.video }
                     val received = if (video != null && video.size > 0) (video.received * 100 / video.size).coerceIn(0, 100) else 0
+                    val videoTitle = when {
+                        video == null -> null
+                        video.uploadState == "ready" -> "Video siap diposting"
+                        video.uploadState == "uploading" -> "Mengunggah video di latar belakang"
+                        video.uploadState == "failed" -> "Unggahan video gagal"
+                        else -> "Unggahan video belum selesai"
+                    }
                     Text(
-                        text = if (video != null) "Unggahan video belum selesai" else "Unggahan belum selesai",
+                        text = videoTitle ?: "Unggahan belum selesai",
                         color = TextPrimary,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = if (video != null) "${video.name} · $received%" else "${draft.media.size} media tersimpan",
+                        text = if (video != null) {
+                            val detail = if (video.uploadState == "failed") {
+                                video.uploadError.orEmpty().ifBlank { "Coba lagi." }
+                            } else {
+                                "$received%"
+                            }
+                            "${video.name} · $detail"
+                        } else {
+                            "${draft.media.size} media tersimpan"
+                        },
                         color = TextMuted,
                         style = MaterialTheme.typography.labelSmall,
                     )
@@ -1210,8 +1281,8 @@ internal fun TimelineComposerScreen(
                             onClick = {
                                 scope.launch {
                                     draft.media.forEach { m ->
-                                        if (m.video && m.uploadId > 0) {
-                                            runCatching { app.graph.timelineRepository.cancelVideo(m.uploadId) }
+                                        if (m.video) {
+                                            runCatching { app.graph.timelineUploadManager.cancel(m.path) }
                                         }
                                     }
                                     draftStore.clear()

@@ -2513,8 +2513,52 @@ Perubahan aplikasi Kotlin (`android-kotlin/`):
     unggah tidak lagi membatalkan video yang sudah terlanjur diunggah agar bisa
     dilanjutkan.
 
-Yang belum: unggahan tidak berjalan di latar belakang saat aplikasi ditutup
-(mulai lagi saat composer dibuka dan tombol "Lanjut menulis" ditekan); belum
-ada tombol Batal khusus saat unggahan berjalan (kembali dari composer memutus
-unggahan dan menyimpan draf); trim video tetap tidak ada; UI belum dicoba di
-perangkat atau emulator.
+Yang belum: trim video tetap tidak ada; UI belum dicoba di perangkat atau
+emulator.
+
+### Pembaruan 25 Desember 2026: Unggah video latar belakang + Batal
+
+Audit ulang aplikasi asli (`timeline_service.dart`, `timeline_composer_page.dart`):
+
+- `TimelineService::uploadVideo` menerima callback `cancel`; saat dibatalkan,
+  unggahan memanggil `cancelVideo()` (`DELETE timeline/videos/{id}`) lalu
+  melempar `TimelineUploadCanceled`. Tombol "Batal" tampil di composer selama
+  unggahan video berjalan.
+- Aplikasi asli memblokir tombol kembali dengan pesan "Video sedang diunggah.
+  Tekan Batal dulu bila ingin keluar." Versi V3 memilih unggahan WorkManager
+  agar tetap jalan di latar belakang dan draf tetap bisa dilanjutkan.
+
+Backend `backend-go/`: tidak berubah. Endpoint `POST timeline/videos`,
+`POST timeline/videos/{id}/chunk?offset=`, `GET timeline/videos/{id}`, dan
+`DELETE timeline/videos/{id}` sudah cukup; `DELETE` menghapus berkas sementara
+dan menandai video `deleted=1` (dites di `TestTimelineVideoUpload` dan
+`TestTimelineVideoResumeAndLostOffset`).
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `data/timeline/TimelineVideoUploadWorker.kt` (baru): `CoroutineWorker`
+  WorkManager yang mengunggah satu video bertahap dengan `TimelineRepository`,
+  menyimpan `upload_id`/`received`/status (`uploading`, `ready`, `failed`) ke
+  draf, melaporkan progres lewat `setProgress`, mengulang hingga 3 kali untuk
+  gangguan jaringan, dan membersihkan unggahan server saat dibatalkan.
+- `data/timeline/TimelineUploadManager.kt` (baru): menjadwalkan pekerjaan unik
+  per video (butuh jaringan), memakai ulang pekerjaan yang masih berjalan,
+  menunggu hasil `WorkInfo`, dan `cancel(path)` menghentikan pekerjaan serta
+  memanggil `DELETE timeline/videos/{id}`.
+- `data/timeline/TimelineDraftStore.kt`: menyimpan `upload_state` dan
+  `upload_error`; update unggahan berdasarkan path berkas; penanda batal per
+  path; semua akses disinkronkan agar aman dipakai Worker dan UI.
+- `AniLoversApp.kt`: mendaftarkan `timelineUploadManager` di `AppGraph`.
+- `ui/screens/TimelineScreen.kt`: composer memakai WorkManager untuk video,
+  menampilkan "Batal" di samping tombol kirim selama unggahan video berjalan.
+  Batal menghentikan pekerjaan, menghapus unggahan server, dan mengembalikan
+  media ke keadaan siap diunggah ulang. Meninggalkan composer tidak memutus
+  unggahan; kartu draf memantau status "Mengunggah video di latar belakang",
+  "Video siap diposting", atau "Unggahan video gagal" dan tombol "Buang"
+  menghentikan pekerjaan sebelum menghapus draf. Ukuran media pada draf diisi
+  dari panjang berkas lokal yang sebenarnya.
+
+Yang belum: unggahan latar belakang memakai WorkManager biasa (bukan
+foreground service), sehingga Android dapat menundanya saat aplikasi di
+latar belakang; trim video tetap tidak ada; UI dan unggahan nyata belum dicoba
+di perangkat atau emulator.

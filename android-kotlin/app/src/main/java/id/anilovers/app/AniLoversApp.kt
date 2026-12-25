@@ -38,6 +38,7 @@ import id.anilovers.app.data.support.SupportRepository
 import id.anilovers.app.data.timeline.StoryRepository
 import id.anilovers.app.data.timeline.TimelineDraftStore
 import id.anilovers.app.data.timeline.TimelineRepository
+import id.anilovers.app.data.timeline.TimelineUploadManager
 import id.anilovers.app.data.voice.VoiceRepository
 
 /** Simple hand-made container. Swap for Hilt later if the app grows. */
@@ -58,6 +59,7 @@ class AppGraph(context: Context) {
     val pinRepository = PinRepository(api, tokenStore)
     val timelineRepository = TimelineRepository(api, tokenStore)
     val timelineDraftStore = TimelineDraftStore(appContext)
+    val timelineUploadManager = TimelineUploadManager(appContext, timelineRepository, timelineDraftStore)
     val storyRepository = StoryRepository(api, tokenStore)
     val homeRepository = HomeRepository(api, tokenStore)
     val messageRepository = MessageRepository(api, tokenStore)

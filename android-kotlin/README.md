@@ -15,7 +15,7 @@ tangkapan layar Anime Lovers V3.
 | Bottom nav 5 tab, gaya Dantotsu | ada |
 | Tab Beranda | profil, chip menu, banner, story, riwayat, tombol cari |
 | Tab Rekomendasi | daftar `GET series`, tab Jadwal (`GET series/schedule`) dan Nobar (`GET voice/rooms`) |
-| Tab Timeline | feed `GET timeline/feed`, filter Semua/Teman, composer (teks, foto, video dengan pratinjau bingkai, polling, stiker, giveaway; video bisa dilanjutkan lewat draf "Lanjut menulis"), komentar, reaksi, story |
+| Tab Timeline | feed `GET timeline/feed`, filter Semua/Teman, composer (teks, foto, video dengan pratinjau bingkai, polling, stiker, giveaway; video diunggah di latar belakang lewat WorkManager, punya tombol Batal, dan draf bisa dilanjutkan lewat "Lanjut menulis"), komentar, reaksi, story |
 | Tab Koleksi | filter Tersimpan (pin) dan Download (antrian + unduhan offline) |
 | Tab Profil | profil, menu sosial, tampilan, progres, unduhan offline, pendukung, keluar |
 | Pencarian | `GET search`, `GET search/users`, riwayat `users/search-history` |
@@ -162,7 +162,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Koin & Pendapatan | `GET coins/balance`, `GET coins/transactions`, `POST coins/topup`, `GET coins/topup/{ref}`, `POST coins/withdraw`, `GET coins/withdrawals` |
 | Customize | `GET avatar-frames`, `GET users/theme-preferences`, `GET users/bg-komentar` |
 | Media Timeline | `POST upload/image?purpose=timeline`, `POST timeline/videos`, `POST timeline/videos/{id}/chunk?offset=` |
-| Unggah video Timeline | `POST timeline/videos`, `POST timeline/videos/{id}/chunk?offset=N`, `GET timeline/videos/{id}`, `DELETE timeline/videos/{id}`; draf dan offset disimpan di perangkat agar bisa dilanjutkan |
+| Unggah video Timeline | `POST timeline/videos`, `POST timeline/videos/{id}/chunk?offset=N`, `GET timeline/videos/{id}`, `DELETE timeline/videos/{id}`; unggahan berjalan di latar belakang (WorkManager) dan bisa dibatalkan dengan tombol Batal; draf, status, dan offset disimpan di perangkat |
 | Overlay story | `POST timeline/stories` (overlay `text`, `sticker`, `poll`, `quiz`, `question`, `anime`, `mention`, `music`, `draw`), `GET timeline/stories/{id}`, `GET timeline/stories/{id}/responses` (opsional `?overlay=N`), `POST timeline/stories/{id}/respond`; ketuk anime/post/story/mention membuka kontennya, pemilik membuka daftar jawaban, musik ikut diputar, composer bisa atur ukuran dan rotasi |
 | UTM / Install Referrer | `POST utm` (Play Install Referrer dibaca saat login, dikirim sekali per akun; ketuk teks footer login 5x → Referrer untuk kartu debug) |
 
