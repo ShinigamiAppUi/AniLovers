@@ -17,6 +17,7 @@ import id.anilovers.app.data.giveaways.GiveawayRepository
 import id.anilovers.app.data.profile.ProfileExtrasRepository
 import id.anilovers.app.data.profile.PublicProfileRepository
 import id.anilovers.app.data.history.HistoryRepository
+import id.anilovers.app.data.leaderboard.LeaderboardRepository
 import id.anilovers.app.data.leveling.LevelingRepository
 import id.anilovers.app.data.home.HomeRepository
 import id.anilovers.app.data.messages.MessageRepository
@@ -51,6 +52,7 @@ class AppGraph(context: Context) {
     val downloadManager = DownloadManager(appContext, offlineStore, downloadQueue)
     val discoverRepository = DiscoverRepository(api, tokenStore)
     val historyRepository = HistoryRepository(api, tokenStore)
+    val leaderboardRepository = LeaderboardRepository(api, tokenStore)
     val pinRepository = PinRepository(api, tokenStore)
     val timelineRepository = TimelineRepository(api, tokenStore)
     val storyRepository = StoryRepository(api, tokenStore)

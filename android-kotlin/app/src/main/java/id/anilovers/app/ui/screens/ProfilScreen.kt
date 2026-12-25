@@ -130,6 +130,7 @@ fun ProfilScreen(
     onOpenSaved: () -> Unit = {},
     onOpenBlocked: () -> Unit = {},
     onOpenTopDonatur: () -> Unit = {},
+    onOpenLeaderboard: () -> Unit = {},
     onOpenFollowed: () -> Unit = {},
     onOpenWebApp: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
@@ -585,6 +586,10 @@ fun ProfilScreen(
             )
             MenuCard(
                 MenuEntry("Top Donatur VIP", "Leaderboard pemberi giveaway VIP", Icons.Filled.EmojiEvents, Color(0xFFFFC24B), onOpenTopDonatur),
+                modifier = Modifier.weight(1f),
+            )
+            MenuCard(
+                MenuEntry("Leaderboard Kontributor", "Peringkat kontributor chat & postingan", Icons.Filled.EmojiEvents, Color(0xFF7C8CFF), onOpenLeaderboard),
                 modifier = Modifier.weight(1f),
             )
         }

@@ -50,6 +50,7 @@ import id.anilovers.app.ui.screens.BerandaScreen
 import id.anilovers.app.ui.screens.WebAppScreen
 import id.anilovers.app.ui.screens.FollowedSeriesScreen
 import id.anilovers.app.ui.screens.TopDonaturScreen
+import id.anilovers.app.ui.screens.LeaderboardScreen
 import id.anilovers.app.ui.screens.BlockedUsersScreen
 import id.anilovers.app.ui.screens.StickerScreen
 import id.anilovers.app.ui.screens.StoryArchiveScreen
@@ -402,6 +403,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 TopDonaturScreen(onBack = { route = "" }, onOpenProfile = { uid -> profileUid = uid })
                 return@GradientBackground
             }
+            "leaderboard" -> {
+                LeaderboardScreen(onBack = { route = "" }, onOpenProfile = { uid -> profileUid = uid })
+                return@GradientBackground
+            }
             "series-diikuti" -> {
                 FollowedSeriesScreen(onBack = { route = "" }, onOpenSeries = { detailSeries = it })
                 return@GradientBackground
@@ -485,6 +490,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenSaved = { route = "tersimpan" },
                         onOpenBlocked = { route = "diblokir" },
                         onOpenTopDonatur = { route = "top-donatur" },
+                        onOpenLeaderboard = { route = "leaderboard" },
                         onOpenFollowed = { route = "series-diikuti" },
                         onOpenWebApp = { route = "webapp" },
                         onOpenDownloads = {

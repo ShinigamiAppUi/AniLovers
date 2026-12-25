@@ -211,6 +211,7 @@ func main() {
 	registerProfileExtras(s)
 	registerPaymentWebhook(s)
 	registerExtras(s)
+	registerLeaderboard(s)
 	registerStickerPacks(s)
 	registerSupport(s)
 	registerFamilies(s)

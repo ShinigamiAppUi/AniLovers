@@ -2158,3 +2158,43 @@ Sudah dikerjakan:
 Backend tidak berubah: endpoint `GET series/movie` sudah ada di `backend-go/routes_core.go` dan menyaring series bertipe `Movie`.
 
 Belum diuji di perangkat: tampilan dan navigasi belum dicoba di emulator/perangkat; pemeriksaan hanya build Android.
+
+### Pembaruan 25 Desember 2026: Halaman Leaderboard Kontributor
+
+Sumber kontrak: `flutter-app/src/pages/other/leaderboard.dart` (`LeaderboardPage`,
+tab Harian/Bulanan, hadiah event, `LeaderboardService.eventReward` dan `get`),
+`flutter-app/src/services/leaderboard_service.dart`, dan
+`widgets/event/contributor_leaderboard_card.dart`.
+
+Audit aplikasi asli:
+- `LeaderboardService.get()` memanggil `POST model/leaderboard.php` (token di body)
+  dan membaca `data` sebagai List; setiap item memuat `user` (name, profile),
+  `rank`, `points`/`poin`, `chat`/`chatCount`, `komentar`/`komentarCount`,
+  `likeCount`, `isMe`, `userSummary`, serta `period`/`mode`/`day`/`month`/`year`.
+- `LeaderboardService.eventReward()` memanggil `GET eventKontribusiReward.php`
+  (base `apps.animekita.org`) dan membaca `reward` (List hadiah event) serta
+  `winners`.
+
+Perubahan backend `backend-go/`:
+- File baru `routes_leaderboard.go` dengan `registerLeaderboard(s)`:
+  - `GET/POST /leaderboard?period=daily|monthly|yearly|all&limit=` mengagregasi
+    kontribusi per pengguna dari `public_chats`, `comments`, `timeline_comments`,
+    `timeline_reactions`, dan `timeline_posts` (mengabaikan yang dihapus), lalu
+    mengurutkan berdasarkan poin (`chat + komentar + like + posting*2`).
+    Balasan `data`/`items` List berisi `uid, name, photo, avatar_frame, vip,
+    level, rank, points/poin, chat_count/chatCount, komentar_count/komentarCount,
+    like_count/likeCount, post_count, is_me`; plus `userSummary` untuk pengguna
+    yang masuk.
+  - `GET /leaderboard/rewards` dan alias `GET /eventKontribusiReward.php`
+    mengembalikan `data`/`items` kosong (belum ada hadiah event di backend).
+- `main.go`: mendaftarkan `registerLeaderboard(s)`.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+- `data/leaderboard/LeaderboardModels.kt` dan `LeaderboardRepository.kt`.
+- `ui/screens/LeaderboardScreen.kt`: tab Harian/Bulanan/Tahunan/Semua, podium
+  3 besar, daftar peringkat, kartu peringkat sendiri, buka profil pengguna.
+- `AniLoversApp.kt`: mendaftarkan `leaderboardRepository`.
+- `MainShell.kt`: route `leaderboard`.
+- `ProfilScreen.kt`: menu "Leaderboard Kontributor" di bagian Pendukung.
+
+Build `:app:assembleDebug` berhasil. UI belum dicoba di perangkat atau emulator.
