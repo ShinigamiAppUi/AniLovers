@@ -1911,3 +1911,65 @@ sebagian) dan di beberapa kemampuan platform.
 **Urutan kerja yang disarankan:** kerjakan P0 (1–3) dulu agar panggilan/voice,
 pemutar, dan login/pembayaran setara; lalu P1 (4–9) untuk halaman yang belum
 ada; setelah itu P2 dan P3.
+
+### Pembaruan 25 Desember 2026: Atur family, bubarkan, dan syarat level anggota
+
+Permintaan fitur ini menyebut layar anggota keluarga dan border avatar anggota.
+Pemeriksaan kode menunjukkan keduanya **sudah ada** di `FamilyScreen.kt` sejak
+commit `f82e2f1`: tab "Anggota", "Aktivitas", dan "Permintaan" memakai
+`GET families/{id}/members|activity|requests`, baris anggota dan pemohon gabung
+memakai `Avatar(frameKey = ...)` dengan `avatar_frame`, dan aksi peran/keluarkan/
+serahkan ketua ada di `MemberActionDialog`. Yang belum ada adalah bagian sisa
+dari halaman family di aplikasi asli: **Atur family** dan **Bubarkan family**.
+
+Kontrak aplikasi asli (`widgets/family/family_sheets.dart` `_SettingsSheetState`,
+`services/family_service.dart` `update`/`disband`):
+
+- `PUT families/{id}` (khusus ketua) membawa `name`, `tag`, `description`,
+  `color`, `emblem`, `join_mode`, dan `min_level`.
+- `POST families/{id}/disband` (khusus ketua) membawa `{confirm: true}`.
+- Opsi form: warna dan lambang dari `GET families/config`, cara gabung
+  `open` (Langsung) / `approval` (Persetujuan) / `closed` (Tertutup), level akun
+  minimal 0 (Tanpa syarat) sampai 10.
+- Marga hanya bisa diganti 1x per 30 hari (`tag_changed_at`,
+  `tag_change_next`), dan detail menampilkan
+  "Syarat: level akun minimal N" bila level peninjau kurang.
+- Halaman buat family juga mengirim deskripsi, warna, lambang, dan cara gabung.
+
+Perubahan backend `backend-go/`:
+
+| Route / perilaku | Perubahan |
+|---|---|
+| Tabel `families` | Kolom baru `min_level INTEGER DEFAULT 0` (`schema.sql` + `ensureColumn` di `main.go`). |
+| `GET families/config` | Sudah mengirim `colors`, `emblems`, `desc_max`, `tag_cooldown_days`, `levels`; tidak berubah. |
+| `POST families/purchases/{id}/finalize` | Menerima `description`, `color`, `emblem`, `join_mode` (opsional) dan menyimpannya saat membuat family. |
+| `GET families/{id}` | `min_level` dari kolom; `can_join` menjadi false dan `join_block` diisi `Syarat: level akun minimal N` bila level peninjau kurang; `closed` mengisi alasannya. |
+| `POST families/{id}/join` | Menolak `403` bila level akun kurang dari `min_level`. |
+| `PUT families/{id}` | Menerima `min_level` (0..10) dan menegakkan cooldown marga 30 hari (`429 Marga bisa diganti lagi dalam N hari`). |
+| `POST families/{id}/disband` | Tidak berubah (`confirm: true`, khusus ketua). |
+
+Tes baru `family_settings_test.go`: `TestFamilySettingsUpdateMinLevelAndDisband`
+(update ketua, tolak non-ketua, cooldown marga, syarat level saat lihat dan
+gabung, bubarkan) dan `TestFamilyFinalizeAcceptsCreateFields`. Kedua tes lulus.
+`go test ./...` penuh masih gagal di satu tes lama `TestChatMessagesCarrySenderTheme`
+(kunci DM di tes memakai `uid`, padahal respons memakai `sender_uid`; tidak
+terkait perubahan ini).
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `FamilyModels.kt`: `FamilyConfig` membaca `desc_max`, `tag_cooldown_days`,
+  `colors`, `emblems`, `levels`; `FamilyCard.minLevel`; `FamilyDetail.tagChangeNext`;
+  model `FamilySettingsBody` dan `FamilyConfirmBody`.
+- `FamilyRepository.kt`: `update(id, body)`, `disband(id)`, dan
+  `finalizePurchase(reference, body)`.
+- `FamilyScreen.kt`:
+  - Ketua melihat tombol "Atur family" di kartu header.
+  - Dialog `FamilySettingsDialog` berisi nama, marga (terkunci dengan sisa waktu
+    bila masih cooldown), deskripsi, warna, lambang, cara gabung, dan level akun
+    minimal, plus tombol "Bubarkan family".
+  - Konfirmasi bubarkan memanggil `POST families/{id}/disband` lalu kembali ke
+    daftar family.
+  - Dialog "Buat family" kini juga mengisi deskripsi, warna, lambang, dan cara
+    gabung.
+
+Build `:app:assembleDebug` berhasil. UI belum dicoba di perangkat atau emulator.

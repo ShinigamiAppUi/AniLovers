@@ -16,6 +16,7 @@ data class FamilyCard(
     @SerialName("member_count") val memberCount: Int = 0,
     @SerialName("max_members") val maxMembers: Int = 30,
     @SerialName("join_mode") val joinMode: String = "open",
+    @SerialName("min_level") val minLevel: Int = 0,
     @SerialName("week_exp") val weekExp: Int = 0,
 )
 
@@ -32,11 +33,25 @@ data class FamilyListResponse(
 )
 
 @Serializable
+data class FamilyLevel(
+    val level: Int = 1,
+    @SerialName("min_exp") val minExp: Int = 0,
+    @SerialName("max_members") val maxMembers: Int = 30,
+    @SerialName("max_vices") val maxVices: Int = 2,
+    @SerialName("effect_name") val effectName: String? = null,
+)
+
+@Serializable
 data class FamilyConfig(
     val enabled: Boolean = true,
     val price: Int = 0,
     @SerialName("name_max") val nameMax: Int = 24,
     @SerialName("tag_max") val tagMax: Int = 6,
+    @SerialName("desc_max") val descMax: Int = 160,
+    @SerialName("tag_cooldown_days") val tagCooldownDays: Int = 30,
+    val colors: List<String> = emptyList(),
+    val emblems: List<String> = emptyList(),
+    val levels: List<FamilyLevel> = emptyList(),
 )
 
 @Serializable
@@ -63,6 +78,23 @@ data class FamilyPurchaseResponse(
 data class CreateFamilyRequest(
     val name: String,
     val tag: String,
+)
+
+/** Body for "Atur family" (PUT families/{id}) and family creation finalize. */
+@Serializable
+data class FamilySettingsBody(
+    val name: String? = null,
+    val tag: String? = null,
+    val description: String? = null,
+    val color: String? = null,
+    val emblem: String? = null,
+    @SerialName("join_mode") val joinMode: String? = null,
+    @SerialName("min_level") val minLevel: Int? = null,
+)
+
+@Serializable
+data class FamilyConfirmBody(
+    val confirm: Boolean = true,
 )
 
 /** User shown inside a family: owner, member, activity actor or join requester. */
@@ -104,6 +136,7 @@ data class FamilyDetail(
     @SerialName("can_join") val canJoin: Boolean = false,
     @SerialName("join_block") val joinBlock: String = "",
     @SerialName("pending_count") val pendingCount: Int = 0,
+    @SerialName("tag_change_next") val tagChangeNext: Long = 0,
 )
 
 @Serializable

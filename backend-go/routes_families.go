@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -82,7 +83,7 @@ func registerFamilies(s *Server) {
 			"description": toStr(row["description"]),
 			"color":       defaultStr(row["color"], colors[0]),
 			"emblem":      nullable(row["emblem"]),
-			"exp":         exp, "level": levelOf(exp), "min_level": 1,
+			"exp":         exp, "level": levelOf(exp), "min_level": toInt(row["min_level"], 0),
 			"member_count": len(members), "max_members": maxMembers,
 			"join_mode": joinMode, "owner_uid": row["owner_id"],
 			"created_at": msOf(row["created_at"]), "week_exp": weekExp,
@@ -288,6 +289,10 @@ func registerFamilies(s *Server) {
 		b, valid := s.validFields(w, r,
 			fieldRule{Key: "name", MaxLen: nameMax},
 			fieldRule{Key: "tag", MaxLen: tagMax},
+			fieldRule{Key: "description", MaxLen: descMax},
+			fieldRule{Key: "color", MaxLen: 7, Enum: colors},
+			fieldRule{Key: "emblem", MaxLen: 20, Enum: emblems},
+			fieldRule{Key: "join_mode", MaxLen: 20, Enum: []string{"open", "approval", "closed"}},
 		)
 		if !valid {
 			return
@@ -316,10 +321,23 @@ func registerFamilies(s *Server) {
 			s.fail(w, http.StatusConflict, "already in a family")
 			return
 		}
+		description := strings.TrimSpace(toStr(b["description"]))
+		color := colors[0]
+		if v := toStr(b["color"]); v != "" {
+			color = v
+		}
+		var emblem any
+		if v, exists := b["emblem"]; exists && truthy(v) {
+			emblem = toStr(v)
+		}
+		joinMode := "open"
+		if v := toStr(b["join_mode"]); v != "" {
+			joinMode = v
+		}
 		res, _ := s.exec(`INSERT INTO families
-			(name,tag,description,color,emblem,join_mode,owner_id,exp,created_at,updated_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?)`,
-			name, tag, "", colors[0], nil, "open", me, 0, nowIso(), nowIso())
+			(name,tag,description,color,emblem,join_mode,min_level,owner_id,exp,created_at,updated_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+			name, tag, description, color, emblem, joinMode, 0, me, 0, nowIso(), nowIso())
 		familyID, _ := res.LastInsertId()
 		_, _ = s.exec("INSERT INTO family_members (family_id,user_id,role,joined_at) VALUES (?,?,?,?)",
 			familyID, me, "owner", nowIso())
@@ -412,8 +430,25 @@ func registerFamilies(s *Server) {
 		out["total_rank"] = rank
 		out["my_role"] = myRole
 		out["my_status"] = myStatus
-		out["can_join"] = mine == nil && myStatus != "pending" && joinMode != "closed"
-		out["join_block"] = ""
+		minLevel := toInt(row["min_level"], 0)
+		viewerLevel := 1
+		if u, ok := s.queryOne("SELECT level FROM users WHERE id=?", viewerID); ok {
+			if v := toInt(u["level"], 1); v > 0 {
+				viewerLevel = v
+			}
+		}
+		canJoin := mine == nil && myStatus != "pending" && joinMode != "closed"
+		joinBlock := ""
+		if mine == nil && myStatus != "pending" {
+			if joinMode == "closed" {
+				joinBlock = "Family ini tertutup untuk anggota baru."
+			} else if viewerLevel < minLevel {
+				canJoin = false
+				joinBlock = fmt.Sprintf("Syarat: level akun minimal %d", minLevel)
+			}
+		}
+		out["can_join"] = canJoin
+		out["join_block"] = joinBlock
 		out["pending_count"] = len(pending)
 		out["tag_change_next"] = tagChangeNext
 		return out
@@ -504,6 +539,18 @@ func registerFamilies(s *Server) {
 		if mode == "closed" {
 			s.fail(w, http.StatusForbidden, "closed")
 			return
+		}
+		if minLevel := toInt(f["min_level"], 0); minLevel > 0 {
+			userLevel := 1
+			if u, ok := s.queryOne("SELECT level FROM users WHERE id=?", me); ok {
+				if v := toInt(u["level"], 1); v > 0 {
+					userLevel = v
+				}
+			}
+			if userLevel < minLevel {
+				s.fail(w, http.StatusForbidden, fmt.Sprintf("Syarat: level akun minimal %d", minLevel))
+				return
+			}
 		}
 		if len(memberRows(f["id"])) >= maxMembers {
 			s.fail(w, http.StatusConflict, "family full")
@@ -722,6 +769,7 @@ func registerFamilies(s *Server) {
 			fieldRule{Key: "color", MaxLen: 7, Enum: colors},
 			fieldRule{Key: "emblem", MaxLen: 20, Enum: emblems},
 			fieldRule{Key: "join_mode", MaxLen: 20, Enum: []string{"open", "approval", "closed"}},
+			fieldRule{Key: "min_level", Type: "int", MinInt: 0, MaxInt: 10, HasIntRange: true},
 		)
 		if !valid {
 			return
@@ -743,6 +791,17 @@ func registerFamilies(s *Server) {
 			return
 		}
 		if tag != toStr(f["tag"]) {
+			if truthy(f["tag_changed_at"]) {
+				next := msOf(f["tag_changed_at"]) + int64(tagCooldownDays)*24*60*60*1000
+				if now := time.Now().UnixMilli(); now < next {
+					days := int((next - now + 24*60*60*1000 - 1) / (24 * 60 * 60 * 1000))
+					if days < 1 {
+						days = 1
+					}
+					s.fail(w, http.StatusTooManyRequests, fmt.Sprintf("Marga bisa diganti lagi dalam %d hari", days))
+					return
+				}
+			}
 			if _, taken := s.queryOne("SELECT id FROM families WHERE LOWER(tag)=LOWER(?) AND id<>?", tag, f["id"]); taken {
 				s.fail(w, http.StatusConflict, "tag taken")
 				return
@@ -764,12 +823,22 @@ func registerFamilies(s *Server) {
 		if joinMode == "" {
 			joinMode = toStr(f["join_mode"])
 		}
+		minLevel := toInt(f["min_level"], 0)
+		if v, exists := b["min_level"]; exists {
+			minLevel = toInt(v, 0)
+		}
+		if minLevel < 0 {
+			minLevel = 0
+		}
+		if minLevel > 10 {
+			minLevel = 10
+		}
 		tagChanged := f["tag_changed_at"]
 		if tag != toStr(f["tag"]) {
 			tagChanged = nowIso()
 		}
-		_, _ = s.exec(`UPDATE families SET name=?, tag=?, description=?, color=?, emblem=?, join_mode=?,
-			tag_changed_at=?, updated_at=? WHERE id=?`, name, tag, desc, color, emblem, joinMode, tagChanged, nowIso(), f["id"])
+		_, _ = s.exec(`UPDATE families SET name=?, tag=?, description=?, color=?, emblem=?, join_mode=?, min_level=?,
+			tag_changed_at=?, updated_at=? WHERE id=?`, name, tag, desc, color, emblem, joinMode, minLevel, tagChanged, nowIso(), f["id"])
 		logAction(f["id"], me, "update", name)
 		s.ok(w, Row{"success": true, "data": detailJSON(familyRow(f["id"]), me)})
 	}))

@@ -99,13 +99,34 @@ class FamilyRepository(
             FamilyPurchaseResponse.serializer(),
         ).data
 
-    suspend fun finalizePurchase(reference: String, name: String, tag: String) {
+    suspend fun finalizePurchase(reference: String, body: FamilySettingsBody) {
         api.post(
             "families/purchases/$reference/finalize",
-            CreateFamilyRequest(name = name, tag = tag),
-            CreateFamilyRequest.serializer(),
+            body,
+            FamilySettingsBody.serializer(),
             store.currentToken(),
             FamilyPurchaseResponse.serializer(),
+        )
+    }
+
+    /** Owner updates name, tag, description, color, emblem, join mode and min level. */
+    suspend fun update(id: Int, body: FamilySettingsBody): FamilyDetail =
+        api.put(
+            "families/$id",
+            body,
+            FamilySettingsBody.serializer(),
+            store.currentToken(),
+            FamilyDetailResponse.serializer(),
+        ).data
+
+    /** Owner disbands the family; the backend needs confirm=true. */
+    suspend fun disband(id: Int) {
+        api.post(
+            "families/$id/disband",
+            FamilyConfirmBody(confirm = true),
+            FamilyConfirmBody.serializer(),
+            store.currentToken(),
+            FamilyAck.serializer(),
         )
     }
 }

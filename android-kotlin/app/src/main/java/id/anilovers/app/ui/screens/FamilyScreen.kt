@@ -1,7 +1,12 @@
 package id.anilovers.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +76,7 @@ import id.anilovers.app.data.family.FamilyMe
 import id.anilovers.app.data.family.FamilyMember
 import id.anilovers.app.data.family.FamilyPurchase
 import id.anilovers.app.data.family.FamilyRequestItem
+import id.anilovers.app.data.family.FamilySettingsBody
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.EmptyState
@@ -90,11 +96,15 @@ data class FamilyUiState(
     val price: Int = 0,
     val nameMax: Int = 24,
     val tagMax: Int = 6,
+    val descMax: Int = 160,
+    val tagCooldownDays: Int = 30,
+    val colors: List<String> = emptyList(),
+    val emblems: List<String> = emptyList(),
+    val minLevels: List<Int> = emptyList(),
     val families: List<FamilyCard> = emptyList(),
     val purchase: FamilyPurchase? = null,
     val creating: Boolean = false,
-    val draftName: String = "",
-    val draftTag: String = "",
+    val createBody: FamilySettingsBody? = null,
     val my: FamilyMe? = null,
     val detail: FamilyDetail? = null,
     val members: List<FamilyMember> = emptyList(),
@@ -118,7 +128,16 @@ class FamilyViewModel(private val graph: AppGraph) : ViewModel() {
         viewModelScope.launch {
             try {
                 val config = graph.familyRepository.config()
-                state = state.copy(price = config.price, nameMax = config.nameMax, tagMax = config.tagMax)
+                state = state.copy(
+                    price = config.price,
+                    nameMax = config.nameMax,
+                    tagMax = config.tagMax,
+                    descMax = config.descMax,
+                    tagCooldownDays = config.tagCooldownDays,
+                    colors = config.colors,
+                    emblems = config.emblems,
+                    minLevels = config.levels.map { it.level }.ifEmpty { (1..10).toList() },
+                )
             } catch (e: Exception) {
                 // The list below shows its own error when the server is down.
             }
@@ -260,11 +279,45 @@ class FamilyViewModel(private val graph: AppGraph) : ViewModel() {
         act("Gagal menyerahkan posisi ketua.") { graph.familyRepository.transfer(detail.id, uid) }
     }
 
-    fun startPurchase(name: String, tag: String, done: () -> Unit) {
-        state = state.copy(creating = true, error = null, draftName = name, draftTag = tag)
+    fun updateFamily(id: Int, body: FamilySettingsBody, done: () -> Unit) {
+        if (state.busy) return
+        state = state.copy(busy = true, actionError = null)
         viewModelScope.launch {
             try {
-                val purchase = graph.familyRepository.startPurchase(name, tag)
+                graph.familyRepository.update(id, body)
+                state = state.copy(busy = false)
+                done()
+                reload(false)
+            } catch (e: Exception) {
+                state = state.copy(busy = false, actionError = e.message ?: "Gagal menyimpan family.")
+            }
+        }
+    }
+
+    fun disband(id: Int, done: () -> Unit) {
+        if (state.busy) return
+        state = state.copy(busy = true, actionError = null)
+        viewModelScope.launch {
+            try {
+                graph.familyRepository.disband(id)
+                viewedId = 0
+                state = state.copy(busy = false, tab = 0)
+                done()
+                reload(false)
+            } catch (e: Exception) {
+                state = state.copy(busy = false, actionError = e.message ?: "Gagal membubarkan family.")
+            }
+        }
+    }
+
+    fun startPurchase(body: FamilySettingsBody, done: () -> Unit) {
+        state = state.copy(creating = true, error = null, createBody = body)
+        viewModelScope.launch {
+            try {
+                val purchase = graph.familyRepository.startPurchase(
+                    body.name.orEmpty(),
+                    body.tag.orEmpty(),
+                )
                 state = state.copy(creating = false, purchase = purchase)
                 done()
             } catch (e: Exception) {
@@ -275,13 +328,12 @@ class FamilyViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun confirmPurchase() {
         val purchase = state.purchase ?: return
-        val name = state.draftName
-        val tag = state.draftTag
+        val body = state.createBody ?: FamilySettingsBody()
         state = state.copy(creating = true, error = null)
         viewModelScope.launch {
             try {
-                graph.familyRepository.finalizePurchase(purchase.reference, name, tag)
-                state = state.copy(creating = false, purchase = null, draftName = "", draftTag = "")
+                graph.familyRepository.finalizePurchase(purchase.reference, body)
+                state = state.copy(creating = false, purchase = null, createBody = null)
                 reload(false)
             } catch (e: Exception) {
                 state = state.copy(creating = false, error = e.message ?: "Pembayaran belum terkonfirmasi.")
@@ -290,7 +342,7 @@ class FamilyViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     fun closePurchase() {
-        state = state.copy(purchase = null, draftName = "", draftTag = "")
+        state = state.copy(purchase = null, createBody = null)
     }
 
     companion object {
@@ -336,6 +388,8 @@ fun FamilyScreen(onBack: () -> Unit, onOpenProfile: (Int) -> Unit = {}) {
     var showCreate by rememberSaveable { mutableStateOf(false) }
     var selectedMember by remember { mutableStateOf<FamilyMember?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var confirmDisband by remember { mutableStateOf(false) }
 
     val detail = state.detail
     val myFamilyId = state.my?.family?.id ?: 0
@@ -381,6 +435,7 @@ fun FamilyScreen(onBack: () -> Unit, onOpenProfile: (Int) -> Unit = {}) {
                 },
                 onAccept = viewModel::acceptRequest,
                 onReject = viewModel::rejectRequest,
+                onOpenSettings = { showSettings = true },
             )
             state.loading && state.families.isEmpty() -> LoadingBox(
                 Modifier
@@ -498,8 +553,11 @@ fun FamilyScreen(onBack: () -> Unit, onOpenProfile: (Int) -> Unit = {}) {
             price = state.price,
             creating = state.creating,
             onDismiss = { showCreate = false },
-            onSubmit = { name, tag ->
-                viewModel.startPurchase(name, tag) { showCreate = false }
+            descMax = state.descMax,
+            colors = state.colors,
+            emblems = state.emblems,
+            onSubmit = { body ->
+                viewModel.startPurchase(body) { showCreate = false }
             },
         )
     }
@@ -574,6 +632,48 @@ fun FamilyScreen(onBack: () -> Unit, onOpenProfile: (Int) -> Unit = {}) {
             },
         )
     }
+
+    if (showSettings && detail != null && viewingOwn) {
+        FamilySettingsDialog(
+            detail = detail,
+            colors = state.colors,
+            emblems = state.emblems,
+            minLevels = state.minLevels,
+            nameMax = state.nameMax,
+            tagMax = state.tagMax,
+            descMax = state.descMax,
+            busy = state.busy,
+            onDismiss = { showSettings = false },
+            onSave = { body ->
+                viewModel.updateFamily(detail.id, body) { showSettings = false }
+            },
+            onDisband = { confirmDisband = true },
+        )
+    }
+
+    if (confirmDisband && detail != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDisband = false },
+            title = { Text("Bubarkan family") },
+            text = {
+                Text(
+                    "Family ${detail.name} akan dibubarkan. Semua anggota keluar dan marga [${detail.tag}] hilang dari nama mereka.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDisband = false
+                        viewModel.disband(detail.id) { showSettings = false }
+                    },
+                        enabled = !state.busy,
+                ) { Text("Bubarkan", color = Color(0xFFFF6B6B)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDisband = false }) { Text("Batal") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -588,6 +688,7 @@ private fun FamilyDetailContent(
     onMemberClick: (FamilyMember) -> Unit,
     onAccept: (Int) -> Unit,
     onReject: (Int) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val lead = own && (detail.myRole == "owner" || detail.myRole == "vice")
     val tabs = buildList {
@@ -610,6 +711,7 @@ private fun FamilyDetailContent(
                 onJoin = onJoin,
                 onCancelJoin = onCancelJoin,
                 onLeave = onLeave,
+                onOpenSettings = onOpenSettings,
             )
         }
         item {
@@ -709,6 +811,7 @@ private fun FamilyHeaderCard(
     onJoin: () -> Unit,
     onCancelJoin: () -> Unit,
     onLeave: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val accent = familyColor(detail.color)
     val span = (detail.nextLevelExp - detail.levelMinExp).coerceAtLeast(1)
@@ -834,6 +937,9 @@ private fun FamilyHeaderCard(
         } else if (detail.myRole != "owner") {
             Spacer(Modifier.height(14.dp))
             FamilyButton("Keluar dari family", enabled = !busy, onClick = onLeave)
+        } else {
+            Spacer(Modifier.height(14.dp))
+            FamilyButton("Atur family", enabled = !busy, onClick = onOpenSettings)
         }
     }
 }
@@ -1225,19 +1331,33 @@ private fun FamilyRow(family: FamilyCard, rank: Int, onClick: () -> Unit) {
 private fun CreateFamilyDialog(
     nameMax: Int,
     tagMax: Int,
+    descMax: Int,
     price: Int,
+    colors: List<String>,
+    emblems: List<String>,
     creating: Boolean,
     onDismiss: () -> Unit,
-    onSubmit: (name: String, tag: String) -> Unit,
+    onSubmit: (FamilySettingsBody) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var tag by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var color by rememberSaveable { mutableStateOf(colors.firstOrNull() ?: "#7C4DFF") }
+    var emblem by rememberSaveable { mutableStateOf("") }
+    var joinMode by rememberSaveable { mutableStateOf("open") }
+    val palette = colors.ifEmpty { listOf("#7C4DFF", "#00B8D4", "#FF5252", "#FFB300", "#00E676") }
+    val emblemKeys = emblems.ifEmpty { listOf("star", "crown", "flame", "moon", "sakura") }
+    val nameOk = name.trim().length >= 3 && name.trim().length <= nameMax
+    val tagOk = tag.trim().length >= 3 && tag.trim().length <= tagMax
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Buat family") },
         text = {
-            Column {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= nameMax) name = it },
@@ -1245,7 +1365,6 @@ private fun CreateFamilyDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = tag,
                     onValueChange = { if (it.length <= tagMax) tag = it.uppercase() },
@@ -1253,7 +1372,73 @@ private fun CreateFamilyDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { if (it.length <= descMax) description = it },
+                    label = { Text("Deskripsi") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "Warna family",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    palette.forEach { hex ->
+                        val selected = color == hex
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(familyColor(hex))
+                                .then(
+                                    if (selected) Modifier.border(2.dp, Color.White, CircleShape) else Modifier,
+                                )
+                                .clickable { color = hex },
+                        )
+                    }
+                }
+                Text(
+                    text = "Lambang",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    emblemKeys.forEach { key ->
+                        FamilyOptionChip(
+                            label = emblemLabel(key),
+                            selected = emblem == key,
+                            onClick = { emblem = key },
+                        )
+                    }
+                }
+                Text(
+                    text = "Cara gabung",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        "open" to "Langsung",
+                        "approval" to "Persetujuan",
+                        "closed" to "Tertutup",
+                    ).forEach { (key, label) ->
+                        FamilyOptionChip(
+                            label = label,
+                            selected = joinMode == key,
+                            onClick = { joinMode = key },
+                        )
+                    }
+                }
                 Text(
                     text = "Biaya Rp" + NumberFormat.getNumberInstance(Locale("id", "ID")).format(price) + " dibayar dengan QRIS.",
                     style = MaterialTheme.typography.bodySmall,
@@ -1264,11 +1449,234 @@ private fun CreateFamilyDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    onSubmit(name.trim(), tag.trim())
+                    onSubmit(
+                        FamilySettingsBody(
+                            name = name.trim(),
+                            tag = tag.trim(),
+                            description = description.trim(),
+                            color = color,
+                            emblem = emblem.ifBlank { null },
+                            joinMode = joinMode,
+                        ),
+                    )
                 },
-                enabled = name.trim().length >= 3 && tag.trim().length >= 3 && !creating,
+                enabled = nameOk && tagOk && !creating,
             ) {
                 Text(if (creating) "Menyiapkan..." else "Lanjut bayar")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } },
+    )
+}
+
+private fun emblemLabel(key: String): String = when (key.lowercase()) {
+    "star" -> "Bintang"
+    "crown" -> "Mahkota"
+    "flame" -> "Api"
+    "moon" -> "Bulan"
+    "sakura" -> "Sakura"
+    else -> key
+}
+
+private fun formatRemaining(now: Long, until: Long): String {
+    val ms = until - now
+    if (ms <= 0) return ""
+    val days = ms / (24 * 60 * 60 * 1000)
+    val hours = (ms % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000)
+    return if (days > 0) "$days hari" else "${hours.coerceAtLeast(1)} jam"
+}
+
+@Composable
+private fun FamilyOptionChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) FamilyAccent else Color.White.copy(alpha = 0.08f))
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.5.sp,
+            color = Color.White,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        )
+    }
+}
+
+@Composable
+private fun FamilySettingsDialog(
+    detail: FamilyDetail,
+    colors: List<String>,
+    emblems: List<String>,
+    minLevels: List<Int>,
+    nameMax: Int,
+    tagMax: Int,
+    descMax: Int,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (FamilySettingsBody) -> Unit,
+    onDisband: () -> Unit,
+) {
+    var name by rememberSaveable(detail.id) { mutableStateOf(detail.name) }
+    var tag by rememberSaveable(detail.id) { mutableStateOf(detail.tag) }
+    var description by rememberSaveable(detail.id) { mutableStateOf(detail.description) }
+    var color by rememberSaveable(detail.id) { mutableStateOf(detail.color) }
+    var emblem by rememberSaveable(detail.id) { mutableStateOf(detail.emblem.orEmpty()) }
+    var joinMode by rememberSaveable(detail.id) { mutableStateOf(detail.joinMode) }
+    var minLevel by rememberSaveable(detail.id) { mutableStateOf(detail.minLevel) }
+    val now = System.currentTimeMillis()
+    val tagLocked = detail.tagChangeNext > now
+    val palette = colors.ifEmpty { listOf("#7C4DFF", "#00B8D4", "#FF5252", "#FFB300", "#00E676") }
+    val emblemKeys = emblems.ifEmpty { listOf("star", "crown", "flame", "moon", "sakura") }
+    val levels = minLevels.ifEmpty { (1..10).toList() }
+    val nameOk = name.trim().length >= 3 && name.trim().length <= nameMax
+    val tagOk = tag.trim().length >= 3 && tag.trim().length <= tagMax
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Atur family") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= nameMax) name = it },
+                    label = { Text("Nama family") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = tag,
+                    onValueChange = { if (!tagLocked && it.length <= tagMax) tag = it.uppercase() },
+                    label = { Text("Marga") },
+                    singleLine = true,
+                    enabled = !tagLocked,
+                    supportingText = if (tagLocked) {
+                        { Text("Marga bisa diganti lagi dalam ${formatRemaining(now, detail.tagChangeNext)}") }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { if (it.length <= descMax) description = it },
+                    label = { Text("Deskripsi") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "Warna",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    palette.forEach { hex ->
+                        val selected = color == hex
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(familyColor(hex))
+                                .then(
+                                    if (selected) Modifier.border(2.dp, Color.White, CircleShape) else Modifier,
+                                )
+                                .clickable { color = hex },
+                        )
+                    }
+                }
+                Text(
+                    text = "Lambang",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    emblemKeys.forEach { key ->
+                        FamilyOptionChip(
+                            label = emblemLabel(key),
+                            selected = emblem == key,
+                            onClick = { emblem = key },
+                        )
+                    }
+                }
+                Text(
+                    text = "Cara gabung",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        "open" to "Langsung",
+                        "approval" to "Persetujuan",
+                        "closed" to "Tertutup",
+                    ).forEach { (key, label) ->
+                        FamilyOptionChip(
+                            label = label,
+                            selected = joinMode == key,
+                            onClick = { joinMode = key },
+                        )
+                    }
+                }
+                Text(
+                    text = "Level akun minimal untuk gabung",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FamilyOptionChip(
+                        label = "Tanpa syarat",
+                        selected = minLevel == 0,
+                        onClick = { minLevel = 0 },
+                    )
+                    levels.forEach { level ->
+                        FamilyOptionChip(
+                            label = "Level $level",
+                            selected = minLevel == level,
+                            onClick = { minLevel = level },
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = onDisband,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Bubarkan family", color = Color(0xFFFF6B6B))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onSave(
+                        FamilySettingsBody(
+                            name = name.trim(),
+                            tag = tag.trim(),
+                            description = description.trim(),
+                            color = color,
+                            emblem = emblem.ifBlank { null },
+                            joinMode = joinMode,
+                            minLevel = minLevel,
+                        ),
+                    )
+                },
+                enabled = nameOk && tagOk && !busy,
+            ) {
+                Text(if (busy) "Menyimpan..." else "Simpan")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } },

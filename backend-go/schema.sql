@@ -499,6 +499,7 @@ CREATE TABLE families (
   color TEXT DEFAULT '#7C4DFF',
   emblem TEXT,
   join_mode TEXT DEFAULT 'open',
+  min_level INTEGER DEFAULT 0,
   owner_id INTEGER NOT NULL,
   exp INTEGER DEFAULT 0,
   created_at TEXT,
