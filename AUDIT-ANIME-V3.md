@@ -2198,3 +2198,26 @@ Perubahan aplikasi Kotlin (`android-kotlin/`):
 - `ProfilScreen.kt`: menu "Leaderboard Kontributor" di bagian Pendukung.
 
 Build `:app:assembleDebug` berhasil. UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 25 Desember 2026: Katalog tema chat lengkap
+
+Audit aplikasi asli: `flutter-app/src/pages/home/screen_support/chat/bubble_catalog_page.dart`
+memuat ~44 tema chat (Original, Sakura, Galaxy, Cyberpunk, Comic, Lo-Fi, Y2K,
+Crystal, Aurora Dream, Christmas, Brutalist, Bubbles, Comet Storm, Confetti Cannon,
+Disco Glitter, Eid Mubarak, Energy Reactor, Fairy Lights, Fireworks, Glitch,
+Heart Pulse, Inferno, Lightning Storm, Macaron, Magic Spell, Magical Girl, Matrix Rain,
+Music Notes, Notebook, Plasma Storm, Polaroid, Rainbow Wave, Rocket Launch, Sakura Storm,
+Shimmer, Snow Blizzard, Sparkle Storm, Sparkler, Volcano, Vortex, Wax Seal, Merdeka 17 Agustus,
+Breathing Glow, Aniverse, Nadia, Rizki, Sari).
+
+Perubahan backend `backend-go/`:
+- `routes_customize.go`: seeder `theme_preferences` diperluas dari 10 menjadi ~46 tema
+  (kategori free/purchase/limited/vip, harga 12000-25000). Seeder sekarang memakai
+  `INSERT OR IGNORE` agar tema baru masuk ke basis data yang sudah ada.
+- `chat_theme_test.go`: perbaikan pembacaan `sender_uid` pada respons DM (bug uji).
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+- `ui/components/ChatTheme.kt`: tambah pemetaan gaya dan partikel untuk tema baru
+  (aniverse, nadia, rizki, sari, dll.) agar pratinjau lengkap.
+
+Build `:app:assembleDebug` dan `go test ./...` berhasil.

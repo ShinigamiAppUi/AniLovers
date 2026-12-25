@@ -60,7 +60,7 @@ fun chatThemeStyle(key: String?): ChatBubbleStyle? {
     val k = key.orEmpty().trim().lowercase()
     if (k.isEmpty() || k == "original") return null
     return when {
-        k == "sakura" || k.contains("sakura") || k == "macaron" || k == "magical_girl" || k == "heart_pulse" ->
+        k == "sakura" || k.contains("sakura") || k == "macaron" || k == "magical_girl" || k == "heart_pulse" || k == "nadia" || k == "sari" ->
             ChatBubbleStyle(
                 colors = listOf(Color(0xFFFF9ED2), Color(0xFFFF6FB5)),
                 borderColor = Color(0xFFFFE1F0),
@@ -68,14 +68,14 @@ fun chatThemeStyle(key: String?): ChatBubbleStyle? {
                 radius = 18.dp,
             )
         k == "galaxy" || k.contains("galaxy") || k.contains("cosmic") || k == "vortex" ||
-            k == "plasma_storm" || k == "comet_storm" || k == "aurora_dream" ->
+            k == "plasma_storm" || k == "comet_storm" || k == "aurora_dream" || k == "aniverse" ->
             ChatBubbleStyle(
                 colors = listOf(Color(0xFF5B2EFF), Color(0xFF2B1B6B)),
                 borderColor = Color(0xFF8AB4FF),
                 borderWidth = 1.dp,
                 radius = 18.dp,
             )
-        k == "cyberpunk" || k == "matrix_rain" || k == "glitch" || k == "lightning_storm" ->
+        k == "cyberpunk" || k == "matrix_rain" || k == "glitch" || k == "lightning_storm" || k == "rizki" ->
             ChatBubbleStyle(
                 colors = listOf(Color(0xFF00C8FF), Color(0xFF7A00FF)),
                 borderColor = Color(0xFF00F0FF),
@@ -157,10 +157,10 @@ fun chatThemeParticle(key: String?): ChatParticle {
     val k = key.orEmpty().trim().lowercase()
     if (k.isEmpty() || k == "original") return ChatParticle.NONE
     return when {
-        k.contains("sakura") || k == "macaron" -> ChatParticle.PETALS
+        k.contains("sakura") || k == "macaron" || k == "nadia" -> ChatParticle.PETALS
         k == "christmas" || k.contains("snow") -> ChatParticle.SNOW
         k == "aurora_dream" || k.contains("aurora") -> ChatParticle.AURORA
-        k == "cyberpunk" || k == "matrix_rain" || k == "glitch" -> ChatParticle.MATRIX
+        k == "cyberpunk" || k == "matrix_rain" || k == "glitch" || k == "rizki" -> ChatParticle.MATRIX
         k == "heart_pulse" || k == "valentine" -> ChatParticle.HEARTS
         k == "bubbles" -> ChatParticle.BUBBLES
         k == "confetti_cannon" -> ChatParticle.CONFETTI
@@ -171,10 +171,10 @@ fun chatThemeParticle(key: String?): ChatParticle {
         k == "vortex" -> ChatParticle.VORTEX
         k == "plasma_storm" || k == "energy_reactor" -> ChatParticle.PLASMA
         k == "shimmer" || k == "crystal" || k == "breathing_glow" -> ChatParticle.SHIMMER
-        k == "galaxy" || k.contains("cosmic") -> ChatParticle.STARS
+        k == "galaxy" || k.contains("cosmic") || k == "aniverse" -> ChatParticle.STARS
         k == "sparkle_storm" || k == "magical_girl" || k == "disco_glitter" || k == "magic_spell" ||
             k == "sparkler" || k == "fairy_lights" || k == "merdeka_17_agustus" || k == "eid_mubarak" ||
-            k == "music_notes" || k.contains("rainbow") -> ChatParticle.SPARKLES
+            k == "music_notes" || k.contains("rainbow") || k == "sari" -> ChatParticle.SPARKLES
         else -> ChatParticle.NONE
     }
 }

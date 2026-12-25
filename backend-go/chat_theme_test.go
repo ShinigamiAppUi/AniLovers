@@ -28,9 +28,10 @@ func TestChatMessagesCarrySenderTheme(t *testing.T) {
 
 	type themeResp struct {
 		Data []struct {
-			ID   int `json:"id"`
-			UID  int `json:"uid"`
-			Pref struct {
+			ID        int `json:"id"`
+			UID       int `json:"uid"`
+			SenderUID int `json:"sender_uid"`
+			Pref      struct {
 				Chat string `json:"chat"`
 			} `json:"theme_preferences"`
 		} `json:"data"`
@@ -79,7 +80,11 @@ func TestChatMessagesCarrySenderTheme(t *testing.T) {
 	_ = json.Unmarshal(rr.Body.Bytes(), &dm)
 	dmSeen := map[int]string{}
 	for _, m := range dm.Data {
-		dmSeen[m.UID] = m.Pref.Chat
+		uid := m.UID
+		if uid == 0 {
+			uid = m.SenderUID
+		}
+		dmSeen[uid] = m.Pref.Chat
 	}
 	if dmSeen[1] != "aurora_dream" {
 		t.Fatalf("dm theme for uid 1 = %q, want aurora_dream: %s", dmSeen[1], rr.Body.String())

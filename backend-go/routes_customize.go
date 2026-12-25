@@ -120,28 +120,63 @@ func registerCustomize(s *Server) {
 		}
 	}
 
-	// ---- seed chat themes ----
-	if row, _ := s.queryOne("SELECT COUNT(*) AS n FROM theme_preferences"); toInt(row["n"], 0) == 0 {
-		themes := []struct {
-			key, name, desc, cat string
-			price, vip           int
-		}{
-			{"original", "Original", "Default · Sama dengan chat sekarang", "free", 0, 0},
-			{"sakura", "Sakura", "Kawaii pink · Ribbon & petals", "purchase", 15000, 0},
-			{"galaxy", "Galaxy", "Cosmic · Nebula gradient", "purchase", 20000, 0},
-			{"cyberpunk", "Cyberpunk", "Animated · Digital code rain", "purchase", 25000, 0},
-			{"comic", "Comic", "Comic book · Heavy border", "purchase", 12000, 0},
-			{"lo_fi", "Lo-Fi", "Warm vinyl · Chill", "purchase", 12000, 0},
-			{"y2k", "Y2K", "Chrome · Early 2000s vibes", "purchase", 18000, 0},
-			{"crystal", "Crystal", "Translucent gem · Iridescent", "vip", 0, 1},
-			{"aurora_dream", "Aurora Dream", "Animated · Shifting aurora", "limited", 0, 0},
-			{"christmas", "Christmas", "Animated · Snow + ornaments + star", "limited", 0, 0},
-		}
-		for i, t := range themes {
-			_, _ = s.exec(
-				"INSERT INTO theme_preferences (theme_key,name,description,type,category,price,level,vip_level,sort,active,created_at) VALUES (?,?,?,'chat',?,?,0,?,?,1,?)",
-				t.key, t.name, t.desc, t.cat, t.price, t.vip, i, nowIso())
-		}
+	// ---- seed chat themes (katalog lengkap) ----
+	themes := []struct {
+		key, name, desc, cat string
+		price, vip           int
+	}{
+		{"original", "Original", "Default · Sama dengan chat sekarang", "free", 0, 0},
+		{"sakura", "Sakura", "Kawaii pink · Ribbon & petals", "purchase", 15000, 0},
+		{"galaxy", "Galaxy", "Cosmic · Nebula gradient", "purchase", 20000, 0},
+		{"cyberpunk", "Cyberpunk", "Animated · Digital code rain", "purchase", 25000, 0},
+		{"comic", "Comic", "Comic book · Heavy border", "purchase", 12000, 0},
+		{"lo_fi", "Lo-Fi", "Warm vinyl · Chill", "purchase", 12000, 0},
+		{"y2k", "Y2K", "Chrome · Early 2000s vibes", "purchase", 18000, 0},
+		{"crystal", "Crystal", "Translucent gem · Iridescent", "vip", 0, 1},
+		{"aurora_dream", "Aurora Dream", "Animated · Shifting aurora", "limited", 0, 0},
+		{"christmas", "Christmas", "Animated · Snow + ornaments + star", "limited", 0, 0},
+		{"brutalist", "Brutalist", "Heavy border · Bold", "purchase", 15000, 0},
+		{"bubbles", "Bubbles", "Floating bubbles · Soft", "purchase", 15000, 0},
+		{"comet_storm", "Comet Storm", "Animated · Comet trails", "purchase", 18000, 0},
+		{"confetti_cannon", "Confetti Cannon", "Animated · Confetti burst", "purchase", 18000, 0},
+		{"disco_glitter", "Disco Glitter", "Sparkly disco · Retro", "purchase", 18000, 0},
+		{"eid_mubarak", "Eid Mubarak", "Animated · Crescent & stars", "limited", 0, 0},
+		{"energy_reactor", "Energy Reactor", "Animated · Energy core", "purchase", 20000, 0},
+		{"fairy_lights", "Fairy Lights", "Twinkling lights · Warm", "purchase", 15000, 0},
+		{"fireworks", "Fireworks", "Animated · Fireworks", "purchase", 20000, 0},
+		{"glitch", "Glitch", "Digital glitch · Cyber", "purchase", 18000, 0},
+		{"heart_pulse", "Heart Pulse", "Beating hearts · Pink", "purchase", 15000, 0},
+		{"inferno", "Inferno", "Animated · Fire", "purchase", 20000, 0},
+		{"lightning_storm", "Lightning Storm", "Animated · Lightning", "purchase", 20000, 0},
+		{"macaron", "Macaron", "Pastel sweet · Kawaii", "purchase", 15000, 0},
+		{"magic_spell", "Magic Spell", "Animated · Magic", "purchase", 18000, 0},
+		{"magical_girl", "Magical Girl", "Sparkly · Magical", "purchase", 18000, 0},
+		{"matrix_rain", "Matrix Rain", "Digital rain · Green", "purchase", 18000, 0},
+		{"music_notes", "Music Notes", "Floating notes · Melody", "purchase", 15000, 0},
+		{"notebook", "Notebook", "Paper · Handwritten", "purchase", 12000, 0},
+		{"plasma_storm", "Plasma Storm", "Animated · Plasma", "purchase", 20000, 0},
+		{"polaroid", "Polaroid", "Photo frame · Retro", "purchase", 15000, 0},
+		{"rainbow_wave", "Rainbow Wave", "Animated · Rainbow", "purchase", 18000, 0},
+		{"rocket_launch", "Rocket Launch", "Animated · Rocket", "purchase", 20000, 0},
+		{"sakura_storm", "Sakura Storm", "Animated · Sakura petals", "limited", 0, 0},
+		{"shimmer", "Shimmer", "Iridescent shimmer", "purchase", 15000, 0},
+		{"snow_blizzard", "Snow Blizzard", "Animated · Snowstorm", "limited", 0, 0},
+		{"sparkle_storm", "Sparkle Storm", "Animated · Sparkles", "purchase", 18000, 0},
+		{"sparkler", "Sparkler", "Sparkly · Bright", "purchase", 15000, 0},
+		{"volcano", "Volcano", "Animated · Lava", "purchase", 20000, 0},
+		{"vortex", "Vortex", "Animated · Swirl", "purchase", 20000, 0},
+		{"wax_seal", "Wax Seal", "Classic · Wax", "purchase", 15000, 0},
+		{"merdeka_17_agustus", "Merdeka 17 Agustus", "Animated · Merah putih", "limited", 0, 0},
+		{"breathing_glow", "Breathing Glow", "Animated · Breathing", "purchase", 18000, 0},
+		{"aniverse", "Aniverse", "Anime universe · Vibrant", "purchase", 18000, 0},
+		{"nadia", "Nadia", "Elegant · Soft pink", "purchase", 18000, 0},
+		{"rizki", "Rizki", "Cool · Blue vibe", "purchase", 18000, 0},
+		{"sari", "Sari", "Warm · Golden", "purchase", 18000, 0},
+	}
+	for i, t := range themes {
+		_, _ = s.exec(
+			"INSERT OR IGNORE INTO theme_preferences (theme_key,name,description,type,category,price,level,vip_level,sort,active,created_at) VALUES (?,?,?,'chat',?,?,0,?,?,1,?)",
+			t.key, t.name, t.desc, t.cat, t.price, t.vip, i, nowIso())
 	}
 
 	// ---- users/settings ----
