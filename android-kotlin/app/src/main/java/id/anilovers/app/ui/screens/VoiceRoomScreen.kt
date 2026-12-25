@@ -1,7 +1,6 @@
 package id.anilovers.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,22 +23,27 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,7 +66,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
-import id.anilovers.app.data.discover.VoiceRoom
+import id.anilovers.app.data.voice.VoiceChannel
+import id.anilovers.app.data.voice.VoiceChannelsData
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
@@ -73,11 +78,17 @@ import kotlinx.coroutines.launch
 data class VoiceUiState(
     val loading: Boolean = true,
     val error: String? = null,
-    val rooms: List<VoiceRoom> = emptyList(),
+    val channels: VoiceChannelsData = VoiceChannelsData(),
+    val stages: List<VoiceChannel> = emptyList(),
     val busyId: Int = 0,
     val openedId: Int = 0,
     val message: String? = null,
     val creating: Boolean = false,
+    val bansOpen: Boolean = false,
+    val gamesOpen: Boolean = false,
+    val confirmCloseId: Int = 0,
+    val stageBusyId: Int = 0,
+    val acceptingRules: Boolean = false,
 )
 
 /** What a guest may do with the room: see it, or enter it. */
@@ -87,58 +98,103 @@ enum class RoomVisibility(val label: String, val hint: String, val icon: ImageVe
     PIN("Pakai PIN", "Semua orang bisa melihat, tapi masuk harus pakai PIN.", Icons.Filled.VpnKey),
 }
 
+private fun voiceErrorText(e: Exception, fallback: String): String {
+    return when (val code = e.message.orEmpty().trim()) {
+        "VOICE_BANNED" -> "Kamu diblokir dari voice room."
+        "VOICE_ROOM_FULL" -> "Room penuh."
+        "VOICE_STAGE_ENDED" -> "Room ini sudah ditutup."
+        "VOICE_FRIENDS_ONLY" -> "Room ini khusus teman pemilik."
+        "VOICE_RULES_REQUIRED" -> "Setujui aturan voice room dulu."
+        "" -> fallback
+        else -> code
+    }
+}
+
 class VoiceViewModel(private val graph: AppGraph, private val initialRoomId: Int = 0) : ViewModel() {
 
     var state by mutableStateOf(VoiceUiState())
         private set
 
     init {
-        if (initialRoomId > 0) joinById(initialRoomId) else load()
+        if (initialRoomId > 0) {
+            state = state.copy(loading = false, openedId = initialRoomId)
+        } else {
+            load()
+        }
     }
 
     fun load() {
         state = state.copy(loading = true, error = null)
         viewModelScope.launch {
-            state = try {
-                state.copy(loading = false, rooms = graph.discoverRepository.voiceRooms())
+            try {
+                val payload = graph.voiceRepository.channels()
+                val stages = runCatching { graph.voiceRepository.stages() }.getOrDefault(emptyList())
+                state = state.copy(loading = false, error = null, channels = payload, stages = stages)
             } catch (e: Exception) {
-                state.copy(loading = false, error = e.message ?: "Gagal memuat voice room.")
+                state = state.copy(
+                    loading = false,
+                    error = voiceErrorText(e, "Gagal memuat voice room. Tarik untuk mencoba lagi."),
+                )
             }
         }
     }
 
-    private fun joinById(id: Int) {
-        state = state.copy(loading = true, error = null)
-        viewModelScope.launch {
-            state = try {
-                graph.discoverRepository.joinVoiceRoom(id)
-                state.copy(loading = false, openedId = id)
-            } catch (e: Exception) {
-                state.copy(loading = false, error = e.message ?: "Gagal masuk room.")
-            }
-        }
-    }
-
-    fun join(room: VoiceRoom) {
+    fun join(channel: VoiceChannel) {
         if (state.busyId != 0) return
-        state = state.copy(busyId = room.id, message = null)
+        state = state.copy(busyId = channel.id, message = null)
         viewModelScope.launch {
             try {
-                graph.discoverRepository.joinVoiceRoom(room.id)
-                state = state.copy(busyId = 0, openedId = room.id)
+                val joined = graph.voiceRepository.join(channel.id)
+                if (joined == null) {
+                    state = state.copy(busyId = 0, message = "Room tidak ditemukan.")
+                    return@launch
+                }
+                state = state.copy(busyId = 0, openedId = channel.id)
             } catch (e: Exception) {
-                state = state.copy(busyId = 0, message = e.message ?: "Gagal masuk room.")
+                state = state.copy(busyId = 0, message = voiceErrorText(e, "Gagal masuk room."))
             }
         }
-    }
-
-    fun openRoom(id: Int) {
-        state = state.copy(openedId = id)
     }
 
     fun closeRoom() {
         state = state.copy(openedId = 0)
         load()
+    }
+
+    fun remind(stage: VoiceChannel) {
+        if (state.stageBusyId != 0 || stage.reminded) return
+        state = state.copy(stageBusyId = stage.id, message = null)
+        viewModelScope.launch {
+            try {
+                val data = graph.voiceRepository.remindStage(stage.id)
+                val count = data?.remindersCount ?: (stage.remindersCount + 1)
+                state = state.copy(
+                    stageBusyId = 0,
+                    stages = state.stages.map {
+                        if (it.id == stage.id) it.copy(reminded = true, remindersCount = count) else it
+                    },
+                    message = "Kamu akan diingatkan saat ${stage.displayName} dimulai.",
+                )
+            } catch (e: Exception) {
+                state = state.copy(stageBusyId = 0, message = voiceErrorText(e, "Gagal memasang pengingat."))
+            }
+        }
+    }
+
+    fun acceptRules() {
+        if (state.acceptingRules) return
+        state = state.copy(acceptingRules = true, message = null)
+        viewModelScope.launch {
+            try {
+                graph.voiceRepository.acceptRules()
+                state = state.copy(
+                    acceptingRules = false,
+                    channels = state.channels.copy(rulesAccepted = true),
+                )
+            } catch (e: Exception) {
+                state = state.copy(acceptingRules = false, message = voiceErrorText(e, "Gagal menyimpan aturan."))
+            }
+        }
     }
 
     fun showCreate(show: Boolean) {
@@ -155,7 +211,7 @@ class VoiceViewModel(private val graph: AppGraph, private val initialRoomId: Int
         state = state.copy(creating = false, message = null)
         viewModelScope.launch {
             try {
-                val room = graph.discoverRepository.createVoiceRoom(
+                val room = graph.voiceRepository.create(
                     name = name,
                     description = description,
                     isPrivate = visibility != RoomVisibility.PUBLIC,
@@ -167,12 +223,48 @@ class VoiceViewModel(private val graph: AppGraph, private val initialRoomId: Int
                     state = state.copy(message = "Room tidak terbentuk. Coba lagi.")
                     return@launch
                 }
-                graph.discoverRepository.joinVoiceRoom(room.id)
+                graph.voiceRepository.join(room.id)
                 state = state.copy(openedId = room.id)
             } catch (e: Exception) {
-                state = state.copy(message = e.message ?: "Gagal membuat room.")
+                state = state.copy(message = voiceErrorText(e, "Gagal membuat room."))
             }
         }
+    }
+
+    fun askClose(id: Int) {
+        state = state.copy(confirmCloseId = id)
+    }
+
+    fun cancelClose() {
+        state = state.copy(confirmCloseId = 0)
+    }
+
+    fun confirmClose() {
+        val id = state.confirmCloseId
+        if (id == 0) return
+        state = state.copy(confirmCloseId = 0, message = null)
+        viewModelScope.launch {
+            try {
+                graph.voiceRepository.closeRoom(id)
+                state = state.copy(
+                    channels = state.channels.copy(
+                        channels = state.channels.allChannels.filterNot { it.id == id },
+                    ),
+                    stages = state.stages.filterNot { it.id == id },
+                    message = "Room ditutup.",
+                )
+            } catch (e: Exception) {
+                state = state.copy(message = voiceErrorText(e, "Gagal menutup room."))
+            }
+        }
+    }
+
+    fun setBansOpen(open: Boolean) {
+        state = state.copy(bansOpen = open)
+    }
+
+    fun setGamesOpen(open: Boolean) {
+        state = state.copy(gamesOpen = open)
     }
 
     fun clearMessage() {
@@ -198,15 +290,28 @@ fun VoiceRoomScreen(onBack: () -> Unit, initialRoomId: Int = 0) {
         factory = VoiceViewModel.factory(app.graph, initialRoomId),
     )
     val state = viewModel.state
-    var pinRoom by rememberSaveable { mutableStateOf(0) }
+    var pinRoom by remember { mutableStateOf<VoiceChannel?>(null) }
 
+    if (state.bansOpen) {
+        VoiceBansScreen(onBack = { viewModel.setBansOpen(false) })
+        return
+    }
+    if (state.gamesOpen) {
+        VoiceGamesScreen(roomId = state.openedId, onBack = { viewModel.setGamesOpen(false) })
+        return
+    }
     if (state.openedId > 0) {
-        VoiceRoomDetailScreen(roomId = state.openedId, onBack = viewModel::closeRoom)
+        VoiceRoomDetailScreen(
+            roomId = state.openedId,
+            onBack = viewModel::closeRoom,
+            onOpenBans = { viewModel.setBansOpen(true) },
+        )
         return
     }
 
-    val official = state.rooms.filter { it.kind.equals("official", ignoreCase = true) }
-    val community = state.rooms.filterNot { it.kind.equals("official", ignoreCase = true) }
+    val channels = state.channels.allChannels
+    val official = channels.filter { it.isOfficial }
+    val community = channels.filterNot { it.isOfficial }
 
     Column(modifier = Modifier.fillMaxSize()) {
         DiscoverHero(
@@ -215,12 +320,31 @@ fun VoiceRoomScreen(onBack: () -> Unit, initialRoomId: Int = 0) {
             subtitle = if (state.loading || state.error != null) {
                 "Pilih room, lalu duduk mendengarkan"
             } else {
-                "${state.rooms.size} room · pilih lalu duduk mendengarkan"
+                "${channels.size} room · ${state.stages.size} panggung"
             },
             icon = Icons.Filled.Headphones,
             colors = listOf(Color(0xFF3FBFA0), Color(0xFF1F7F6B)),
             onBack = onBack,
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            VoiceQuickAction(
+                icon = Icons.Filled.SportsEsports,
+                label = "Game",
+                modifier = Modifier.weight(1f),
+                onClick = { viewModel.setGamesOpen(true) },
+            )
+            VoiceQuickAction(
+                icon = Icons.Filled.Block,
+                label = "Ban & bisukan",
+                modifier = Modifier.weight(1f),
+                onClick = { viewModel.setBansOpen(true) },
+            )
+        }
         when {
             state.loading -> LoadingBox(Modifier.fillMaxSize())
             state.error != null -> ErrorBox(
@@ -230,9 +354,63 @@ fun VoiceRoomScreen(onBack: () -> Unit, initialRoomId: Int = 0) {
             )
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (state.channels.voiceBanned) {
+                    item(key = "banned") {
+                        VoiceNoticeCard(
+                            title = "Kamu diblokir dari voice room",
+                            body = buildString {
+                                append(state.channels.banReason.orEmpty().ifBlank { "Tanpa alasan." })
+                                val expires = state.channels.banExpiresAt
+                                if (!expires.isNullOrBlank()) {
+                                    append("\nSampai ")
+                                    append(stageTimeLabel(expires))
+                                }
+                            },
+                            color = Color(0xFFFF6B6B),
+                        )
+                    }
+                } else if (!state.channels.rulesAccepted) {
+                    item(key = "rules") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFF2B2350))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Aturan voice room", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Setujui aturan dulu sebelum masuk room.",
+                                    color = TextMuted,
+                                    fontSize = 10.5.sp,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xFF8B7BFF))
+                                    .clickable(enabled = !state.acceptingRules) { viewModel.acceptRules() }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (state.acceptingRules) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(12.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White,
+                                    )
+                                } else {
+                                    Text("Setuju", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
                 if (state.message != null) {
                     item(key = "message") {
                         Row(
@@ -260,19 +438,33 @@ fun VoiceRoomScreen(onBack: () -> Unit, initialRoomId: Int = 0) {
                         }
                     }
                 }
+                if (state.stages.isNotEmpty()) {
+                    item(key = "stage-title") { SectionLabel("PANGGUNG") }
+                    items(state.stages, key = { "stage-${it.id}" }) { stage ->
+                        VoiceStageCard(
+                            stage = stage,
+                            busy = state.busyId == stage.id || state.stageBusyId == stage.id,
+                            reminding = state.stageBusyId == stage.id,
+                            onRemind = { viewModel.remind(stage) },
+                            onEnter = {
+                                if (stage.pinCode.isNullOrBlank()) viewModel.join(stage) else pinRoom = stage
+                            },
+                        )
+                    }
+                }
                 item(key = "official-title") { SectionLabel("ROOM RESMI") }
                 if (official.isEmpty()) {
                     item(key = "official-empty") {
-                        Text("Belum ada room resmi.", color = TextMuted, fontSize = 11.5.sp)
+                        Text("Belum ada room resmi yang dibuka.", color = TextMuted, fontSize = 11.5.sp)
                     }
                 } else {
                     items(official, key = { "official-${it.id}" }) { room ->
-                        VoiceRoomCard(
+                        VoiceChannelCard(
                             room = room,
                             busy = state.busyId == room.id,
-                            onClick = {
-                                if (room.pinCode.isNullOrBlank()) viewModel.join(room) else pinRoom = room.id
-                            },
+                            onJoin = { if (room.pinCode.isNullOrBlank()) viewModel.join(room) else pinRoom = room },
+                            onBans = { viewModel.setBansOpen(true) },
+                            onClose = { viewModel.askClose(room.id) },
                         )
                     }
                 }
@@ -318,12 +510,12 @@ fun VoiceRoomScreen(onBack: () -> Unit, initialRoomId: Int = 0) {
                     }
                 } else {
                     items(community, key = { "community-${it.id}" }) { room ->
-                        VoiceRoomCard(
+                        VoiceChannelCard(
                             room = room,
                             busy = state.busyId == room.id,
-                            onClick = {
-                                if (room.pinCode.isNullOrBlank()) viewModel.join(room) else pinRoom = room.id
-                            },
+                            onJoin = { if (room.pinCode.isNullOrBlank()) viewModel.join(room) else pinRoom = room },
+                            onBans = { viewModel.setBansOpen(true) },
+                            onClose = { viewModel.askClose(room.id) },
                         )
                     }
                 }
@@ -340,16 +532,62 @@ fun VoiceRoomScreen(onBack: () -> Unit, initialRoomId: Int = 0) {
         )
     }
 
-    val locked = state.rooms.firstOrNull { it.id == pinRoom }
+    val locked = pinRoom
     if (locked != null) {
         PinDialog(
             room = locked,
-            onDismiss = { pinRoom = 0 },
+            onDismiss = { pinRoom = null },
             onConfirm = { code ->
-                pinRoom = 0
-                if (code == locked.pinCode) viewModel.join(locked) else viewModel.setPinError()
+                pinRoom = null
+                if (code == locked.pinCode) viewModel.join(locked) else viewModel.setMessage("PIN salah. Coba lagi.")
             },
         )
+    }
+
+    val closing = state.channels.allChannels.firstOrNull { it.id == state.confirmCloseId }
+        ?: state.stages.firstOrNull { it.id == state.confirmCloseId }
+    if (closing != null) {
+        ConfirmCloseDialog(
+            name = closing.displayName,
+            onDismiss = viewModel::cancelClose,
+            onConfirm = viewModel::confirmClose,
+        )
+    }
+}
+
+@Composable
+private fun VoiceQuickAction(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color(0xFF9FB4FF), modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun VoiceNoticeCard(title: String, body: String, color: Color) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(color.copy(alpha = 0.16f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(title, color = color, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+        Text(body, color = TextPrimary, fontSize = 11.sp, lineHeight = 15.sp)
     }
 }
 
@@ -365,24 +603,169 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+private fun stageTimeLabel(raw: String?): String {
+    val s = raw.orEmpty()
+    if (s.length >= 16) return s.substring(0, 16).replace('T', ' ') + " UTC"
+    return s
+}
+
 @Composable
-private fun VoiceRoomCard(room: VoiceRoom, busy: Boolean, onClick: () -> Unit) {
-    val name = room.name.orEmpty().ifBlank { room.title.orEmpty().ifBlank { "Room" } }
+private fun VoiceStageCard(
+    stage: VoiceChannel,
+    busy: Boolean,
+    reminding: Boolean,
+    onRemind: () -> Unit,
+    onEnter: () -> Unit,
+) {
+    val host = stage.owner?.name.orEmpty()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                Brush.linearGradient(listOf(Color(0xFF2B2350), Color(0xFF1C1636))),
+            )
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF3A2F7A)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.NotificationsActive,
+                contentDescription = null,
+                tint = Color(0xFFF7C948),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stage.displayName,
+                    color = TextPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (stage.live) "LIVE" else "TERJADWAL",
+                    color = if (stage.live) Color(0xFF4ED8A0) else Color(0xFFF7C948),
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                )
+            }
+            Text(
+                text = if (host.isBlank()) "Panggung resmi" else "Host: $host",
+                color = TextMuted,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val whenText = stageTimeLabel(stage.startsAt)
+            if (whenText.isNotBlank()) {
+                Text(whenText, color = Color(0xFFC9C0FF), fontSize = 10.sp)
+            }
+            Text(
+                text = "${stage.online} orang menunggu · ${stage.remindersCount} diingatkan",
+                color = TextMuted,
+                fontSize = 10.sp,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (stage.reminded) Color.White.copy(alpha = 0.08f) else Color(0xFF3A2F7A))
+                    .clickable(enabled = !stage.reminded && !reminding) { onRemind() },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (reminding) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                            .size(12.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White,
+                    )
+                } else {
+                    Icon(
+                        if (stage.reminded) Icons.Filled.NotificationsActive else Icons.Filled.Notifications,
+                        contentDescription = null,
+                        tint = Color(0xFFC9C0FF),
+                        modifier = Modifier
+                            .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp)
+                            .size(13.dp),
+                    )
+                    Text(
+                        text = if (stage.reminded) "Diingatkan" else "Ingatkan aku",
+                        color = Color(0xFFC9C0FF),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 2.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (busy) Color.White.copy(alpha = 0.12f) else Color(0xFF8B7BFF))
+                    .clickable(enabled = !busy) { onEnter() }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(12.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White,
+                    )
+                } else {
+                    Text(
+                        text = if (stage.live) "Masuk" else "Masuk (persiapan)",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceChannelCard(
+    room: VoiceChannel,
+    busy: Boolean,
+    onJoin: () -> Unit,
+    onBans: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val name = room.displayName
     val owner = room.owner?.name.orEmpty()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(Color.White.copy(alpha = 0.05f))
-            .clickable(enabled = !busy) { onClick() }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(contentAlignment = Alignment.BottomEnd) {
-            if (room.kind.equals("official", ignoreCase = true)) {
+            if (room.isOfficial) {
                 Box(
                     modifier = Modifier
-                        .size(58.dp)
+                        .size(56.dp)
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Color(0xFF3A3F68), Color(0xFF272B4A)))),
                     contentAlignment = Alignment.Center,
@@ -391,16 +774,21 @@ private fun VoiceRoomCard(room: VoiceRoom, busy: Boolean, onClick: () -> Unit) {
                         Icons.Filled.Headphones,
                         contentDescription = null,
                         tint = Color(0xFF9FB4FF),
-                        modifier = Modifier.size(27.dp),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
             } else {
-                Avatar(name = owner.ifBlank { name }, url = room.owner?.photo, size = 58.dp, frameKey = room.owner?.avatarFrame)
+                Avatar(
+                    name = owner.ifBlank { name },
+                    url = room.owner?.photo,
+                    size = 56.dp,
+                    frameKey = room.owner?.avatarFrame,
+                )
             }
             if (!room.pinCode.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(21.dp)
                         .clip(CircleShape)
                         .background(Color(0xFF1A1430))
                         .padding(2.dp)
@@ -412,21 +800,39 @@ private fun VoiceRoomCard(room: VoiceRoom, busy: Boolean, onClick: () -> Unit) {
                         Icons.Filled.VpnKey,
                         contentDescription = null,
                         tint = Color(0xFF2A1B04),
-                        modifier = Modifier.size(12.dp),
+                        modifier = Modifier.size(11.dp),
                     )
                 }
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name,
-                color = TextPrimary,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = name,
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (room.live && !room.scheduled) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFF4ED8A0).copy(alpha = 0.18f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text("LIVE", color = Color(0xFF4ED8A0), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (room.isPrivate) {
+                    Spacer(Modifier.width(6.dp))
+                    Text("Privat", color = Color(0xFFF7C948), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
             Text(
                 text = if (owner.isBlank()) "Room resmi AniLovers" else "oleh $owner",
                 color = TextMuted,
@@ -434,7 +840,7 @@ private fun VoiceRoomCard(room: VoiceRoom, busy: Boolean, onClick: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(2.dp))
             if (!room.media?.title.isNullOrBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -462,27 +868,64 @@ private fun VoiceRoomCard(room: VoiceRoom, busy: Boolean, onClick: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = when {
+                    room.isFull -> "Penuh (${room.online}/${room.maxParticipants})"
+                    room.online == 0 -> "Belum ada orang · maks ${room.maxParticipants}"
+                    else -> "${room.online} orang · ${room.speakersCount} di panggung"
+                },
+                color = if (room.online > 0 && !room.isFull) Color(0xFF4ED8A0) else TextMuted,
+                fontSize = 10.sp,
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .clickable { menu = true },
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
-                    Icons.Filled.Person,
-                    contentDescription = null,
-                    tint = if (room.online > 0) Color(0xFF4ED8A0) else TextMuted,
-                    modifier = Modifier.size(13.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = if (room.online == 0) "Belum ada orang" else "${room.online} orang di dalam",
-                    color = if (room.online > 0) Color(0xFF4ED8A0) else TextMuted,
-                    fontSize = 10.sp,
+                    Icons.Filled.MoreVert,
+                    contentDescription = "Opsi room",
+                    tint = Color.White.copy(alpha = 0.7f),
+                    modifier = Modifier.size(20.dp),
                 )
             }
+            DropdownMenu(
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                containerColor = Color(0xFF221A3D),
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Ban & bisukan", color = TextPrimary, fontSize = 12.5.sp) },
+                    onClick = {
+                        menu = false
+                        onBans()
+                    },
+                )
+                if (room.viewerIsHost) {
+                    DropdownMenuItem(
+                        text = { Text("Tutup room", color = Color(0xFFFF8A8A), fontSize = 12.5.sp) },
+                        onClick = {
+                            menu = false
+                            onClose()
+                        },
+                    )
+                }
+            }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(4.dp))
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(if (busy) Color.White.copy(alpha = 0.12f) else Color(0xFF8B7BFF))
-                .padding(horizontal = 18.dp, vertical = 10.dp),
+                .background(
+                    if (busy || room.isFull) Color.White.copy(alpha = 0.12f) else Color(0xFF8B7BFF),
+                )
+                .clickable(enabled = !busy && !room.isFull) { onJoin() }
+                .padding(horizontal = 15.dp, vertical = 9.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (busy) {
@@ -493,9 +936,9 @@ private fun VoiceRoomCard(room: VoiceRoom, busy: Boolean, onClick: () -> Unit) {
                 )
             } else {
                 Text(
-                    text = "Masuk",
+                    text = if (room.isFull) "Penuh" else "Masuk",
                     color = Color.White,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -506,7 +949,54 @@ private fun VoiceRoomCard(room: VoiceRoom, busy: Boolean, onClick: () -> Unit) {
 // ------------------------------------------------------------------ dialogs
 
 @Composable
-private fun PinDialog(room: VoiceRoom, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun ConfirmCloseDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF1A1430))
+                .padding(18.dp),
+        ) {
+            Text("Tutup room \"$name\"?", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Semua peserta akan dikeluarkan dan room ini dihapus dari daftar.",
+                color = TextMuted,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Batal", color = TextMuted, fontSize = 12.5.sp)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFFF6B6B))
+                        .clickable { onConfirm() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Tutup room", color = Color(0xFF1D0A12), fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinDialog(room: VoiceChannel, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -517,7 +1007,7 @@ private fun PinDialog(room: VoiceRoom, onDismiss: () -> Unit, onConfirm: (String
                 .padding(18.dp),
         ) {
             Text(
-                text = "Room ${room.name.orEmpty()} pakai PIN",
+                text = "Room ${room.displayName} pakai PIN",
                 color = TextPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
@@ -596,58 +1086,39 @@ private fun CreateRoomSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Filled.PhoneInTalk,
+                        Icons.Filled.Headphones,
                         contentDescription = null,
-                        tint = Color(0xFF9B8CFF),
-                        modifier = Modifier.size(21.dp),
+                        tint = Color(0xFF9FB4FF),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Buat voice room",
-                        color = TextPrimary,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "Room milikmu sendiri",
-                        color = TextMuted,
-                        fontSize = 11.sp,
-                    )
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("Buat room", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Room komunitas untuk ngobrol bareng", color = TextMuted, fontSize = 10.5.sp)
                 }
-                Icon(
-                    Icons.Filled.Close,
-                    contentDescription = "Tutup",
-                    tint = TextMuted,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clickable { onDismiss() },
-                )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it.take(40) },
+                onValueChange = { name = it.take(80) },
                 singleLine = true,
                 label = { Text("Nama room") },
-                placeholder = { Text("Contoh: Nobar santai") },
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = description,
-                onValueChange = { description = it.take(120) },
+                onValueChange = { description = it.take(500) },
                 label = { Text("Deskripsi (opsional)") },
-                placeholder = { Text("Tentang apa obrolan di room ini?") },
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(16.dp))
-            Text("Siapa yang bisa masuk", color = TextMuted, fontSize = 11.sp)
+            Spacer(Modifier.height(14.dp))
+            Text("Siapa yang boleh masuk", color = TextMuted, fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
-            RoomVisibility.values().forEach { option ->
+            RoomVisibility.entries.forEach { option ->
                 OptionRow(
                     title = option.label,
                     hint = option.hint,
@@ -717,12 +1188,7 @@ private fun CreateRoomSheet(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Buat & Masuk",
-                    color = Color.White,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                Text("Buat room", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -736,52 +1202,20 @@ private fun OptionRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(18.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(if (selected) Color(0xFF2B2350) else Color.White.copy(alpha = 0.04f))
-            .then(if (selected) Modifier.border(1.dp, Color(0xFF8B7BFF), shape) else Modifier)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) Color(0xFF3A2F7A) else Color.White.copy(alpha = 0.05f))
             .clickable { onClick() }
-            .padding(12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (selected) Color(0xFF9B8CFF) else TextMuted,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(12.dp))
+        Icon(icon, contentDescription = null, tint = if (selected) Color(0xFFC9C0FF) else TextMuted, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = TextPrimary,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = hint,
-                color = TextMuted,
-                fontSize = 10.5.sp,
-                lineHeight = 14.sp,
-            )
+            Text(title, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(hint, color = TextMuted, fontSize = 10.sp, lineHeight = 14.sp)
         }
-        Box(
-            modifier = Modifier
-                .size(18.dp)
-                .clip(CircleShape)
-                .border(2.dp, if (selected) Color(0xFF8B7BFF) else TextMuted, CircleShape)
-                .padding(3.dp)
-                .clip(CircleShape)
-                .background(if (selected) Color(0xFF8B7BFF) else Color.Transparent),
-        )
     }
 }
-
-/** Adds the PIN error to the message banner. */
-private fun VoiceViewModel.setPinError() {
-    setMessage("PIN salah. Coba lagi.")
-}
-

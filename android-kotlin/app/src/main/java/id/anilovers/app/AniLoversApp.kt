@@ -35,6 +35,7 @@ import id.anilovers.app.data.webapp.WebAppRepository
 import id.anilovers.app.data.support.SupportRepository
 import id.anilovers.app.data.timeline.StoryRepository
 import id.anilovers.app.data.timeline.TimelineRepository
+import id.anilovers.app.data.voice.VoiceRepository
 
 /** Simple hand-made container. Swap for Hilt later if the app grows. */
 class AppGraph(context: Context) {
@@ -73,6 +74,7 @@ class AppGraph(context: Context) {
     val stickerRepository = StickerRepository(api, tokenStore)
     val stickerRecents = StickerRecentsStore(appContext)
     val webAppRepository = WebAppRepository(api, tokenStore)
+    val voiceRepository = VoiceRepository(api, tokenStore)
 }
 
 class AniLoversApp : Application() {

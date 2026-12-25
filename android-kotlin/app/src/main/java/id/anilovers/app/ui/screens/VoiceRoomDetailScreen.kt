@@ -27,19 +27,21 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEmotions
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.VpnKey
@@ -75,7 +77,9 @@ import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.coins.GiftItem
 import id.anilovers.app.data.discover.VoiceMessage
-import id.anilovers.app.data.discover.VoiceRoom
+import id.anilovers.app.data.voice.VoiceChannel
+import id.anilovers.app.data.voice.VoiceParticipant
+import id.anilovers.app.data.voice.VoiceParty
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
@@ -85,7 +89,7 @@ import kotlinx.coroutines.launch
 data class VoiceRoomUiState(
     val loading: Boolean = true,
     val error: String? = null,
-    val room: VoiceRoom? = null,
+    val channel: VoiceChannel? = null,
     val messages: List<VoiceMessage> = emptyList(),
     val sending: Boolean = false,
     val chatOpen: Boolean = false,
@@ -97,7 +101,25 @@ data class VoiceRoomUiState(
     val giftKeyBusy: String? = null,
     val giftError: String? = null,
     val notice: String? = null,
+    val myUid: Int = 0,
+    val gamesOpen: Boolean = false,
+    val partyPickerOpen: Boolean = false,
+    val partyFullscreen: Boolean = false,
+    val partyBusy: Boolean = false,
 )
+
+private fun partyErrorText(e: Exception, fallback: String): String {
+    return when (val code = e.message.orEmpty().trim()) {
+        "VOICE_PARTY_NONE" -> "Tidak ada nobar yang sedang berjalan."
+        "VOICE_PARTY_EPISODE_NOT_FOUND" -> "Episode tidak ditemukan."
+        "VOICE_PARTY_OFFICIAL" -> "Nobar di room resmi hanya bisa dimulai moderator. Buat room sendiri untuk nobar bareng teman."
+        "VOICE_PARTY_LIMIT" -> "Terlalu cepat. Tunggu sebentar lalu coba lagi."
+        "VOICE_FORBIDDEN" -> "Hanya pengelola room atau pengendali nobar yang bisa melakukan ini."
+        "VOICE_MUTED_BY_MOD" -> "Kamu sedang dibisukan moderator, jadi tidak bisa mengatur nobar."
+        "" -> fallback
+        else -> code
+    }
+}
 
 class VoiceRoomViewModel(private val graph: AppGraph, private val roomId: Int) : ViewModel() {
 
@@ -107,13 +129,17 @@ class VoiceRoomViewModel(private val graph: AppGraph, private val roomId: Int) :
     init {
         viewModelScope.launch {
             refresh(join = true)
-            // A light poll keeps the member list and the chat close to live.
+            // Keep the member list, party state and chat close to live.
             while (true) {
-                delay(6000)
+                delay(4000)
                 refresh(join = false)
             }
         }
         viewModelScope.launch { loadWallet() }
+        viewModelScope.launch {
+            val uid = graph.tokenStore.currentUid() ?: 0
+            state = state.copy(myUid = uid)
+        }
     }
 
     private suspend fun loadWallet() {
@@ -166,14 +192,34 @@ class VoiceRoomViewModel(private val graph: AppGraph, private val roomId: Int) :
         state = state.copy(notice = null)
     }
 
+    private fun notice(text: String) {
+        state = state.copy(notice = text)
+    }
+
     private suspend fun refresh(join: Boolean) {
         try {
-            val room = graph.discoverRepository.joinVoiceRoom(roomId)
+            val room = graph.voiceRepository.join(roomId)
             val chat = runCatching { graph.discoverRepository.voiceChat(roomId) }.getOrDefault(state.messages)
-            state = state.copy(loading = false, error = null, room = room ?: state.room, messages = chat)
+            val partyActive = room?.party?.active == true
+            state = state.copy(
+                loading = false,
+                error = null,
+                channel = room ?: state.channel,
+                messages = chat,
+                partyFullscreen = state.partyFullscreen && partyActive,
+            )
         } catch (e: Exception) {
             if (join) {
-                state = state.copy(loading = false, error = e.message ?: "Room tidak bisa dibuka.")
+                state = state.copy(
+                    loading = false,
+                    error = when (val code = e.message.orEmpty().trim()) {
+                        "VOICE_BANNED" -> "Kamu diblokir dari voice room ini."
+                        "VOICE_ROOM_FULL" -> "Room penuh."
+                        "VOICE_STAGE_ENDED" -> "Room ini sudah ditutup."
+                        "" -> "Room tidak bisa dibuka."
+                        else -> code
+                    },
+                )
             }
         }
     }
@@ -209,6 +255,70 @@ class VoiceRoomViewModel(private val graph: AppGraph, private val roomId: Int) :
         }
     }
 
+    fun setGamesOpen(open: Boolean) {
+        state = state.copy(gamesOpen = open)
+    }
+
+    fun openPartyPicker() {
+        state = state.copy(partyPickerOpen = true)
+    }
+
+    fun closePartyPicker() {
+        state = state.copy(partyPickerOpen = false)
+    }
+
+    fun setPartyFullscreen(open: Boolean) {
+        state = state.copy(partyFullscreen = open)
+    }
+
+    fun startParty(episodeId: Int) {
+        if (state.partyBusy) return
+        state = state.copy(partyBusy = true, partyPickerOpen = false, notice = null)
+        viewModelScope.launch {
+            try {
+                val data = graph.voiceRepository.startParty(roomId, episodeId)
+                val party = data?.party
+                if (party == null) {
+                    state = state.copy(partyBusy = false, notice = "Gagal memulai nobar.")
+                    return@launch
+                }
+                val channel = (state.channel ?: VoiceChannel(id = roomId)).copy(party = party)
+                state = state.copy(
+                    partyBusy = false,
+                    channel = channel,
+                    partyFullscreen = true,
+                )
+            } catch (e: Exception) {
+                state = state.copy(
+                    partyBusy = false,
+                    notice = partyErrorText(e, "Gagal memulai nobar."),
+                )
+            }
+        }
+    }
+
+    fun controlParty(action: String, positionMs: Long?) {
+        if (state.partyBusy) return
+        state = state.copy(partyBusy = true)
+        viewModelScope.launch {
+            try {
+                val data = graph.voiceRepository.controlParty(roomId, action, positionMs)
+                val party = data?.party
+                if (party != null) {
+                    val channel = (state.channel ?: VoiceChannel(id = roomId)).copy(party = party)
+                    state = state.copy(partyBusy = false, channel = channel)
+                } else {
+                    state = state.copy(partyBusy = false)
+                }
+            } catch (e: Exception) {
+                state = state.copy(
+                    partyBusy = false,
+                    notice = partyErrorText(e, "Gagal mengubah nobar."),
+                )
+            }
+        }
+    }
+
     companion object {
         fun factory(graph: AppGraph, roomId: Int) = viewModelFactory {
             initializer { VoiceRoomViewModel(graph, roomId) }
@@ -216,9 +326,9 @@ class VoiceRoomViewModel(private val graph: AppGraph, private val roomId: Int) :
     }
 }
 
-/** One voice room, with the member grid, the chat and the call controls. */
+/** One voice room, with the stage, the chat, the nobar player and the call controls. */
 @Composable
-fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
+fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Unit = {}) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: VoiceRoomViewModel = viewModel(
         key = "voice-room-$roomId",
@@ -227,6 +337,22 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
     val state = viewModel.state
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
+
+    if (state.gamesOpen) {
+        VoiceGamesScreen(roomId = roomId, onBack = { viewModel.setGamesOpen(false) })
+        return
+    }
+
+    val party = state.channel?.party
+    if (state.partyFullscreen && party?.active == true) {
+        VoicePartyFullscreenScreen(
+            roomId = roomId,
+            party = party,
+            onExit = { viewModel.setPartyFullscreen(false) },
+            onControl = { action, pos -> viewModel.controlParty(action, pos) },
+        )
+        return
+    }
 
     LaunchedEffect(state.messages.size, state.chatOpen) {
         if (state.chatOpen && state.messages.isNotEmpty()) {
@@ -239,34 +365,68 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
             .fillMaxSize()
             .imePadding(),
     ) {
-        VoiceRoomTopBar(room = state.room, onBack = {
-            viewModel.leave()
-            onBack()
-        })
+        VoiceRoomTopBar(
+            channel = state.channel,
+            onBack = {
+                viewModel.leave()
+                onBack()
+            },
+            onOpenGames = { viewModel.setGamesOpen(true) },
+            onOpenBans = onOpenBans,
+        )
         Box(modifier = Modifier.weight(1f)) {
             Column(modifier = Modifier.fillMaxSize()) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    item(key = "me") {
+                    val participants = state.channel?.participants.orEmpty()
+                    val meInList = participants.any { it.uid == state.myUid && state.myUid != 0 }
+                    if (!meInList) {
+                        item(key = "me") {
+                            StagePerson(
+                                name = "Kamu",
+                                photo = null,
+                                level = 1,
+                                micOn = state.micOn,
+                                isMe = true,
+                            )
+                        }
+                    }
+                    items(participants, key = { "p-${it.uid}" }) { person ->
+                        val isMe = person.uid == state.myUid && state.myUid != 0
                         StagePerson(
-                            name = "Kamu",
-                            photo = null,
-                            level = 1,
-                            micOn = state.micOn,
-                            isMe = true,
+                            name = (if (isMe) "Kamu" else person.name).orEmpty().ifBlank { "Tamu" },
+                            photo = person.photo,
+                            level = person.level.coerceAtLeast(1),
+                            micOn = if (isMe) state.micOn else person.micOn,
+                            isMe = isMe,
+                            frameKey = person.avatarFrame,
+                            isHost = person.isHost,
                         )
                     }
-                    items(state.room?.participants.orEmpty()) { person ->
-                        StagePerson(
-                            name = person.name.orEmpty().ifBlank { "Tamu" },
-                            photo = person.photo,
-                            level = 1,
-                            micOn = false,
-                            isMe = false,
-                            frameKey = person.avatarFrame,
+                }
+                if (state.channel != null) {
+                    val hostName = state.channel?.owner?.name.orEmpty()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if ((state.channel?.speakersCount ?: 0) > 0) {
+                                "${state.channel?.speakersCount} di panggung · ${state.channel?.listeners ?: 0} mendengarkan"
+                            } else {
+                                "${state.channel?.online ?: 0} orang di room"
+                            },
+                            color = TextMuted,
+                            fontSize = 10.5.sp,
+                            modifier = Modifier.weight(1f),
                         )
+                        if (hostName.isNotBlank()) {
+                            Text("Host: $hostName", color = TextMuted, fontSize = 10.5.sp)
+                        }
                     }
                 }
                 if (state.error != null) {
@@ -277,7 +437,7 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 18.dp),
                     )
                 }
-                state.room?.media?.title?.takeIf { it.isNotBlank() }?.let { title ->
+                state.channel?.media?.title?.takeIf { it.isNotBlank() }?.let { title ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -304,6 +464,99 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                if (state.notice != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF2B2350))
+                            .clickable { viewModel.clearNotice() }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = state.notice!!,
+                            color = TextPrimary,
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "Tutup",
+                            color = Color(0xFF9FB4FF),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+                if (party?.active == true) {
+                    NobarActiveCard(
+                        party = party,
+                        busy = state.partyBusy,
+                        onOpenFullscreen = { viewModel.setPartyFullscreen(true) },
+                        onTogglePlay = {
+                            val ms = System.currentTimeMillis()
+                            val elapsed = if (party.playing && party.updatedAtMs > 0) {
+                                (ms - party.updatedAtMs).coerceAtLeast(0)
+                            } else {
+                                0
+                            }
+                            viewModel.controlParty(if (party.playing) "pause" else "play", party.positionMs + elapsed)
+                        },
+                    )
+                } else {
+                    val hostOnly = party?.nobarPolicy == "host"
+                    val canStart = !hostOnly || state.channel?.isOwner == true
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .clickable(enabled = canStart && !state.partyBusy) { viewModel.openPartyPicker() }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.LiveTv,
+                            contentDescription = null,
+                            tint = Color(0xFF9FB4FF),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (canStart) "Mulai nobar" else "Nobar diatur pemilik room",
+                                color = TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = if (canStart) {
+                                    "Tonton episode bareng, layar penuh dan tersinkron."
+                                } else {
+                                    "Tunggu pemilik room memulai nobar."
+                                },
+                                color = TextMuted,
+                                fontSize = 10.sp,
+                            )
+                        }
+                        if (state.partyBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White,
+                            )
+                        } else if (canStart) {
+                            Icon(
+                                Icons.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
             }
             if (state.chatOpen) {
                 Column(
@@ -461,31 +714,6 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
                 }
             }
         }
-        if (state.notice != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF2B2350))
-                    .clickable { viewModel.clearNotice() }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = state.notice!!,
-                    color = TextPrimary,
-                    fontSize = 11.5.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = "Tutup",
-                    color = Color(0xFF9FB4FF),
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
-        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -563,11 +791,103 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit) {
             coins = state.coins,
             busyKey = state.giftKeyBusy,
             error = state.giftError,
-            roomName = state.room?.name.orEmpty().ifBlank { "voice room" },
-            ownerName = state.room?.owner?.name.orEmpty(),
+            roomName = state.channel?.displayName.orEmpty().ifBlank { "voice room" },
+            ownerName = state.channel?.owner?.name.orEmpty(),
             onDismiss = viewModel::closeGifts,
             onSend = viewModel::sendGift,
         )
+    }
+    if (state.partyPickerOpen) {
+        VoicePartyPickerDialog(
+            graph = app.graph,
+            onDismiss = viewModel::closePartyPicker,
+            onPick = viewModel::startParty,
+        )
+    }
+}
+
+@Composable
+private fun NobarActiveCard(
+    party: VoiceParty,
+    busy: Boolean,
+    onOpenFullscreen: () -> Unit,
+    onTogglePlay: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF2B2350), Color(0xFF1C1636))))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .clickable(enabled = !busy) { onTogglePlay() },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = Color.White,
+                )
+            } else {
+                Icon(
+                    imageVector = if (party.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (party.playing) "Jeda" else "Putar",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = listOf(party.seriesTitle, party.episodeLabel)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                    .ifBlank { "Nobar" },
+                color = TextPrimary,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = buildString {
+                    append(if (party.playing) "Sedang diputar" else "Dijeda")
+                    append(" · dikendalikan ")
+                    append(party.controllerName.ifBlank { "pengelola" })
+                },
+                color = TextMuted,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xFF8B7BFF))
+                .clickable { onOpenFullscreen() }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Filled.Fullscreen,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text("Layar penuh", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -700,7 +1020,12 @@ private fun GiftDialog(
 }
 
 @Composable
-private fun VoiceRoomTopBar(room: VoiceRoom?, onBack: () -> Unit) {
+private fun VoiceRoomTopBar(
+    channel: VoiceChannel?,
+    onBack: () -> Unit,
+    onOpenGames: () -> Unit,
+    onOpenBans: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -725,7 +1050,7 @@ private fun VoiceRoomTopBar(room: VoiceRoom?, onBack: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!room?.pinCode.isNullOrBlank()) {
+                if (!channel?.pinCode.isNullOrBlank()) {
                     Icon(
                         Icons.Filled.VpnKey,
                         contentDescription = null,
@@ -735,7 +1060,7 @@ private fun VoiceRoomTopBar(room: VoiceRoom?, onBack: () -> Unit) {
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(
-                    text = room?.name.orEmpty().ifBlank { "Voice room" },
+                    text = channel?.displayName.orEmpty().ifBlank { "Voice room" },
                     color = TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -752,7 +1077,7 @@ private fun VoiceRoomTopBar(room: VoiceRoom?, onBack: () -> Unit) {
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    text = "${room?.online ?: 0} orang",
+                    text = "${channel?.online ?: 0} orang",
                     color = TextMuted,
                     fontSize = 10.sp,
                 )
@@ -764,7 +1089,7 @@ private fun VoiceRoomTopBar(room: VoiceRoom?, onBack: () -> Unit) {
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        text = if (room?.pinCode.isNullOrBlank()) "Publik" else "Pakai PIN",
+                        text = if (channel?.pinCode.isNullOrBlank()) "Publik" else "Pakai PIN",
                         color = Color(0xFFC9C0FF),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -772,18 +1097,22 @@ private fun VoiceRoomTopBar(room: VoiceRoom?, onBack: () -> Unit) {
                 }
             }
         }
-        listOf(Icons.Filled.LiveTv, Icons.Filled.ArrowForward, Icons.Filled.PersonAdd).forEach { icon ->
+        listOf(
+            Triple(Icons.Filled.SportsEsports, "Game", onOpenGames),
+            Triple(Icons.Filled.Block, "Ban & bisukan", onOpenBans),
+        ).forEach { (icon, label, onClick) ->
             Box(
                 modifier = Modifier
                     .padding(start = 8.dp)
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.07f)),
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .clickable { onClick() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     icon,
-                    contentDescription = null,
+                    contentDescription = label,
                     tint = Color.White.copy(alpha = 0.8f),
                     modifier = Modifier.size(18.dp),
                 )
@@ -800,6 +1129,7 @@ private fun StagePerson(
     micOn: Boolean,
     isMe: Boolean,
     frameKey: String? = null,
+    isHost: Boolean = false,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(contentAlignment = Alignment.BottomEnd) {
@@ -807,7 +1137,7 @@ private fun StagePerson(
                 name = name,
                 url = photo,
                 size = 76.dp,
-                ringColor = if (isMe) Color(0xFF8B7BFF) else null,
+                ringColor = if (isMe) Color(0xFF8B7BFF) else if (isHost) Color(0xFFF7C948) else null,
                 frameKey = frameKey,
             )
             Box(
@@ -834,7 +1164,11 @@ private fun StagePerson(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(text = "Lv.$level", color = TextMuted, fontSize = 9.5.sp)
+        Text(
+            text = if (isHost) "Host · Lv.$level" else "Lv.$level",
+            color = if (isHost) Color(0xFFF7C948) else TextMuted,
+            fontSize = 9.5.sp,
+        )
     }
 }
 
@@ -874,4 +1208,3 @@ private fun ControlButton(
         Text(text = label, color = TextMuted, fontSize = 9.5.sp)
     }
 }
-

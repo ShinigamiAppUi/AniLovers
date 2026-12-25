@@ -2043,3 +2043,92 @@ Aplikasi Kotlin `android-kotlin/`:
 - `MainShell.kt`: route `level` meneruskan `onOpenVip = { route = "vip" }`.
 
 Build `:app:assembleDebug` berhasil. UI belum dicoba di perangkat atau emulator.
+
+## Pembaruan 25 Desember 2026: Layar voice games, voice bans, daftar channel, party fullscreen
+
+Sumber kontrak aplikasi asli: `pages/voice/voice_channels_page.dart`,
+`pages/voice/voice_games.dart`, `pages/voice/voice_bans_page.dart`,
+`pages/voice/voice_party_fullscreen_page.dart`, `widgets/voice/voice_party_panel.dart`,
+`widgets/voice/voice_party_sheet.dart`, `services/voice_service.dart`,
+`services/voice_party_player.dart`, dan `pages/voice/voice_room_page.dart`.
+
+Audit aplikasi asli:
+
+- **Daftar channel** (`voice_channels_page.dart`): `GET voice/channels` membawa
+  `channels`, `rules_version`, `rules_accepted`, `voice_banned`, `ban_reason`,
+  `ban_expires_at`; panggung terjadwal dari `GET voice/home-stages` (`stages`) dengan
+  `scheduled`, `starts_at`, `reminded`, `reminders_count`; tombol "Ingatkan aku"
+  memanggil `POST voice/stages/{id}/remind`. Kartu room menampilkan host, jumlah
+  orang/panggung, batas peserta, label LIVE, privat, "Penuh", menu "Opsi room"
+  (Ban & bisukan, Tutup room untuk host), serta kode galat `VOICE_BANNED`,
+  `VOICE_ROOM_FULL`, `VOICE_STAGE_ENDED`, `VOICE_FRIENDS_ONLY`, `VOICE_RULES_REQUIRED`.
+- **Voice games** (`voice_games.dart` `kVoiceGames`): lima game dengan urutan ONU
+  (2-10, populer), Ludo (2-8), Gaple (2-4, populer), Ular Tangga (2-6), Werewolf
+  (5-12); tiap game punya deskripsi, label pemain, dan halaman
+  `https://voice.animeverse.id/games/{id}/index.html`. Token game dari
+  `POST voice/channels/{id}/game-token`.
+- **Voice bans** (`voice_bans_page.dart`, `VoiceService.listBans/listMutes`): halaman
+  "Ban & Bisukan" dengan tab Ban dan Bisukan, daftar ban aktif (nama, alasan, sisa
+  waktu/"Permanen", "oleh ..."), tombol "Cabut ban"/"Cabut bisukan" lewat
+  `DELETE voice/bans/{uid}` dan `DELETE voice/mutes/{uid}`. `POST voice/bans` dari
+  aplikasi mengirim `uid`, `reason`, `hours` (bukan hanya `minutes`). Hanya moderator
+  voice atau host room tempat target berada yang boleh memblokir/membisukan.
+- **Party fullscreen** (`voice_party_fullscreen_page.dart`,
+  `voice_party_panel.dart`, `services/voice_service.dart`): nobar dimulai dengan
+  `POST voice/channels/{id}/party` body `episode_id`; server mengembalikan `party`
+  berisi `active, episode_id, series_id, series_title, episode_label, episode_url,
+  cover, playing, position_ms, updated_at_ms, controller_uid, controller_name, seq,
+  started_at` plus `server_time_ms`. Kontrol memakai
+  `POST voice/channels/{id}/party/control` dengan `action` `play`/`pause`/`seek`
+  dan `position_ms`; halaman layar penuh memutar video episode dengan orientasi
+  lanskap, bilah sistem disembunyikan, dan sinkron posisi dari `party`. Galat
+  dikenal: `VOICE_PARTY_NONE`, `VOICE_PARTY_EPISODE_NOT_FOUND`,
+  `VOICE_PARTY_OFFICIAL`, `VOICE_PARTY_LIMIT`, `VOICE_FORBIDDEN`.
+
+Perubahan backend `backend-go/`:
+
+| Route / perilaku | Perubahan |
+|---|---|
+| `GET voice/games` | Katalog lima game asli dengan `slug`, `description`, `players`, `min_players`, `max_players`, `popular`, `url`/`page_url`, `colors`, dan `token:null`. |
+| `POST voice/channels/{id}/game-token` | `page_url` memakai `https://voice.animeverse.id/games/{id}/index.html`; alias lama `ular-tangga` dinormalkan ke `ulartangga`. |
+| `GET voice/channels`, `GET voice/rooms` | `is_owner` mengikuti penonton; `voice_banned` sekarang memeriksa ban terhadap `target_uid` (sebelumnya kolom `user_id`, sehingga ban milik sendiri yang terbaca); `reminders_count` ikut dikirim. |
+| `GET voice/channels/{id}`, `GET voice/rooms/{id}` | Menolak dengan `403 VOICE_BANNED`, `410 VOICE_STAGE_ENDED` untuk room berakhir, dan `403 VOICE_ROOM_FULL` bila kapasitas penuh. |
+| `POST voice/channels/{id}/party` | Bila berisi `episode_id`, server mencari episode+series lalu menyimpan party nobar lengkap (`series_title`, `episode_label`, `episode_url`, `cover`, `playing`, `position_ms`, `updated_at_ms`, `controller_uid`, `controller_name`, `seq`, `started_at`). Tanpa `episode_id` tetap menyimpan pengaturan `nobar_policy`/`visibility`. Menolak `VOICE_PARTY_EPISODE_NOT_FOUND`, `VOICE_PARTY_OFFICIAL` (room resmi non-moderator), dan `VOICE_FORBIDDEN` bila `nobar_policy=host`. |
+| `POST voice/channels/{id}/party/control` | Tidak lagi menimpa party dengan `{action,by,at}`. Mendukung `play`/`pause`/`seek`/`toggle`/`stop` dengan `position_ms`, menaikkan `seq`, memperbarui pengendali; hanya host, moderator, atau pengendali saat ini (`VOICE_FORBIDDEN`); galat `VOICE_PARTY_NONE` bila tidak ada nobar aktif. |
+| `POST voice/bans`, `POST voice/mutes` | Menerima `hours` (dikonversi ke menit), cek izin `canVoiceModerate` (moderator atau host room aktif tempat target berada → `VOICE_FORBIDDEN`), tolak ban diri sendiri (`VOICE_SELF`). |
+| `GET voice/bans`, `GET voice/mutes` | Tiap entri membawa `active`, `banned_by_name`/`muted_by_name`. |
+
+Tes baru `voice_features_test.go` (semua lulus): `TestVoiceGamesCatalogAndToken`,
+`TestVoiceBansMutesAndChannelBan`, `TestVoicePartyLifecycle` (resolusi episode,
+kontrol play/pause/seek/stop, perpindahan pengendali, galat episode tidak ada).
+`go test ./...` penuh masih gagal hanya di tes lama `TestChatMessagesCarrySenderTheme`
+yang tidak terkait perubahan ini.
+
+Aplikasi Kotlin `android-kotlin/`:
+
+- Paket data baru `data/voice/VoiceModels.kt` + `VoiceRepository.kt` (channel,
+  panggung, aturan, game, token game, ban, bisukan, party, kontrol party),
+  terdaftar sebagai `voiceRepository` di `AniLoversApp.kt`.
+- `VoiceRoomScreen.kt` (daftar channel): tombol pintas "Game" dan "Ban & bisukan",
+  banner diblokir (`voice_banned`), kartu setujui aturan, seksi PANGGUNG dengan
+  "Ingatkan aku"/"Diingatkan" dan "Masuk (persiapan)", kartu room dengan host,
+  jumlah orang/panggung, LIVE, Privat, Penuh, menu "Opsi room" (Ban & bisukan,
+  Tutup room + konfirmasi), PIN, dan buat room (policy nobar).
+- `VoiceBansScreen.kt`: tab Ban/Bisukan, daftar aktif dengan avatar, alasan, sisa
+  waktu/"Permanen", "oleh ...", tombol "Cabut ban"/"Cabut bisukan", muat ulang.
+- `VoiceGamesScreen.kt`: kartu lima game dengan gradasi warna, label Populer/Baru,
+  pemain, dan pemutar WebView halaman game dengan token room; pesan bila belum
+  masuk room atau game nonaktif.
+- `VoiceRoomDetailScreen.kt`: data channel dari `VoiceChannel` (peserta asli
+  dengan level/mic/host), tombol "Game" dan "Ban & bisukan" di bilah atas, kartu
+  "Mulai nobar"/nobar aktif (putar/jeda, "Layar penuh"), pemilih series+episode
+  (`VoicePartyPickerDialog`), serta putar video tersinkron.
+- `VoicePartyScreens.kt`: pemilih episode nobar dan `VoicePartyFullscreenScreen`
+  (lanskap, layar penuh imersif, pemutar MPV, kontrol putar/jeda/geser yang
+  memanggil `party/control`, keluar otomatis bila nobar berakhir).
+
+Yang belum: audio/WebRTC room tetap hanya state di server (belum ada SFU);
+halaman game dimuat di WebView dengan token di fragmen URL, belum memakai jembatan
+JS `window.ONU`/WebSocket game; daftar ban masih menampilkan ban yang dibuat
+pengguna sendiri (belum ada tampilan gabungan semua moderator); UI belum dicoba di
+perangkat atau emulator. Build `:app:assembleDebug` berhasil.

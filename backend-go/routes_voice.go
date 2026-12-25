@@ -9,16 +9,30 @@ import (
 	"time"
 )
 
+// canVoiceModerate reports whether uid may ban or mute target: a voice
+// moderator, or the host of an active room that target is in.
+func (s *Server) canVoiceModerate(uid, target int) bool {
+	if s.isModerator(uid) {
+		return true
+	}
+	_, found := s.queryOne(`SELECT m.id FROM voice_channel_members m
+		JOIN voice_rooms r ON CAST(m.room_id AS INTEGER) = r.id
+		WHERE r.owner_id=? AND m.user_id=? AND r.ended_at IS NULL`, uid, target)
+	return found
+}
+
 // Voice room routes from backend-anime/src/routes/voice.js.
 // Channels, members, chat, pins, party, stage state. It stores state only;
 // audio/video signaling needs a separate realtime server (same as Node).
 func registerVoice(s *Server) {
 	const rulesVersion = 1
+	// Same catalog as pages/voice/voice_games.dart (kVoiceGames).
 	games := []Row{
-		{"id": "ular-tangga", "name": "Ular Tangga", "min_players": 2, "max_players": 4, "enabled": true},
-		{"id": "gaple", "name": "Gaple", "min_players": 2, "max_players": 4, "enabled": true},
-		{"id": "ludo", "name": "Ludo", "min_players": 2, "max_players": 4, "enabled": true},
-		{"id": "onu", "name": "ONU", "min_players": 2, "max_players": 6, "enabled": true},
+		{"id": "onu", "slug": "onu", "name": "ONU", "description": "Kartu warna ala UNO. Cocokkan, +4, dan teriak ONU!", "players": "2-10 pemain", "min_players": 2, "max_players": 10, "enabled": true, "popular": true, "url": "https://voice.animeverse.id/games/onu/index.html", "page_url": "https://voice.animeverse.id/games/onu/index.html", "colors": []string{"#F43F5E", "#7C3AED"}},
+		{"id": "ludo", "slug": "ludo", "name": "Ludo", "description": "Dadu dan bidak, balapan pulang ke rumah.", "players": "2-8 pemain", "min_players": 2, "max_players": 8, "enabled": true, "popular": false, "url": "https://voice.animeverse.id/games/ludo/index.html", "page_url": "https://voice.animeverse.id/games/ludo/index.html", "colors": []string{"#F59E0B", "#DC2626"}},
+		{"id": "gaple", "slug": "gaple", "name": "Gaple", "description": "Domino 28 kartu. Sambung ujungnya, habiskan kartumu.", "players": "2-4 pemain", "min_players": 2, "max_players": 4, "enabled": true, "popular": true, "url": "https://voice.animeverse.id/games/gaple/index.html", "page_url": "https://voice.animeverse.id/games/gaple/index.html", "colors": []string{"#10B981", "#047857"}},
+		{"id": "ulartangga", "slug": "ulartangga", "name": "Ular Tangga", "description": "Lempar dadu, panjat tangga, awas kepala ular!", "players": "2-6 pemain", "min_players": 2, "max_players": 6, "enabled": true, "popular": false, "url": "https://voice.animeverse.id/games/ulartangga/index.html", "page_url": "https://voice.animeverse.id/games/ulartangga/index.html", "colors": []string{"#38BDF8", "#6366F1"}},
+		{"id": "werewolf", "slug": "werewolf", "name": "Werewolf", "description": "Serigala vs warga. Tebak, bela diri, bertahan hidup.", "players": "5-12 pemain", "min_players": 5, "max_players": 12, "enabled": true, "popular": false, "url": "https://voice.animeverse.id/games/werewolf/index.html", "page_url": "https://voice.animeverse.id/games/werewolf/index.html", "colors": []string{"#8B5CF6", "#4C1D95"}},
 	}
 
 	userJSON := func(userID any) any {
@@ -238,6 +252,7 @@ func registerVoice(s *Server) {
 			"max_participants": maxP, "max": maxP,
 			"live": toInt(row["live"], 0) == 1, "scheduled": toInt(row["scheduled"], 0) == 1,
 			"starts_at": startsAt, "reminded": toInt(row["reminded"], 0) == 1,
+			"reminders_count": toInt(row["reminders_count"], 0),
 			"ended": truthy(row["ended_at"]), "ended_at": endedAt,
 			"pin": pin, "games": roomGames, "party": party, "music": nil,
 			"poll": latestPoll(row["id"]), "media": currentMedia(row["id"]),
@@ -254,10 +269,12 @@ func registerVoice(s *Server) {
 		rows, _ := s.query("SELECT * FROM voice_rooms WHERE ended_at IS NULL AND scheduled=0 ORDER BY id DESC")
 		channels := []Row{}
 		for _, row := range rows {
-			channels = append(channels, channelJSON(row))
+			j := channelJSON(row)
+			j["is_owner"] = toInt(row["owner_id"], 0) == userID
+			channels = append(channels, j)
 		}
 		me, _ := s.queryOne("SELECT rules_accepted FROM users WHERE id=?", userID)
-		ban, banned := s.queryOne("SELECT * FROM voice_bans WHERE user_id=? AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1", userID, nowIso())
+		ban, banned := s.queryOne("SELECT * FROM voice_bans WHERE target_uid=? AND (expires_at IS NULL OR expires_at='' OR expires_at > ?) ORDER BY id DESC LIMIT 1", userID, nowIso())
 		var banReason, banExpires any
 		if banned {
 			banReason = ban["reason"]
@@ -334,7 +351,9 @@ func registerVoice(s *Server) {
 		id, _ := res.LastInsertId()
 		room := getRoom(id)
 		ensureMember(room, me, "host")
-		s.ok(w, Row{"success": true, "data": Row{"channel": channelJSON(room), "room": channelJSON(getRoom(id))}})
+		created := channelJSON(room)
+		created["is_owner"] = true
+		s.ok(w, Row{"success": true, "data": Row{"channel": created, "room": created}})
 	}))
 
 	s.Handle("GET /voice/rooms", s.authed(func(w http.ResponseWriter, r *http.Request) {
@@ -368,8 +387,36 @@ func registerVoice(s *Server) {
 			s.fail(w, http.StatusNotFound, notFound)
 			return
 		}
-		ensureMember(room, currentUser(r).ID, "")
+		me := currentUser(r).ID
+		if _, banned := s.queryOne("SELECT id FROM voice_bans WHERE target_uid=? AND (expires_at IS NULL OR expires_at='' OR expires_at > ?) ORDER BY id DESC LIMIT 1", me, nowIso()); banned {
+			s.fail(w, http.StatusForbidden, "VOICE_BANNED")
+			return
+		}
+		if truthy(room["ended_at"]) {
+			s.fail(w, http.StatusGone, "VOICE_STAGE_ENDED")
+			return
+		}
+		if toInt(room["owner_id"], 0) != me {
+			maxP := toInt(room["max_participants"], 50)
+			if maxP <= 0 {
+				maxP = 50
+			}
+			current := members(room["id"])
+			joined := false
+			for _, m := range current {
+				if toInt(m["user_id"], 0) == me {
+					joined = true
+					break
+				}
+			}
+			if !joined && len(current) >= maxP {
+				s.fail(w, http.StatusForbidden, "VOICE_ROOM_FULL")
+				return
+			}
+		}
+		ensureMember(room, me, "")
 		j := channelJSON(room)
+		j["is_owner"] = toInt(room["owner_id"], 0) == me
 		s.ok(w, Row{"success": true, "data": Row{"channel": j, "room": j, "participants": j["participants"]}})
 	}
 	s.Handle("GET /voice/rooms/{id}", s.authed(func(w http.ResponseWriter, r *http.Request) {
@@ -427,8 +474,6 @@ func registerVoice(s *Server) {
 					{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 					{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 				}
-			case "party/control":
-				rules = []fieldRule{{Key: "action", MaxLen: 30}}
 			}
 			if len(rules) > 0 {
 				if _, valid := s.validFields(w, r, rules...); !valid {
@@ -475,9 +520,18 @@ func registerVoice(s *Server) {
 	})
 	roomAction("game-token", func(room Row, b Row, me int) Row {
 		game := firstNonEmpty(b, "game", "id")
+		if game == "ular-tangga" {
+			game = "ulartangga"
+		}
 		var pageURL, gameVal any
 		if game != "" {
-			pageURL = "https://animelovers.id/games/" + game
+			pageURL = "https://voice.animeverse.id/games/" + game + "/index.html"
+			for _, g := range games {
+				if toStr(g["id"]) == game {
+					pageURL = g["url"]
+					break
+				}
+			}
 			gameVal = game
 		}
 		return Row{
@@ -560,29 +614,6 @@ func registerVoice(s *Server) {
 			toStr(room["id"]), me, target, nowIso())
 		return Row{"invited": true, "uid": target}
 	})
-	roomAction("party", func(room Row, b Row, me int) Row {
-		var party any = b
-		if v, ok := b["party"]; ok && truthy(v) {
-			party = v
-		}
-		data, _ := json.Marshal(party)
-		_, _ = s.exec("UPDATE voice_rooms SET party=?, updated_at=? WHERE id=?", string(data), nowIso(), room["id"])
-		return Row{"party": party}
-	})
-	roomAction("party/control", func(room Row, b Row, me int) Row {
-		action := toStr(b["action"])
-		if action == "" {
-			action = "toggle"
-		}
-		party := Row{"action": action, "by": me, "at": nowIso()}
-		data, _ := json.Marshal(party)
-		_, _ = s.exec("UPDATE voice_rooms SET party=?, updated_at=? WHERE id=?", string(data), nowIso(), room["id"])
-		var controllerName any
-		if u, ok := userJSON(me).(Row); ok && u != nil {
-			controllerName = u["name"]
-		}
-		return Row{"party": party, "controller_uid": me, "controller_name": controllerName}
-	})
 	roomAction("pin", func(room Row, b Row, me int) Row {
 		var pin any
 		if v, ok := b["pin"]; ok {
@@ -600,6 +631,201 @@ func registerVoice(s *Server) {
 		_, _ = s.exec("UPDATE voice_rooms SET pin=?, updated_at=? WHERE id=?", data, nowIso(), room["id"])
 		return Row{"pin": pin}
 	})
+
+	// ---- party (nobar) ----
+
+	partyOf := func(room Row) Row {
+		if !truthy(room["party"]) {
+			return nil
+		}
+		m, _ := safeJSON(room["party"]).(map[string]any)
+		if m == nil {
+			return nil
+		}
+		return Row(m)
+	}
+	userName := func(uid int) string {
+		u, ok := userJSON(uid).(Row)
+		if !ok || u == nil {
+			return ""
+		}
+		return toStr(u["name"])
+	}
+	episodeLookup := func(id int) Row {
+		row, found := s.queryOne(`SELECT e.id, e.series_id, e.number, e.title, e.video_url,
+			s.title AS series_title, s.cover_url
+			FROM episodes e JOIN series s ON s.id = e.series_id WHERE e.id=?`, id)
+		if !found {
+			return nil
+		}
+		return Row{
+			"episode_id": row["id"], "series_id": row["series_id"],
+			"series_title": toStr(row["series_title"]),
+			"episode_label": "Episode " + toStr(row["number"]),
+			"episode_url": toStr(row["video_url"]),
+			"cover": toStr(row["cover_url"]),
+		}
+	}
+	partyPayload := func(room Row, party Row) Row {
+		channel := channelJSON(room)
+		return Row{
+			"channel": channel, "room": channel, "party": party,
+			"server_time_ms":  time.Now().UnixMilli(),
+			"controller_uid":  party["controller_uid"],
+			"controller_name": party["controller_name"],
+			"seq":             party["seq"],
+		}
+	}
+
+	s.Handle("POST /voice/channels/{id}/party", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		me := currentUser(r).ID
+		room := getRoom(r.PathValue("id"))
+		if room == nil {
+			s.fail(w, http.StatusNotFound, "channel not found")
+			return
+		}
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "episode_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
+			fieldRule{Key: "nobar_policy", MaxLen: 20},
+			fieldRule{Key: "visibility", MaxLen: 20},
+		)
+		if !valid {
+			return
+		}
+		party := partyOf(room)
+		episodeID := toInt(b["episode_id"], 0)
+		if nested, ok := b["party"].(map[string]any); ok && episodeID == 0 {
+			episodeID = toInt(nested["episode_id"], 0)
+		}
+		if episodeID == 0 {
+			// Room settings only (nobar policy and visibility), sent at create time.
+			if party == nil || !truthy(party["active"]) {
+				party = Row{}
+			}
+			if nested, ok := b["party"].(map[string]any); ok {
+				for k, v := range nested {
+					party[k] = v
+				}
+			}
+			for _, k := range []string{"nobar_policy", "visibility"} {
+				if v, ok := b[k]; ok {
+					party[k] = v
+				}
+			}
+			buf, _ := json.Marshal(party)
+			_, _ = s.exec("UPDATE voice_rooms SET party=?, updated_at=? WHERE id=?", string(buf), nowIso(), room["id"])
+			s.ok(w, Row{"success": true, "data": Row{"party": party, "server_time_ms": time.Now().UnixMilli()}})
+			return
+		}
+		ep := episodeLookup(episodeID)
+		if ep == nil {
+			s.fail(w, http.StatusNotFound, "VOICE_PARTY_EPISODE_NOT_FOUND")
+			return
+		}
+		if toStr(room["kind"]) == "official" && !s.isModerator(me) {
+			s.fail(w, http.StatusForbidden, "VOICE_PARTY_OFFICIAL")
+			return
+		}
+		if party != nil && toStr(party["nobar_policy"]) == "host" && !isHost(room, me) && !s.isModerator(me) {
+			s.fail(w, http.StatusForbidden, "VOICE_FORBIDDEN")
+			return
+		}
+		seq := 1
+		if party != nil {
+			seq = toInt(party["seq"], 0) + 1
+		}
+		now := nowIso()
+		active := Row{
+			"active": true, "playing": true, "position_ms": 0,
+			"updated_at_ms": time.Now().UnixMilli(), "controller_uid": me,
+			"controller_name": userName(me), "seq": seq, "started_at": now,
+		}
+		for k, v := range ep {
+			active[k] = v
+		}
+		if party != nil {
+			for _, k := range []string{"nobar_policy", "visibility"} {
+				if v, ok := party[k]; ok && truthy(v) {
+					active[k] = v
+				}
+			}
+		}
+		buf, _ := json.Marshal(active)
+		_, _ = s.exec("UPDATE voice_rooms SET party=?, updated_at=? WHERE id=?", string(buf), now, room["id"])
+		s.ok(w, Row{"success": true, "data": partyPayload(getRoom(room["id"]), active)})
+	}))
+
+	s.Handle("POST /voice/channels/{id}/party/control", s.authed(func(w http.ResponseWriter, r *http.Request) {
+		me := currentUser(r).ID
+		room := getRoom(r.PathValue("id"))
+		if room == nil {
+			s.fail(w, http.StatusNotFound, "channel not found")
+			return
+		}
+		b, valid := s.validFields(w, r,
+			fieldRule{Key: "action", MaxLen: 20},
+			fieldRule{Key: "position_ms", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 86400000},
+			fieldRule{Key: "position", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 86400000},
+		)
+		if !valid {
+			return
+		}
+		party := partyOf(room)
+		if party == nil || !truthy(party["active"]) {
+			s.fail(w, http.StatusNotFound, "VOICE_PARTY_NONE")
+			return
+		}
+		controller := toInt(party["controller_uid"], 0)
+		if controller != me && !isHost(room, me) && !s.isModerator(me) {
+			s.fail(w, http.StatusForbidden, "VOICE_FORBIDDEN")
+			return
+		}
+		action := strings.ToLower(toStr(b["action"]))
+		if action == "" {
+			action = "toggle"
+		}
+		hasPos := false
+		pos := toInt(party["position_ms"], 0)
+		if v, ok := b["position_ms"]; ok {
+			pos = toInt(v, pos)
+			hasPos = true
+		} else if v, ok := b["position"]; ok {
+			pos = toInt(v, pos)
+			hasPos = true
+		}
+		playing := truthy(party["playing"])
+		switch action {
+		case "play", "resume", "start":
+			playing = true
+		case "pause":
+			playing = false
+		case "seek":
+			// A seek keeps the current play state.
+		case "toggle":
+			playing = !playing
+		case "stop", "end":
+			playing = false
+			party["active"] = false
+		default:
+			s.fail(w, http.StatusBadRequest, "unknown party action")
+			return
+		}
+		if action != "stop" && action != "end" {
+			party["active"] = true
+		}
+		party["playing"] = playing
+		if hasPos || action == "seek" {
+			party["position_ms"] = pos
+		}
+		party["controller_uid"] = me
+		party["controller_name"] = userName(me)
+		party["seq"] = toInt(party["seq"], 0) + 1
+		party["updated_at_ms"] = time.Now().UnixMilli()
+		party["action"] = action
+		buf, _ := json.Marshal(party)
+		_, _ = s.exec("UPDATE voice_rooms SET party=?, updated_at=? WHERE id=?", string(buf), nowIso(), room["id"])
+		s.ok(w, Row{"success": true, "data": partyPayload(getRoom(room["id"]), party)})
+	}))
 
 	// ---- chat ----
 
@@ -1022,11 +1248,15 @@ func registerVoice(s *Server) {
 	}))
 
 	muteJSON := func(row Row, withRoom bool) Row {
+		active := true
+		if exp := toStr(row["expires_at"]); exp != "" && exp <= nowIso() {
+			active = false
+		}
 		out := Row{
 			"id": row["id"], "uid": row["target_uid"], "target_uid": row["target_uid"],
 			"user": userJSON(row["target_uid"]), "minutes": toInt(row["minutes"], 0),
 			"reason": row["reason"], "created_at": row["created_at"], "expires_at": row["expires_at"],
-			"muted_by": row["user_id"],
+			"muted_by": row["user_id"], "muted_by_name": userName(toInt(row["user_id"], 0)), "active": active,
 		}
 		if withRoom {
 			out["room_id"] = row["room_id"]
@@ -1048,6 +1278,7 @@ func registerVoice(s *Server) {
 			fieldRule{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 			fieldRule{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 			fieldRule{Key: "minutes", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 525600},
+			fieldRule{Key: "hours", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 8760},
 			fieldRule{Key: "reason", MaxLen: 200},
 			fieldRule{Key: "room_id", MaxLen: 50},
 		)
@@ -1062,7 +1293,14 @@ func registerVoice(s *Server) {
 			s.fail(w, http.StatusBadRequest, "uid required")
 			return
 		}
+		if !s.canVoiceModerate(me, target) {
+			s.fail(w, http.StatusForbidden, "VOICE_FORBIDDEN")
+			return
+		}
 		minutes := toInt(b["minutes"], 0)
+		if h := toInt(b["hours"], 0); h > 0 && minutes == 0 {
+			minutes = h * 60
+		}
 		var until any
 		if minutes > 0 {
 			until = time.Now().Add(time.Duration(minutes) * time.Minute).UTC().Format("2006-01-02T15:04:05.000Z")
@@ -1087,11 +1325,16 @@ func registerVoice(s *Server) {
 	}))
 
 	banJSON := func(row Row, withList bool) Row {
+		active := true
+		if exp := toStr(row["expires_at"]); exp != "" && exp <= nowIso() {
+			active = false
+		}
 		out := Row{
 			"id": row["id"], "uid": row["target_uid"], "target_uid": row["target_uid"],
 			"user": userJSON(row["target_uid"]), "reason": row["reason"],
 			"created_at": row["created_at"], "expires_at": row["expires_at"],
-			"banned_by": row["user_id"],
+			"banned_by": row["user_id"], "banned_by_name": userName(toInt(row["user_id"], 0)),
+			"active": active,
 		}
 		_ = withList
 		return out
@@ -1110,6 +1353,7 @@ func registerVoice(s *Server) {
 			fieldRule{Key: "uid", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 			fieldRule{Key: "user_id", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 1 << 30},
 			fieldRule{Key: "minutes", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 525600},
+			fieldRule{Key: "hours", Type: "int", HasIntRange: true, MinInt: 0, MaxInt: 8760},
 			fieldRule{Key: "reason", MaxLen: 200},
 		)
 		if !valid {
@@ -1123,7 +1367,18 @@ func registerVoice(s *Server) {
 			s.fail(w, http.StatusBadRequest, "uid required")
 			return
 		}
+		if target == me {
+			s.fail(w, http.StatusBadRequest, "VOICE_SELF")
+			return
+		}
+		if !s.canVoiceModerate(me, target) {
+			s.fail(w, http.StatusForbidden, "VOICE_FORBIDDEN")
+			return
+		}
 		minutes := toInt(b["minutes"], 0)
+		if h := toInt(b["hours"], 0); h > 0 && minutes == 0 {
+			minutes = h * 60
+		}
 		var until any
 		if minutes > 0 {
 			until = time.Now().Add(time.Duration(minutes) * time.Minute).UTC().Format("2006-01-02T15:04:05.000Z")
