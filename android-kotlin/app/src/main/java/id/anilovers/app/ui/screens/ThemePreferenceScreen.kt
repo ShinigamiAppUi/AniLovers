@@ -46,6 +46,7 @@ import id.anilovers.app.data.customize.ActiveChatTheme
 import id.anilovers.app.data.customize.ThemePreference
 import id.anilovers.app.data.customize.ThemePurchase
 import id.anilovers.app.data.customize.customizeError
+import id.anilovers.app.ui.components.ChatThemePreview
 import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
@@ -219,6 +220,8 @@ fun ThemePreferenceScreen(onBack: () -> Unit) {
                             Spacer(Modifier.height(4.dp))
                             Text(theme.lockText, color = TextMuted, fontSize = 11.5.sp)
                         }
+                        Spacer(Modifier.height(10.dp))
+                        ChatThemePreview(themeKey = theme.themeKey, modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(10.dp))
                         when {
                             equipped -> Button(

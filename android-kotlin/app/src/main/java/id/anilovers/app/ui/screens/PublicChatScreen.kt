@@ -60,7 +60,7 @@ import id.anilovers.app.data.customize.ActiveChatTheme
 import id.anilovers.app.data.discover.PublicChat
 import id.anilovers.app.data.moderation.moderationWriteError
 import id.anilovers.app.ui.components.Avatar
-import id.anilovers.app.ui.components.ChatBubbleStyle
+import id.anilovers.app.ui.components.ChatParticleOverlay
 import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.GiveawayCard
@@ -253,10 +253,13 @@ fun PublicChatScreen(onBack: () -> Unit) {
                         if (message.giveaway != null) {
                             GiveawayChatMessage(message)
                         } else {
+                            val mine = state.myUid != 0 && message.uid == state.myUid
+                            val themeKey = message.themePreferences?.chat?.takeIf { it.isNotBlank() }
+                                ?: if (mine) ActiveChatTheme.key else ""
                             ChatBubble(
                                 message = message,
-                                mine = state.myUid != 0 && message.uid == state.myUid,
-                                style = chatThemeStyle(ActiveChatTheme.key),
+                                mine = mine,
+                                themeKey = themeKey,
                             )
                         }
                     }
@@ -387,7 +390,8 @@ private fun GiveawayChatMessage(message: PublicChat) {
 }
 
 @Composable
-private fun ChatBubble(message: PublicChat, mine: Boolean, style: ChatBubbleStyle?) {
+private fun ChatBubble(message: PublicChat, mine: Boolean, themeKey: String) {
+    val style = chatThemeStyle(themeKey)
     val nameColor = remember(message.id) {
         val palette = listOf(
             Color(0xFFFF9ED2),
@@ -456,33 +460,37 @@ private fun ChatBubble(message: PublicChat, mine: Boolean, style: ChatBubbleStyl
                     }
                     if (message.pesan.isNotBlank() || sticker == null) {
                         if (sticker != null) Spacer(Modifier.height(4.dp))
-                        val themed = mine && style != null
-                        val bubbleShape = if (themed && style != null)
+                        val themed = style != null
+                        val bubbleShape = if (style != null)
                             RoundedCornerShape(4.dp, style.radius, style.radius, style.radius)
                         else RoundedCornerShape(4.dp, 14.dp, 14.dp, 14.dp)
                         Box(
                             modifier = Modifier
                                 .clip(bubbleShape)
                                 .then(
-                                    if (themed && style != null) {
+                                    if (style != null) {
                                         Modifier
                                             .then(
                                                 if (style.borderColor != null && style.borderWidth > 0.dp)
                                                     Modifier.border(style.borderWidth, style.borderColor, bubbleShape)
                                                 else Modifier,
                                             )
-                                            .background(Brush.linearGradient(style.colors))
+                                            .background(
+                                                if (style.colors.size > 1) Brush.linearGradient(style.colors)
+                                                else SolidColor(style.colors.first()),
+                                            )
                                     } else {
                                         Modifier.background(Color.White.copy(alpha = 0.07f))
                                     },
-                                )
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                ),
                         ) {
+                            ChatParticleOverlay(themeKey, Modifier.matchParentSize())
                             Text(
                                 text = message.pesan.ifBlank { "(media)" },
                                 color = if (themed && style != null) style.textColor else TextPrimary,
                                 fontSize = 12.5.sp,
                                 lineHeight = 17.sp,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }
                     }

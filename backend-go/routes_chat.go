@@ -40,6 +40,16 @@ func registerChat(s *Server) {
 		}
 		return "1"
 	}
+	// Active chat theme of the sender. The original app reads
+	// message.theme_preferences.chat to pick the bubble style per message.
+	chatThemeOf := func(uid any) Row {
+		row, ok := s.queryOne("SELECT theme_key FROM user_theme_preferences WHERE user_id=? AND type='chat'", toInt(uid, 0))
+		key := ""
+		if ok {
+			key = toStr(row["theme_key"])
+		}
+		return Row{"chat": key}
+	}
 
 	// ---- public chat ----
 
@@ -117,9 +127,10 @@ func registerChat(s *Server) {
 			"tag":             nullable(row["tag"]),
 			"series_id":       nullable(row["series_id"]),
 			"episode_id":      nullable(row["episode_id"]),
-			"is_deleted":      deleted,
-			"deleted_by_role": nullable(row["deleted_by_role"]),
-			"giveaway":        s.giveawayCardMap(row["giveaway_id"], viewer),
+			"is_deleted":        deleted,
+			"deleted_by_role":   nullable(row["deleted_by_role"]),
+			"giveaway":          s.giveawayCardMap(row["giveaway_id"], viewer),
+			"theme_preferences": chatThemeOf(row["user_id"]),
 		}
 	}
 
@@ -366,9 +377,10 @@ func registerChat(s *Server) {
 			"voice_ms": toInt(row["voice_ms"], 0), "voice_wave": voiceWave,
 			"video_note_id": nullable(row["video_note_id"]), "video_note_thumb": thumb,
 			"view_once": viewOnce, "is_read": truthy(row["read_at"]),
-			"created_at":   msOf(row["created_at"]),
-			"sent_by_name": nameOf(sender),
-			"deleted":      deleted, "reply_to_id": replyToID, "reply_to": replyOut,
+			"created_at":        msOf(row["created_at"]),
+			"sent_by_name":      nameOf(sender),
+			"deleted":           deleted, "reply_to_id": replyToID, "reply_to": replyOut,
+			"theme_preferences": chatThemeOf(row["sender_id"]),
 		}
 	}
 

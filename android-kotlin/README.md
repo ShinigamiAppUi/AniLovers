@@ -131,6 +131,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Lagu profil | `GET profile-music/{id}`, `PUT/DELETE profile-music`, `GET timeline/music/tracks` (diputar dengan MediaPlayer, autoplay + loop; pemilik punya menu Ganti/Hapus lagu di pil) |
 | Komentar | `GET komentar`, `POST komentar`, `POST komentar/{id}/react` |
 | Pesan / teman | `GET messages`, `GET friends`, `GET search/users` (tambah teman) |
+| Tema chat | `GET theme-preferences?type=chat`, `GET/PUT/DELETE users/theme-preferences` (gelembung memakai tema pengirim dari `theme_preferences.chat` pada tiap pesan, dengan partikel kelopak/salju/aurora/kode dan lainnya) |
 | Voice / panggilan | `GET voice/rooms`, `GET calls`, `POST calls` |
 | VIP | `GET payment/products`, `POST payment/request`, `GET payment/invoice/{id}` |
 | Giveaway | `POST giveaways`, `GET giveaways/{id}` |

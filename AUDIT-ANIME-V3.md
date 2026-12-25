@@ -1726,3 +1726,64 @@ Perubahan aplikasi Kotlin (`android-kotlin/`):
 Yang belum: menu berupa dropdown di pil, bukan bottom sheet seperti aplikasi
 asli; lagu tidak dijeda sementara saat pemilih terbuka; pemilih belum punya
 pencarian; UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 25 Desember 2026: Partikel tema chat dan tema per pengirim
+
+Sumber kontrak: `flutter-app/src/pages/home/global_chat_page.dart`
+(`_themeForMessage`), `pages/home/screen_support/chat/bubble_catalog_page.dart`
+(`_themes`, `BubbleRenderer`, `_build*`, `_*Painter`), dan
+`services/active_theme_store.dart`.
+
+Audit aplikasi asli:
+
+- `_themeForMessage(message)` membaca `message['theme_preferences']`, mengambil
+  kunci `chat`, lalu memetakannya ke indeks tema lewat `BubbleRenderer.indexOfKey`.
+  Bila kosong, dipakai tema `original`. Jadi tiap gelembung memakai tema aktif
+  milik pengirim pesan, bukan hanya gelembung sendiri.
+- Tema animasi di katalog memakai `CustomPainter` sendiri-sendiri: sakura dan
+  sakura_storm (kelopak jatuh + kilau), snow_blizzard, christmas (salju + bintang),
+  aurora_dream (pita aurora bergeser), cyberpunk/matrix_rain (hujan kode),
+  dan tema lain seperti sparkle_storm, heart_pulse, bubbles, confetti_cannon,
+  fireworks, inferno/volcano, lightning_storm, comet_storm, vortex,
+  plasma_storm, shimmer/shimmer, galaxy, serta ornamen cahaya.
+
+Perubahan backend `backend-go/`:
+
+| Route / perilaku | Perubahan |
+|---|---|
+| `GET /public-chats`, `GET /public-chats/ticker`, `POST /public-chats` | Tiap pesan membawa `theme_preferences: {"chat": "<kunci tema aktif pengirim>"}` (kosong bila belum memasang tema). |
+| `GET /messages/{uid}` | Pesan DM membawa `theme_preferences.chat` milik pengirim (`sender_id`). |
+
+Tema dibaca dari tabel `user_theme_preferences` (`type='chat'`) milik pengirim.
+Tes baru `TestChatMessagesCarrySenderTheme` di `chat_theme_test.go` memeriksa
+pesan Obrolan Publik dan DM membawa tema pengirim yang memasang `aurora_dream`,
+dan string kosong untuk pengirim tanpa tema.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `data/customize/CustomizeModels.kt`: model `ChatThemePreferences` (`chat`).
+- `data/discover/DiscoverModels.kt` (`PublicChat`) dan
+  `data/messages/MessageModels.kt` (`DmMessage`): membaca field
+  `theme_preferences`.
+- `ui/components/ChatTheme.kt`:
+  - `ChatParticle` dan `chatThemeParticle(key)` memetakan kunci tema ke efek
+    partikel: `PETALS` (kelopak sakura/macaron), `SNOW` (salju + bintang emas),
+    `AURORA` (pita aurora), `MATRIX` (hujan kode), `SPARKLES`, `HEARTS`,
+    `BUBBLES`, `CONFETTI`, `FIREWORKS`, `EMBERS`, `LIGHTNING`, `COMET`, `VORTEX`,
+    `PLASMA`, `SHIMMER`, dan `STARS`.
+  - `ChatParticleOverlay` menggambar partikel dengan `Canvas` + animasi
+    `InfiniteTransition` di dalam gelembung yang sudah dipotong bentuknya.
+  - `ChatThemePreview` menampilkan contoh gelembung beranimasi untuk katalog tema.
+- `PesanScreen` (DM) dan `PublicChatScreen`: tiap pesan memakai
+  `theme_preferences.chat` pengirimnya; pesan sendiri yang belum punya nilai dari
+  server memakai tema aktif (`ActiveChatTheme.key`). Gelembung pengguna lain ikut
+  bertema dan berpartikel.
+- `ThemePreferenceScreen`: setiap kartu tema menampilkan contoh gelembung
+  beranimasi (`ChatThemePreview`).
+
+Yang belum: jumlah dan bentuk partikel adalah versi sederhana, belum sama persis
+dengan tiap `CustomPainter` aplikasi asli (mis. ornamen natal, bendera Merdeka,
+lentera Eid, atau ekor roket); animasi berjalan terus tanpa mode hemat gerak dan
+belum dijeda saat daftar digulir; tema belum dipakai di komentar, timeline, atau
+voice room. Tes Go belum dijalankan di lingkungan ini (tidak ada Go); UI belum
+dicoba di perangkat atau emulator.

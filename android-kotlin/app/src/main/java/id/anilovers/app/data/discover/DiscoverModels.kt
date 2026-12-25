@@ -1,5 +1,6 @@
 package id.anilovers.app.data.discover
 
+import id.anilovers.app.data.customize.ChatThemePreferences
 import id.anilovers.app.data.giveaways.GiveawayInfo
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -255,6 +256,7 @@ data class PublicChat(
     val roles: List<String> = emptyList(),
     @SerialName("series_id") val seriesId: Int? = null,
     val giveaway: GiveawayInfo? = null,
+    @SerialName("theme_preferences") val themePreferences: ChatThemePreferences? = null,
 )
 
 @Serializable

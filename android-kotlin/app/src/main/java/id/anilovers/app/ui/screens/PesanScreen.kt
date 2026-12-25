@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +61,7 @@ import id.anilovers.app.data.customize.ActiveChatTheme
 import id.anilovers.app.data.messages.DmMessage
 import id.anilovers.app.data.messages.MessageThread
 import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.components.ChatParticleOverlay
 import id.anilovers.app.ui.components.chatThemeStyle
 import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.EmptyState
@@ -375,7 +377,6 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
     var draft by rememberSaveable { mutableStateOf("") }
     var showStickers by remember { mutableStateOf(false) }
     val myId = state.myUid
-    val bubbleStyle = chatThemeStyle(ActiveChatTheme.key)
     val peerMessage = state.messages.firstOrNull { it.senderUid != 0 && it.senderUid != myId }
 
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
@@ -424,16 +425,19 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
             ) {
                 items(state.messages) { message ->
                     val mine = myId != 0 && message.senderUid == myId
+                    val themeKey = message.themePreferences?.chat?.takeIf { it.isNotBlank() }
+                        ?: if (mine) ActiveChatTheme.key else ""
+                    val bubbleStyle = chatThemeStyle(themeKey)
                     val sticker = absoluteUrl(message.stickerUrl)
                     val stickerOnly = sticker != null && message.message.isBlank()
-                    val themed = mine && bubbleStyle != null && !stickerOnly
+                    val themed = bubbleStyle != null && !stickerOnly
                     val shape = RoundedCornerShape(if (themed) bubbleStyle?.radius ?: 16.dp else 16.dp)
                     val textColor = if (themed) bubbleStyle?.textColor ?: Color.White else Color.White
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
                     ) {
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.78f)
                                 .clip(shape)
@@ -445,45 +449,52 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                                                     Modifier.border(bubbleStyle.borderWidth, bubbleStyle.borderColor, shape)
                                                 else Modifier,
                                             )
-                                            .background(Brush.linearGradient(bubbleStyle.colors))
+                                            .background(
+                                                if (bubbleStyle.colors.size > 1) Brush.linearGradient(bubbleStyle.colors)
+                                                else SolidColor(bubbleStyle.colors.first()),
+                                            )
                                         stickerOnly -> Modifier.background(Color.Transparent)
                                         mine -> Modifier.background(MaterialTheme.colorScheme.primary)
                                         else -> Modifier.background(Color.White.copy(alpha = 0.08f))
                                     },
-                                )
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                ),
                         ) {
-                            if (sticker != null) {
-                                AsyncImage(
-                                    model = sticker,
-                                    contentDescription = "Stiker",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(120.dp),
+                            if (themed) {
+                                ChatParticleOverlay(themeKey, Modifier.matchParentSize())
+                            }
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                                if (sticker != null) {
+                                    AsyncImage(
+                                        model = sticker,
+                                        contentDescription = "Stiker",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size(120.dp),
+                                    )
+                                }
+                                if (message.message.isNotBlank()) {
+                                    Text(
+                                        text = message.message,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = textColor,
+                                    )
+                                } else if (sticker == null) {
+                                    Text(
+                                        text = "Media",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = textColor,
+                                    )
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = formatRelative(message.createdAt),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when {
+                                        stickerOnly -> TextMuted
+                                        themed -> textColor.copy(alpha = 0.7f)
+                                        else -> Color.White.copy(alpha = 0.6f)
+                                    },
                                 )
                             }
-                            if (message.message.isNotBlank()) {
-                                Text(
-                                    text = message.message,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = textColor,
-                                )
-                            } else if (sticker == null) {
-                                Text(
-                                    text = "Media",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = textColor,
-                                )
-                            }
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = formatRelative(message.createdAt),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = when {
-                                    stickerOnly -> TextMuted
-                                    themed -> textColor.copy(alpha = 0.7f)
-                                    else -> Color.White.copy(alpha = 0.6f)
-                                },
-                            )
                         }
                     }
                 }

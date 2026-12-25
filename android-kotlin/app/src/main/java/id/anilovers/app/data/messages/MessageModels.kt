@@ -1,5 +1,6 @@
 package id.anilovers.app.data.messages
 
+import id.anilovers.app.data.customize.ChatThemePreferences
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -36,6 +37,7 @@ data class DmMessage(
     @SerialName("sticker_url") val stickerUrl: String? = null,
     val media: String? = null,
     @SerialName("created_at") val createdAt: Long = 0,
+    @SerialName("theme_preferences") val themePreferences: ChatThemePreferences? = null,
 )
 
 @Serializable

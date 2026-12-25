@@ -134,6 +134,10 @@ data class EquippedResponse(
     val data: EquippedData = EquippedData(),
 )
 
+/** Sender chat theme map on chat messages: {"chat": "<theme key>"}. */
+@Serializable
+data class ChatThemePreferences(val chat: String = "")
+
 @Serializable
 data class ThemePreference(
     val id: Int = 0,
