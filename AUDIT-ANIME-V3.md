@@ -2221,3 +2221,17 @@ Perubahan aplikasi Kotlin (`android-kotlin/`):
   (aniverse, nadia, rizki, sari, dll.) agar pratinjau lengkap.
 
 Build `:app:assembleDebug` dan `go test ./...` berhasil.
+
+### Pembaruan 25 Desember 2026: Overlay story interaktif penuh
+
+Audit aplikasi asli: `story_composer_page.dart`, `story_viewer_page.dart`,
+`story_interactive_editor.dart`, dan `story_responses_sheet.dart` memakai overlay
+poll, quiz, question, sticker, text, anime, mention, music, draw, post, story.
+Backend `story_overlays.go` sudah mendukung semua tipe dan interaksi.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+- `StoryViewerScreen.kt`: tata letak diubah agar lapisan overlay berada di atas
+  zona ketuk kiri/kanan, sehingga tombol poll/quiz/question dapat ditekan dan
+  overlay interaktif berfungsi penuh.
+
+Build `:app:assembleDebug` berhasil.

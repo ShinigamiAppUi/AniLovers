@@ -366,20 +366,9 @@ fun StoryViewerScreen(
                 val story = item.story
                 StoryBody(story)
 
-                // Overlays are placed by fractional x/y on the story canvas.
-                if (story.overlays.isNotEmpty()) {
-                    StoryOverlayLayer(
-                        overlays = story.overlays,
-                        modifier = Modifier.fillMaxSize(),
-                        answers = state.answers,
-                        summaries = state.summaries,
-                        owner = story.canDelete,
-                        onChoose = viewModel::choose,
-                        onAnswer = viewModel::answerText,
-                    )
-                }
-
                 // Tap zones: left half goes back, right half goes forward.
+                // Placed below the overlay layer so interactive overlays can
+                // receive their own taps.
                 Row(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
@@ -396,6 +385,19 @@ fun StoryViewerScreen(
                             .clickable {
                                 if (!viewModel.go(1)) onBack()
                             },
+                    )
+                }
+
+                // Overlays are placed on top of the tap zones.
+                if (story.overlays.isNotEmpty()) {
+                    StoryOverlayLayer(
+                        overlays = story.overlays,
+                        modifier = Modifier.fillMaxSize(),
+                        answers = state.answers,
+                        summaries = state.summaries,
+                        owner = story.canDelete,
+                        onChoose = viewModel::choose,
+                        onAnswer = viewModel::answerText,
                     )
                 }
 
