@@ -2562,3 +2562,70 @@ Yang belum: unggahan latar belakang memakai WorkManager biasa (bukan
 foreground service), sehingga Android dapat menundanya saat aplikasi di
 latar belakang; trim video tetap tidak ada; UI dan unggahan nyata belum dicoba
 di perangkat atau emulator.
+
+### Pembaruan 25 Desember 2026: Partikel tema chat, hemat gerak, dan perluasan pemakaian
+
+Audit aplikasi asli (`bubble_catalog_page.dart`, `global_chat_page.dart`):
+
+- Tiap tema punya `CustomPainter` sendiri. Deskripsi katalog yang dipakai:
+  `christmas` = pohon + ornamen + salju + bintang; `merdeka_17_agustus` = bendera
+  merah-putih berkibar + percikan emas; `eid_mubarak` = bulan sabit + lentera +
+  bintang; `rocket_launch` = roket naik + jejak + asap; `music_notes` = not
+  melayang; `fairy_lights` = lampu gantung berkelip; `sparkler` = percikan dari
+  tepi; `magic_spell` = rune mengorbit + berkas cahaya; `glitch` = scanline +
+  noise digital; `inferno` = lidah api + bara; `volcano` = bongkahan lava +
+  abu/asap; `bubbles` = gelembung naik dengan kilau; `confetti_cannon` = hujan
+  konfeti; `fireworks` = ledakan + jejak naik; `lightning_storm` = petir bercabang
+  + percikan; `comet_storm` = komet + bintang; `vortex` = partikel spiral + jejak;
+  `breathing_glow` = denyut cahaya lambat; `snow_blizzard` = salju tertiup angin.
+- `BubbleAnimGate`: animasi dijeda saat daftar digulir (`BubbleAnimGate.scrolling`
+  diset dari `ScrollNotification` di `global_chat_page.dart`).
+
+Perubahan backend `backend-go/`:
+
+- `routes_comments.go`, `routes_home.go`, `routes_timeline.go`, `routes_voice.go`:
+  penulis komentar episode, penulis postingan/komentar timeline, partisipan voice,
+  dan pesan obrolan voice membawa `theme_preferences: {"chat": "<kunci tema>"}`
+  dari `user_theme_preferences` (`type='chat'`).
+- `chat_theme_surfaces_test.go` (baru): `TestChatThemeOnCommentsTimelineAndVoice`
+  memeriksa tema `aurora_dream` terbawa di komentar episode, postingan/komentar
+  timeline, partisipan voice, dan pesan obrolan voice. `go test ./...` lulus.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `ui/components/ChatTheme.kt`:
+  - `ChatParticle` diperluas: `CHRISTMAS`, `GLITCH`, `FLAMES`, `VOLCANO`, `ROCKET`,
+    `BREATHING`, `MERDEKA`, `EID`, `MUSIC`, `FAIRY_LIGHTS`, `SPARKLER`, `MAGIC`,
+    dan pemetaan tema diperbaiki (mis. `glitch` bukan lagi hujan kode, `music_notes`
+    bukan percikan biasa, `merdeka`/`eid` punya efek sendiri).
+  - Painter baru untuk bendera Merdeka, lentera/bulan sabit Eid, pohon & ornamen
+    Natal, not musik, lampu gantung, percikan tepi, rune mengorbit, scanline glitch,
+    lidah api, letusan gunung, roket, dan denyut cahaya. Painter lama diperkaya
+    (salju tertiup angin, kilau gelembung, jejak komet, ekor vorteks, cabang petir,
+    konfeti pita, ledakan kembang api dengan lintasan naik).
+  - `ChatBubbleStyle` dibedakan untuk Merdeka, Eid, Music Notes, Rocket Launch,
+    Sparkler, Fairy Lights, Magic Spell, Glitch, Volcano/Inferno, Disco Glitter,
+    dan Breathing Glow.
+  - `ChatMotion`: mode hemat gerak. Mengikuti skala animasi sistem Android
+    (`ANIMATOR_DURATION_SCALE == 0`) dan sakelar "Hemat gerak" yang tersimpan di
+    SharedPreferences. Saat aktif, `ChatParticleOverlay` hanya menggambar satu
+    bingkai diam tanpa `InfiniteTransition`.
+  - `ChatParticleOverlay(key, modifier, paused)`: saat `paused` (daftar digulir)
+    juga menggambar bingkai diam, meniru `BubbleAnimGate.scrolling`.
+- `ThemePreferenceScreen`: sakelar "Hemat gerak" di atas katalog tema.
+- `PesanScreen` dan `PublicChatScreen`: meneruskan `listState.isScrollInProgress`
+  sebagai `paused` ke partikel.
+- `CommentBackgroundBox` (`Common.kt`): parameter `themeKey`; menambahkan gradien
+  tipis, border, dan partikel tema tanpa menghapus latar komentar pengguna.
+- Komentar episode (`EpisodeComments.kt`), komentar timeline (`TimelinePostScreen.kt`),
+  dan pratinjau gaya komentar (`CommentStyleScreen.kt`) memakai tema penulis.
+- `TimelineScreen.TimelinePostCard`: kartu postingan memakai gradien, border, dan
+  partikel tema penulis.
+- `VoiceRoomDetailScreen`: gelembung obrolan voice memakai tema pengirim dan
+  partikel yang dijeda saat daftar digulir.
+- Model `CommentAuthor`, `TimelineAuthor`, `VoiceParticipant`, dan `VoiceMessage`
+  membaca `theme_preferences.chat`.
+
+Build `:app:assembleDebug` berhasil. UI (bentuk partikel, warna, sakelar hemat
+gerak, jeda saat gulir, komentar/timeline/voice) belum dicoba di perangkat atau
+emulator.

@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.anilovers.app.AniLoversApp
+import id.anilovers.app.data.customize.ActiveChatTheme
 import id.anilovers.app.data.customize.customizeError
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.CircleIcon
@@ -159,6 +160,7 @@ fun CommentStyleScreen(onBack: () -> Unit) {
                             shape = 12.dp,
                             baseColor = Color.White.copy(alpha = 0.06f),
                             bgPadding = 10.dp,
+                            themeKey = ActiveChatTheme.key,
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
                                 Text(

@@ -202,7 +202,10 @@ data class VoiceMessage(
     val photo: String? = null,
     @SerialName("avatar_frame") val avatarFrame: String? = null,
     val uid: Int = 0,
-)
+    @SerialName("theme_preferences") val themePreferences: ChatThemePreferences? = null,
+) {
+    val chatTheme: String get() = themePreferences?.chat.orEmpty()
+}
 
 @Serializable
 data class VoiceChatData(

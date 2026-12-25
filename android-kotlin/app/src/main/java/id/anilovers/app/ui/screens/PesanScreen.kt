@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -374,6 +375,7 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
         factory = ChatViewModel.factory(app.graph, peerId),
     )
     val state = viewModel.state
+    val listState = rememberLazyListState()
     var draft by rememberSaveable { mutableStateOf("") }
     var showStickers by remember { mutableStateOf(false) }
     val myId = state.myUid
@@ -417,6 +419,7 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             else -> LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -460,7 +463,7 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                                 ),
                         ) {
                             if (themed) {
-                                ChatParticleOverlay(themeKey, Modifier.matchParentSize())
+                                ChatParticleOverlay(themeKey, Modifier.matchParentSize(), paused = listState.isScrollInProgress)
                             }
                             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
                                 if (sticker != null) {

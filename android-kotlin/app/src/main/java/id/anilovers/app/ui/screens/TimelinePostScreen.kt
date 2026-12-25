@@ -619,6 +619,7 @@ private fun CommentRow(
         shape = 16.dp,
         baseColor = Color.White.copy(alpha = 0.05f),
         padding = 10.dp,
+        themeKey = comment.author.chatTheme,
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
             Avatar(

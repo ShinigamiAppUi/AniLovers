@@ -83,12 +83,15 @@ import id.anilovers.app.AppGraph
 import id.anilovers.app.core.rtc.RtcSession
 import id.anilovers.app.core.rtc.RtcStatus
 import id.anilovers.app.data.coins.GiftItem
+import id.anilovers.app.data.customize.ActiveChatTheme
 import id.anilovers.app.data.discover.VoiceMessage
 import id.anilovers.app.data.voice.VoiceChannel
 import id.anilovers.app.data.voice.VoiceParticipant
 import id.anilovers.app.data.voice.VoiceParty
 import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.components.ChatParticleOverlay
 import id.anilovers.app.ui.components.RtcVideo
+import id.anilovers.app.ui.components.chatThemeStyle
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
@@ -700,6 +703,16 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Uni
                             }
                         }
                         items(state.messages, key = { it.id }) { message ->
+                            val mine = state.myUid != 0 && message.uid == state.myUid
+                            val themeKey = message.themePreferences?.chat?.takeIf { it.isNotBlank() }
+                                ?: if (mine) ActiveChatTheme.key else ""
+                            val style = chatThemeStyle(themeKey)
+                            val bubbleShape = RoundedCornerShape(
+                                topStart = 4.dp,
+                                topEnd = style?.radius ?: 12.dp,
+                                bottomStart = style?.radius ?: 12.dp,
+                                bottomEnd = style?.radius ?: 12.dp,
+                            )
                             Row(verticalAlignment = Alignment.Top) {
                                 Avatar(
                                     name = message.name.orEmpty().ifBlank { "?" },
@@ -708,19 +721,46 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Uni
                                     frameKey = message.avatarFrame,
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        text = message.name.orEmpty().ifBlank { "Tamu" },
-                                        color = Color(0xFF9B8CFF),
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .clip(bubbleShape)
+                                        .then(
+                                            if (style?.borderColor != null && style.borderWidth > 0.dp) {
+                                                Modifier.border(style.borderWidth, style.borderColor, bubbleShape)
+                                            } else Modifier,
+                                        )
+                                        .background(
+                                            if (style != null) {
+                                                if (style.colors.size > 1) {
+                                                    Brush.linearGradient(style.colors.map { it.copy(alpha = 0.86f) })
+                                                } else {
+                                                    SolidColor(style.colors.first().copy(alpha = 0.86f))
+                                                }
+                                            } else {
+                                                SolidColor(Color.White.copy(alpha = 0.05f))
+                                            },
+                                        ),
+                                ) {
+                                    ChatParticleOverlay(
+                                        themeKey,
+                                        Modifier.matchParentSize(),
+                                        paused = listState.isScrollInProgress,
                                     )
-                                    Text(
-                                        text = message.message,
-                                        color = TextPrimary,
-                                        fontSize = 11.5.sp,
-                                        lineHeight = 15.sp,
-                                    )
+                                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                        Text(
+                                            text = message.name.orEmpty().ifBlank { "Tamu" },
+                                            color = if (style != null) style.textColor.copy(alpha = 0.85f) else Color(0xFF9B8CFF),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text = message.message,
+                                            color = if (style != null) style.textColor else TextPrimary,
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 15.sp,
+                                        )
+                                    }
                                 }
                             }
                         }

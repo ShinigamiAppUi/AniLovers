@@ -260,6 +260,7 @@ fun PublicChatScreen(onBack: () -> Unit) {
                                 message = message,
                                 mine = mine,
                                 themeKey = themeKey,
+                                paused = listState.isScrollInProgress,
                             )
                         }
                     }
@@ -390,7 +391,7 @@ private fun GiveawayChatMessage(message: PublicChat) {
 }
 
 @Composable
-private fun ChatBubble(message: PublicChat, mine: Boolean, themeKey: String) {
+private fun ChatBubble(message: PublicChat, mine: Boolean, themeKey: String, paused: Boolean) {
     val style = chatThemeStyle(themeKey)
     val nameColor = remember(message.id) {
         val palette = listOf(
@@ -484,7 +485,7 @@ private fun ChatBubble(message: PublicChat, mine: Boolean, themeKey: String) {
                                     },
                                 ),
                         ) {
-                            ChatParticleOverlay(themeKey, Modifier.matchParentSize())
+                            ChatParticleOverlay(themeKey, Modifier.matchParentSize(), paused = paused)
                             Text(
                                 text = message.pesan.ifBlank { "(media)" },
                                 color = if (themed && style != null) style.textColor else TextPrimary,

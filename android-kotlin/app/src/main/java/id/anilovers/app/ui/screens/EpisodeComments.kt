@@ -375,6 +375,7 @@ private fun CommentItem(
             modifier = Modifier.weight(1f),
             shape = 12.dp,
             bgPadding = 10.dp,
+            themeKey = comment.author.chatTheme,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {

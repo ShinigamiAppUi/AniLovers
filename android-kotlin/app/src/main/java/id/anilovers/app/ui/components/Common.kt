@@ -224,11 +224,22 @@ fun CommentBackgroundBox(
     baseColor: Color = Color.Transparent,
     padding: Dp = 0.dp,
     bgPadding: Dp = 0.dp,
+    themeKey: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val full = absoluteUrl(bgUrl)
     val rounded = RoundedCornerShape(shape)
-    Box(modifier = modifier.clip(rounded).background(baseColor)) {
+    val style = chatThemeStyle(themeKey)
+    Box(
+        modifier = modifier
+            .clip(rounded)
+            .then(
+                if (style?.borderColor != null && style.borderWidth > 0.dp) {
+                    Modifier.border(style.borderWidth, style.borderColor, rounded)
+                } else Modifier,
+            )
+            .background(baseColor),
+    ) {
         if (full != null) {
             AsyncImage(
                 model = full,
@@ -241,6 +252,16 @@ fun CommentBackgroundBox(
                     .matchParentSize()
                     .background(Color.Black.copy(alpha = (bgShadow / 100f).coerceIn(0f, 0.9f))),
             )
+        }
+        if (style != null) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.linearGradient(style.colors.map { it.copy(alpha = 0.34f) }),
+                    ),
+            )
+            ChatParticleOverlay(themeKey, Modifier.matchParentSize())
         }
         val inner = Modifier
             .then(if (padding > 0.dp) Modifier.padding(padding) else Modifier)

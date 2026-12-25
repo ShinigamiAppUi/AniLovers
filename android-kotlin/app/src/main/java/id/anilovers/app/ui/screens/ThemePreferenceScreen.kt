@@ -22,6 +22,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +47,7 @@ import id.anilovers.app.data.customize.ActiveChatTheme
 import id.anilovers.app.data.customize.ThemePreference
 import id.anilovers.app.data.customize.ThemePurchase
 import id.anilovers.app.data.customize.customizeError
+import id.anilovers.app.ui.components.ChatMotion
 import id.anilovers.app.ui.components.ChatThemePreview
 import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.ErrorBox
@@ -62,7 +64,8 @@ private val ThemeCard = Color.White.copy(alpha = 0.055f)
 /** Chat bubble theme catalog: free, claimable, purchasable and active themes. */
 @Composable
 fun ThemePreferenceScreen(onBack: () -> Unit) {
-    val app = LocalContext.current.applicationContext as AniLoversApp
+    val context = LocalContext.current
+    val app = context.applicationContext as AniLoversApp
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -176,6 +179,30 @@ fun ThemePreferenceScreen(onBack: () -> Unit) {
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                item(key = "hemat-gerak") {
+                    val reduced = ChatMotion.isReduced(context)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(ThemeCard)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Hemat gerak", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(
+                                "Partikel tema tampil diam tanpa animasi. Ikut pengaturan animasi sistem saat dimatikan.",
+                                color = TextMuted,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Switch(
+                            checked = reduced,
+                            onCheckedChange = { ChatMotion.setUserReduced(context, it) },
+                        )
+                    }
+                }
                 message?.let { msg -> item { Text(msg, color = BrandPurple, fontSize = 12.sp) } }
                 if (visible.isEmpty()) {
                     item { Text("Tidak ada tema di filter ini", color = TextMuted, fontSize = 13.sp) }

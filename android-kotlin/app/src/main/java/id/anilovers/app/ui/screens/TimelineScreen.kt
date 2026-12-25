@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -96,6 +98,7 @@ import id.anilovers.app.data.timeline.TimelineMediaBody
 import id.anilovers.app.data.timeline.TimelinePoll
 import id.anilovers.app.data.timeline.TimelinePost
 import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.components.ChatParticleOverlay
 import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.CoverBox
 import id.anilovers.app.ui.components.EmptyState
@@ -108,6 +111,7 @@ import id.anilovers.app.ui.components.PillChip
 import id.anilovers.app.ui.components.StickerPickerDialog
 import id.anilovers.app.ui.components.StoryRow
 import id.anilovers.app.ui.components.absoluteUrl
+import id.anilovers.app.ui.components.chatThemeStyle
 import id.anilovers.app.ui.components.formatRelative
 import id.anilovers.app.ui.components.giveawayRupiah
 import id.anilovers.app.ui.theme.BrandPink
@@ -1635,14 +1639,31 @@ fun TimelinePostCard(
     onReport: (() -> Unit)? = null,
 ) {
     val liked = post.myReaction != null
-    Column(
+    val themeKey = post.author.chatTheme
+    val style = chatThemeStyle(themeKey)
+    val cardShape = RoundedCornerShape(20.dp)
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .then(if (onOpen != null) Modifier.clickable { onOpen() } else Modifier)
-            .padding(14.dp),
+            .clip(cardShape)
+            .then(
+                if (style?.borderColor != null && style.borderWidth > 0.dp) {
+                    Modifier.border(style.borderWidth, style.borderColor, cardShape)
+                } else Modifier,
+            )
+            .background(
+                if (style != null) {
+                    Brush.linearGradient(style.colors.map { it.copy(alpha = 0.42f) })
+                } else {
+                    Brush.linearGradient(listOf(Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.06f)))
+                },
+            )
+            .then(if (onOpen != null) Modifier.clickable { onOpen() } else Modifier),
     ) {
+        if (style != null) {
+            ChatParticleOverlay(themeKey, Modifier.matchParentSize())
+        }
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
                 modifier = Modifier
@@ -1790,6 +1811,7 @@ fun TimelinePostCard(
                 }
             }
         }
+    }
     }
 }
 

@@ -1,5 +1,6 @@
 package id.anilovers.app.data.comments
 
+import id.anilovers.app.data.customize.ChatThemePreferences
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -14,7 +15,10 @@ data class CommentAuthor(
     @SerialName("avatar_frame") val avatarFrame: String? = null,
     @SerialName("bg_komentar") val bgKomentar: String? = null,
     @SerialName("bg_shadow") val bgShadow: Int = 0,
-)
+    @SerialName("theme_preferences") val themePreferences: ChatThemePreferences? = null,
+) {
+    val chatTheme: String get() = themePreferences?.chat.orEmpty()
+}
 
 /**
  * One episode/series comment from GET komentar. The backend sends the V3

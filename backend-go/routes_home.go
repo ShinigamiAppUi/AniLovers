@@ -53,6 +53,14 @@ func registerHome(s *Server) {
 		return n
 	}
 
+	chatThemeOf := func(id any) Row {
+		row, ok := s.queryOne("SELECT theme_key FROM user_theme_preferences WHERE user_id=? AND type='chat'", toInt(id, 0))
+		key := ""
+		if ok {
+			key = toStr(row["theme_key"])
+		}
+		return Row{"chat": key}
+	}
 	author := func(id any) any {
 		if !truthy(id) {
 			return nil
@@ -63,6 +71,7 @@ func registerHome(s *Server) {
 				"uid": id, "name": "Pengguna", "photo": nil, "vip": false, "level": 1,
 				"rank": nil, "roles": []any{}, "avatar_frame": nil, "family": nil,
 				"bg_komentar": nil, "bg_shadow": 0,
+				"theme_preferences": Row{"chat": ""},
 			}
 		}
 		name := toStr(u["display_name"])
@@ -86,6 +95,7 @@ func registerHome(s *Server) {
 			"vip": truthy(u["vip"]), "level": level, "rank": levelingOf(u)["rank"],
 			"roles": roles, "avatar_frame": nullable(u["avatar_frame"]), "family": nil,
 			"bg_komentar": nullable(u["bg_komentar"]), "bg_shadow": toInt(u["bg_shadow"], 0),
+			"theme_preferences": chatThemeOf(u["id"]),
 		}
 	}
 
@@ -1579,8 +1589,8 @@ func registerHome(s *Server) {
 					"story_id": row["story_id"], "kind": row["kind"], "text": toStr(row["text"]),
 					"overlay_index": toInt(row["overlay_index"], -1), "choice": toInt(row["choice"], -1),
 					"correct": truthy(row["correct"]),
-					"mine": viewer != 0 && viewer == toInt(row["user_id"], 0),
-					"user": author(row["user_id"]), "created_at": msOf(row["created_at"]),
+					"mine":    viewer != 0 && viewer == toInt(row["user_id"], 0),
+					"user":    author(row["user_id"]), "created_at": msOf(row["created_at"]),
 				})
 			}
 			data := Row{"items": items, "total": len(items), "has_more": hasMore}

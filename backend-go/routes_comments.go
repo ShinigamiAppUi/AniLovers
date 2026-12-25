@@ -44,6 +44,16 @@ func commentPostType(targetType string) int {
 }
 
 func registerComments(s *Server) {
+	// Active chat theme of the author, so comments can reuse the sender's
+	// particle and bubble style (same contract as chat messages).
+	chatThemeOf := func(id any) Row {
+		row, ok := s.queryOne("SELECT theme_key FROM user_theme_preferences WHERE user_id=? AND type='chat'", toInt(id, 0))
+		key := ""
+		if ok {
+			key = toStr(row["theme_key"])
+		}
+		return Row{"chat": key}
+	}
 	author := func(id any) any {
 		if !truthy(id) {
 			return nil
@@ -54,6 +64,7 @@ func registerComments(s *Server) {
 				"uid": id, "name": "Pengguna", "photo": nil, "vip": false, "level": 1,
 				"rank": nil, "roles": []any{}, "avatar_frame": nil, "family": nil,
 				"bg_komentar": nil, "bg_shadow": 0,
+				"theme_preferences": Row{"chat": ""},
 			}
 		}
 		name := toStr(u["display_name"])
@@ -77,6 +88,7 @@ func registerComments(s *Server) {
 			"vip": truthy(u["vip"]), "level": level, "rank": levelingOf(u)["rank"],
 			"roles": roles, "avatar_frame": nullable(u["avatar_frame"]), "family": nil,
 			"bg_komentar": nullable(u["bg_komentar"]), "bg_shadow": toInt(u["bg_shadow"], 0),
+			"theme_preferences": chatThemeOf(u["id"]),
 		}
 	}
 	authorName := func(uid int) string {

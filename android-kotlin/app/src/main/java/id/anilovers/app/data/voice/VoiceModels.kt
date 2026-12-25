@@ -1,5 +1,6 @@
 package id.anilovers.app.data.voice
 
+import id.anilovers.app.data.customize.ChatThemePreferences
 import id.anilovers.app.data.discover.VoiceMedia
 import id.anilovers.app.data.discover.VoiceUser
 import kotlinx.serialization.SerialName
@@ -26,8 +27,10 @@ data class VoiceParticipant(
     val vip: Boolean = false,
     @SerialName("muted_until") val mutedUntil: String? = null,
     @SerialName("muted_reason") val mutedReason: String? = null,
+    @SerialName("theme_preferences") val themePreferences: ChatThemePreferences? = null,
 ) {
     val isSpeaker: Boolean get() = isHost || role == "speaker"
+    val chatTheme: String get() = themePreferences?.chat.orEmpty()
 }
 
 /** Synced nobar state stored on a voice room. */

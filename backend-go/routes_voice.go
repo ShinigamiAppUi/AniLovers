@@ -37,6 +37,14 @@ func registerVoice(s *Server) {
 		{"id": "werewolf", "slug": "werewolf", "name": "Werewolf", "description": "Serigala vs warga. Tebak, bela diri, bertahan hidup.", "players": "5-12 pemain", "min_players": 5, "max_players": 12, "enabled": true, "popular": false, "url": "https://voice.animeverse.id/games/werewolf/index.html", "page_url": "https://voice.animeverse.id/games/werewolf/index.html", "colors": []string{"#8B5CF6", "#4C1D95"}},
 	}
 
+	chatThemeOf := func(uid any) Row {
+		row, ok := s.queryOne("SELECT theme_key FROM user_theme_preferences WHERE user_id=? AND type='chat'", toInt(uid, 0))
+		key := ""
+		if ok {
+			key = toStr(row["theme_key"])
+		}
+		return Row{"chat": key}
+	}
 	userJSON := func(userID any) any {
 		u, found := s.queryOne("SELECT id,username,display_name,avatar_url,avatar_frame,vip FROM users WHERE id=?", userID)
 		if !found {
@@ -50,8 +58,9 @@ func registerVoice(s *Server) {
 			"id": u["id"], "uid": u["id"], "user_id": u["id"], "username": u["username"],
 			"name": name, "display_name": name,
 			"photo": nullable(u["avatar_url"]), "avatar": nullable(u["avatar_url"]),
-			"avatar_frame": nullable(u["avatar_frame"]),
-			"vip":          truthy(u["vip"]),
+			"avatar_frame":      nullable(u["avatar_frame"]),
+			"vip":               truthy(u["vip"]),
+			"theme_preferences": chatThemeOf(u["id"]),
 		}
 	}
 	members := func(roomID any) []Row {
@@ -80,6 +89,7 @@ func registerVoice(s *Server) {
 			"hand": toInt(m["hand"], 0) == 1, "handRaised": toInt(m["hand"], 0) == 1,
 			"muted_until": nullable(m["muted_until"]), "muted_reason": nullable(m["muted_reason"]),
 			"speaking": false, "level": leveling["level"], "vip": false, "rank": leveling["rank"],
+			"theme_preferences": chatThemeOf(m["user_id"]),
 		}
 	}
 	safeJSON := func(raw any) any {
@@ -141,8 +151,9 @@ func registerVoice(s *Server) {
 			"id": row["id"], "cid": row["id"], "message": row["message"], "text": row["message"],
 			"reply_to": nullable(row["reply_to"]), "reply": nullable(row["reply_to"]),
 			"user": u, "uid": row["user_id"], "name": nullable(u["name"]), "photo": nullable(u["photo"]),
-			"avatar_frame": nullable(u["avatar_frame"]),
-			"ts":           row["created_at"], "created_at": row["created_at"],
+			"avatar_frame":      nullable(u["avatar_frame"]),
+			"theme_preferences": chatThemeOf(row["user_id"]),
+			"ts":                row["created_at"], "created_at": row["created_at"],
 		}
 	}
 	pollJSON := func(row Row) Row {
@@ -255,7 +266,7 @@ func registerVoice(s *Server) {
 			"live": toInt(row["live"], 0) == 1, "scheduled": toInt(row["scheduled"], 0) == 1,
 			"starts_at": startsAt, "reminded": toInt(row["reminded"], 0) == 1,
 			"reminders_count": toInt(row["reminders_count"], 0),
-			"ended": truthy(row["ended_at"]), "ended_at": endedAt,
+			"ended":           truthy(row["ended_at"]), "ended_at": endedAt,
 			"pin": pin, "games": roomGames, "party": party, "music": nil,
 			"poll": latestPoll(row["id"]), "media": currentMedia(row["id"]),
 			"chat": Row{"messages": chatCount, "has_more": false},
@@ -506,7 +517,7 @@ func registerVoice(s *Server) {
 			"token":   "vt-" + toStr(room["id"]) + "-" + randHex(4),
 			"url":     "wss://" + env("VOICE_WS_HOST", "localhost") + "/voice/ws",
 			"room_id": room["id"], "room": roomName, "identity": identity, "expires_in": 600,
-			"media":   false,
+			"media": false,
 		}
 	}
 	roomAction("token", func(room Row, b Row, me int) Row {
@@ -674,10 +685,10 @@ func registerVoice(s *Server) {
 		}
 		return Row{
 			"episode_id": row["id"], "series_id": row["series_id"],
-			"series_title": toStr(row["series_title"]),
+			"series_title":  toStr(row["series_title"]),
 			"episode_label": "Episode " + toStr(row["number"]),
-			"episode_url": toStr(row["video_url"]),
-			"cover": toStr(row["cover_url"]),
+			"episode_url":   toStr(row["video_url"]),
+			"cover":         toStr(row["cover_url"]),
 		}
 	}
 	partyPayload := func(room Row, party Row) Row {
