@@ -1851,3 +1851,63 @@ level belum ditiru; form "Atur family" (ubah nama, marga, deskripsi, warna,
 emblem, mode gabung) dan bubarkan family belum ada di layar Kotlin; belum ada
 sakelar/pencarian anggota; tes Go belum dijalankan di lingkungan ini (tidak ada
 Go); UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 25 Desember 2026: Audit kesesuaian menyeluruh dan urutan prioritas
+
+Pemeriksaan ulang dijalankan langsung terhadap repo ini (bukan APK):
+
+- **Backend `backend-go/`**: 321 pendaftaran route (`s.Handle`) di 22 file route.
+  Dicocokkan dengan 110 string endpoint di `flutter-app/src/config/api_config.dart`:
+  **99 cocok**. Sisa 11 string adalah potongan path turunan (mis.
+  `media/current`, `media/show`, `stage/end`, `party/control`, `poll/vote`,
+  `poll/voters`) yang sudah tertutup route `voice/channels/{id}/...`, dan dua
+  endpoint PHP lama (`model/leaderboard.php`, `model/report/laporanOtomatis.php`)
+  yang tidak dipakai layar inti. `badges`, `ads/events`, `users/leveling/*`,
+  `couple/*`, `voice/bans`, `voice/games`, `webapps/*`, `utm` sudah ada.
+- **Aplikasi Kotlin `android-kotlin/`**: 132 file `.kt`, 54 file layar
+  (`ui/screens/`). Aplikasi asli `flutter-app/src/pages/` punya 68 file halaman
+  (62 kelas halaman). Fitur inti sudah ada: login, beranda, rekomendasi + jadwal
+  + nobar, tonton (MPV + AniSkip) + unduhan offline, timeline, story, koleksi,
+  profil, teman, DM, obrolan publik, notifikasi, VIP/QRIS, giveaway, koin,
+  moderasi, kustomisasi, family, voice room, panggilan.
+- **Belum diverifikasi**: build Gradle, `go test` (Go tidak ada di lingkungan
+  ini), dan UI di perangkat/emulator.
+
+**Kesimpulan: belum sama 100%.** Backend sudah setara untuk kontrak aplikasi.
+Kekurangan ada di aplikasi Kotlin (layar/fitur yang belum ada atau baru
+sebagian) dan di beberapa kemampuan platform.
+
+#### Urutan kekurangan dari prioritas tinggi ke rendah
+
+| # | Prioritas | Kekurangan | Bukti di repo | Yang perlu dibuat |
+|---|---|---|---|---|
+| 1 | **P0** | Audio/video panggilan dan voice room belum tersambung ke server media | `VoiceRoomDetailScreen.kt` menulis "Suara belum tersambung ke server audio"; backend hanya menyimpan state/room/token, tanpa SFU/WebRTC/signaling | Server signaling/SFU (atau WebRTC) + sambungkan mic/bicara/tonton bareng di `VoiceRoomScreen` dan `CallScreen` |
+| 2 | **P0** | Pemutar Tonton belum punya mode lanskap/fullscreen | `TontonScreen.kt` tidak memakai `requestedOrientation`/fullscreen; aplikasi asli punya `pages/series/landscape_player.dart` (20.651 baris) | Mode layar penuh + lanskap, kontrol putar, dan pilihan kualitas/subtitle di pemutar MPV |
+| 3 | **P0** | Login Google masih akun tamu dan Google Play Billing belum ada | `LoginScreen.kt`: "Login Google belum tersedia. Tombol ini membuat akun tamu sementara."; tidak ada dependensi Billing; `payment/iap/verify` ada di backend tetapi tidak dipanggil Kotlin | Google Sign-In asli dan Play Billing yang memanggil `payment/iap/verify`; QRIS tetap sebagai cadangan |
+| 4 | **P1** | Halaman Leaderboard Kontributor (event hadiah) belum ada | Aplikasi asli: `pages/other/leaderboard.dart` (`LeaderboardPage`, tab Harian/Bulanan, hadiah event, `LeaderboardService.eventReward`), widget `contributor_leaderboard_card.dart`; tidak ada layar Kotlin | Layar Leaderboard Kontributor; endpoint `model/leaderboard.php` dan `eventKontribusiReward.php` belum ada di backend Go |
+| 5 | **P1** | Halaman leveling baru sebagian | `pages/home/screen_support/5/leveling_page.dart` punya check-in harian, quest, riwayat EXP, daftar rank, aturan EXP, booster VIP. `LevelRankScreen.kt` (189 baris) hanya memuat level, rank, EXP | Lengkapi `LevelRankScreen` memakai route yang sudah ada: `users/leveling/{checkin,quests,quests/progress,ledger,exp,rank}` |
+| 6 | **P1** | Layar voice games, voice bans, daftar channel, dan party fullscreen belum ada | File asli: `voice_games.dart`, `voice_bans_page.dart`, `voice_channels_page.dart`, `voice_party_fullscreen_page.dart`; backend sudah punya `voice/games`, `voice/bans`, `voice/channels` | Buat layar atau bagian layar untuk game, daftar ban, kelola channel, dan mode party penuh |
+| 7 | **P1** | Family belum bisa diatur atau dibubarkan | `FamilyRepository.kt` belum punya `update`/`disband`; aplikasi asli punya form "Atur family" (nama, marga, deskripsi, warna, emblem, mode gabung) dan bubarkan | Tambah panggilan `PUT families/{id}` dan `POST families/{id}/disband` + UI pengaturan; skema warna/emblem/animasi level |
+| 8 | **P1** | Daftar film belum ada | `pages/movie_list_page.dart` ada di aplikasi asli; `AnimeListScreen.kt` dan `TontonHubScreen.kt` tidak punya filter film | Layar daftar film memakai `GET series/movie` |
+| 9 | **P1** | Katalog tema chat kurang banyak | Backend mengisi 10 tema (`routes_customize.go`), aplikasi asli punya puluhan kunci (sakura_storm, snow_blizzard, sparkle_storm, heart_pulse, fireworks, dll.) | Tambah tema dan partikel sesuai katalog asli |
+| 10 | **P2** | Overlay story belum interaktif penuh | Audit sebelumnya: ketuk overlay anime/post/story belum membuka halaman; mention belum mengirim notifikasi; musik overlay belum auto-play; ukuran/rotasi belum bisa diubah di composer; pemilik belum bisa melihat daftar jawaban pertanyaan | Sambungkan aksi ketuk + notifikasi mention + pemutar musik + kontrol ukuran/rotasi + layar jawaban |
+| 11 | **P2** | Push notification (FCM) belum ada di aplikasi Kotlin | Tidak ada dependensi Firebase/FCM di `android-kotlin`; hanya sakelar `push` di `SettingsScreen` dan field `fcm_token` di model panggilan | Tambah FCM untuk notifikasi, pesan, panggilan masuk, dan daftarkan token perangkat |
+| 12 | **P2** | UTM belum membaca Play Install Referrer | `SplashScreen` hanya mengirim `Build.BRAND/MODEL/SDK_INT`; `utm_source`/`referrer_raw` belum terisi; kartu debug UTM belum ada | Tambah library Play Install Referrer + parsing parameter UTM + kartu debug |
+| 13 | **P2** | Tema chat dan partikel masih versi sederhana | Audit sebelumnya: partikel buatan sendiri belum sama dengan `CustomPainter` asli (ornamen natal, lentera, dll.); belum ada mode hemat gerak; tema belum dipakai di komentar/timeline/voice | Samakan bentuk/animasi tiap tema, hormati pengaturan hemat gerak, perluas pemakaian tema |
+| 14 | **P2** | Timeline dan story belum punya sisa kecil | Audit sebelumnya: unggahan video belum bisa dilanjutkan setelah aplikasi ditutup; pratinjau video di composer hanya nama file; trim video tidak ada (asli juga tidak); editor belum bisa ubah media (asli juga tidak) | Lanjutkan unggahan setelah aplikasi dibuka lagi; pratinjau bingkai video |
+| 15 | **P3** | Perbedaan tampilan dan teks | Mode dropdown vs bottom sheet pada menu lagu profil; pemilih musik tanpa pencarian; tombol kelola highlight belum ada di kartu profil; label "Hapus (moderator)" belum dibedakan; skema warna/emblem family belum ditiru | Rapikan agar sama dengan tangkapan layar/aplikasi asli |
+| 16 | **P3** | Hal yang memang tidak perlu ditiru | `pages/debug_page.dart`; `flutter-app/src` sendiri pseudo-assembly tidak bisa di-build | Tidak dikerjakan |
+
+#### Catatan kontrak
+
+- Aplikasi Flutter asli memakai handshake terenkripsi (`X-Enc-Ver: 3`,
+  `X-Enc-Session`) dan base URL hardcoded `https://api.animeverse.id`. Backend Go
+  sudah menyediakan handshake (`crypto.go`), tetapi aplikasi Kotlin memakai JSON
+  biasa tanpa enkripsi. Ini tidak masalah untuk backend sendiri; hanya berbeda
+  dari protokol aplikasi asli.
+- Tidak ada APK/XAPK baru yang dibandingkan pada audit ini. Semua bukti berasal
+  dari `flutter-app/src` (pseudo-assembly), `backend-go/`, dan `android-kotlin/`.
+
+**Urutan kerja yang disarankan:** kerjakan P0 (1–3) dulu agar panggilan/voice,
+pemutar, dan login/pembayaran setara; lalu P1 (4–9) untuk halaman yang belum
+ada; setelah itu P2 dan P3.
