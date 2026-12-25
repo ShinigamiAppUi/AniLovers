@@ -1,7 +1,16 @@
 package id.anilovers.app.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,8 +32,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,12 +57,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -58,6 +78,7 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -157,53 +178,97 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
         app.graph.downloadQueue.load()
     }
 
+    var fullscreen by rememberSaveable(seriesId) { mutableStateOf(false) }
+    val activity = LocalContext.current.findActivity()
+    BackHandler(enabled = fullscreen) { fullscreen = false }
+
+    // Landscape + immersive bars while fullscreen; restore when leaving.
+    LaunchedEffect(fullscreen) {
+        val act = activity ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(act.window, act.window.decorView)
+        if (fullscreen) {
+            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            // The rotation can re-show the bars; hide again once it settles.
+            delay(250)
+            if (fullscreen) controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            activity?.let {
+                WindowCompat.getInsetsController(it.window, it.window.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
+        if (!fullscreen) {
+            Row(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .clickable { onBack() },
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Kembali",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable { onBack() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Kembali",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = state.series?.title ?: "Tonton",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = state.series?.title ?: "Tonton",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
 
-        PlayerArea(episode = state.selected, seriesTitle = state.series?.title)
+        PlayerArea(
+            episode = state.selected,
+            seriesTitle = state.series?.title,
+            fullscreen = fullscreen,
+            onToggleFullscreen = { fullscreen = !fullscreen },
+            modifier = if (fullscreen) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            },
+        )
 
-        var tab by rememberSaveable(seriesId) { mutableStateOf("episode") }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TontonTab("Episode", tab == "episode") { tab = "episode" }
-            TontonTab("Komentar", tab == "komentar") { tab = "komentar" }
-        }
+        if (!fullscreen) {
+            var tab by rememberSaveable(seriesId) { mutableStateOf("episode") }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TontonTab("Episode", tab == "episode") { tab = "episode" }
+                TontonTab("Komentar", tab == "komentar") { tab = "komentar" }
+            }
 
-        when {
+            when {
             state.loading -> Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -269,6 +334,7 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
                     )
                 }
             }
+            }
         }
     }
 }
@@ -292,17 +358,20 @@ private fun TontonTab(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PlayerArea(episode: EpisodeItem?, seriesTitle: String?) {
+private fun PlayerArea(
+    episode: EpisodeItem?,
+    seriesTitle: String?,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val downloaded = episode?.let { app.graph.offlineStore.get(it.id) }
     val url = downloaded?.localPath?.takeIf { it.isNotBlank() }
         ?: episode?.videoUrl?.takeIf { it.isNotBlank() }
     val referer = if (downloaded != null) null else episode?.referer
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .background(Color.Black),
+        modifier = modifier.background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         if (url == null) {
@@ -317,6 +386,9 @@ private fun PlayerArea(episode: EpisodeItem?, seriesTitle: String?) {
                 referer = referer,
                 seriesTitle = seriesTitle,
                 episodeNumber = episode?.number ?: 0,
+                resolutions = if (downloaded != null) emptyMap() else episode?.resolutions.orEmpty(),
+                fullscreen = fullscreen,
+                onToggleFullscreen = onToggleFullscreen,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -347,16 +419,45 @@ internal fun VideoPlayer(
     referer: String?,
     seriesTitle: String?,
     episodeNumber: Int,
+    resolutions: Map<String, String> = emptyMap(),
+    fullscreen: Boolean = false,
+    onToggleFullscreen: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val prefs = remember {
+        context.applicationContext.getSharedPreferences("player_prefs", Context.MODE_PRIVATE)
+    }
     val mpv = remember { MPV(context, context.filesDir.path, context.cacheDir.path) }
     var surface by remember { mutableStateOf<Surface?>(null) }
     var initialized by remember { mutableStateOf(false) }
     var timePos by remember { mutableStateOf<Double?>(null) }
     var duration by remember { mutableStateOf<Double?>(null) }
     var skipIntro by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var selectedResolution by rememberSaveable {
+        mutableStateOf(prefs.getString("player_resolution_v1", "").orEmpty())
+    }
+    var renderQuality by rememberSaveable {
+        mutableStateOf(prefs.getString("player_render_quality_v1", "auto") ?: "auto")
+    }
+    var speed by rememberSaveable { mutableStateOf(prefs.getFloat("player_speed_v1", 1f)) }
+    var paused by remember { mutableStateOf(false) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var panelOpen by remember { mutableStateOf(false) }
+    var loadedUrl by remember { mutableStateOf<String?>(null) }
+
+    val resolutionOptions = remember(resolutions) {
+        resolutions.entries.filter { it.value.isNotBlank() }.sortedByDescending { it.key }
+    }
+    val activeUrl = resolutions[selectedResolution]?.takeIf { it.isNotBlank() } ?: url
+
+    // Drop a saved resolution when it is not offered by this stream.
+    LaunchedEffect(url, resolutions) {
+        if (selectedResolution.isNotEmpty() && selectedResolution !in resolutions) {
+            selectedResolution = ""
+        }
+    }
 
     // Initialize MPV once.
     DisposableEffect(mpv) {
@@ -396,8 +497,20 @@ internal fun VideoPlayer(
         }
     }
 
-    // Attach surface and load the stream.
-    LaunchedEffect(initialized, surface, url) {
+    // Apply playback speed.
+    LaunchedEffect(initialized, speed) {
+        if (!initialized) return@LaunchedEffect
+        runCatching { mpv.setPropertyDouble("speed", speed.toDouble()) }
+    }
+
+    // Apply video render quality.
+    LaunchedEffect(initialized, renderQuality) {
+        if (!initialized) return@LaunchedEffect
+        applyRenderQuality(mpv, renderQuality)
+    }
+
+    // Attach surface and load the stream. A quality change keeps the position.
+    LaunchedEffect(initialized, surface, activeUrl) {
         if (!initialized || surface == null) return@LaunchedEffect
         runCatching { mpv.attachSurface(surface!!) }
         runCatching { mpv.setOptionString("force-window", "yes") }
@@ -405,7 +518,16 @@ internal fun VideoPlayer(
             runCatching { mpv.setPropertyString("referrer", referer) }
             runCatching { mpv.setPropertyString("http-header-fields", "Referer: $referer") }
         }
-        runCatching { mpv.command("loadfile", url) }
+        val previous = loadedUrl
+        val resumeAt = if (previous != null && previous != activeUrl) timePos else null
+        runCatching {
+            mpv.setPropertyString(
+                "start",
+                if (resumeAt != null && resumeAt > 1.0) resumeAt.toString() else "none",
+            )
+        }
+        runCatching { mpv.command("loadfile", activeUrl) }
+        loadedUrl = activeUrl
     }
 
     // Fetch AniSkip skip intervals once we know the duration.
@@ -416,6 +538,14 @@ internal fun VideoPlayer(
             fetchSkipIntro(seriesTitle, episodeNumber, d)
         }
         skipIntro = interval
+    }
+
+    // Auto-hide the controls while playing.
+    LaunchedEffect(controlsVisible, panelOpen, paused) {
+        if (controlsVisible && !panelOpen && !paused) {
+            delay(4000)
+            controlsVisible = false
+        }
     }
 
     Box(modifier = modifier) {
@@ -450,6 +580,21 @@ internal fun VideoPlayer(
             },
         )
 
+        // Tap the video to show or hide the controls.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(panelOpen) {
+                    detectTapGestures(onTap = {
+                        if (panelOpen) {
+                            panelOpen = false
+                        } else {
+                            controlsVisible = !controlsVisible
+                        }
+                    })
+                },
+        )
+
         val isLoading = timePos == null || (timePos == 0.0 && (duration == null || duration == 0.0))
         if (isLoading) {
             Box(
@@ -460,13 +605,137 @@ internal fun VideoPlayer(
             }
         }
 
+        if (controlsVisible) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp),
+            ) {
+                PlayerChip(
+                    icon = if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                    contentDescription = if (fullscreen) "Keluar layar penuh" else "Layar penuh",
+                ) {
+                    onToggleFullscreen()
+                    controlsVisible = true
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlayerChip(
+                    icon = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                    contentDescription = if (paused) "Putar" else "Jeda",
+                ) {
+                    paused = !paused
+                    runCatching { mpv.command("cycle", "pause") }
+                }
+                PlayerChip(
+                    icon = Icons.Filled.Tune,
+                    label = if (selectedResolution.isBlank()) "Otomatis" else selectedResolution,
+                    contentDescription = "Kualitas",
+                ) {
+                    panelOpen = !panelOpen
+                }
+                PlayerChip(
+                    icon = Icons.Filled.Speed,
+                    label = speedLabel(speed),
+                    contentDescription = "Kecepatan putar",
+                ) {
+                    panelOpen = !panelOpen
+                }
+            }
+
+            if (panelOpen) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 10.dp, end = 10.dp, bottom = 56.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black.copy(alpha = 0.85f))
+                        .heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (resolutionOptions.isNotEmpty()) {
+                        PanelSection("Resolusi") {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                PanelOption(
+                                    label = "Otomatis",
+                                    selected = selectedResolution.isBlank(),
+                                ) {
+                                    selectedResolution = ""
+                                    prefs.edit().putString("player_resolution_v1", "").apply()
+                                }
+                                resolutionOptions.forEach { (label, _) ->
+                                    PanelOption(
+                                        label = label,
+                                        selected = selectedResolution == label,
+                                    ) {
+                                        selectedResolution = label
+                                        prefs.edit().putString("player_resolution_v1", label).apply()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    PanelSection("Kualitas gambar") {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val qualities = listOf(
+                                "auto" to "Otomatis",
+                                "high" to "Tinggi",
+                                "medium" to "Sedang",
+                                "low" to "Rendah",
+                            )
+                            qualities.forEach { (key, label) ->
+                                PanelOption(label = label, selected = renderQuality == key) {
+                                    renderQuality = key
+                                    prefs.edit().putString("player_render_quality_v1", key).apply()
+                                }
+                            }
+                        }
+                    }
+                    PanelSection("Kecepatan putar") {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+                            speeds.forEach { value ->
+                                PanelOption(label = speedLabel(value), selected = speed == value) {
+                                    speed = value
+                                    prefs.edit().putFloat("player_speed_v1", value).apply()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         val interval = skipIntro
         val pos = timePos
         if (interval != null && pos != null && pos in interval.first..interval.second) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(12.dp),
+                    .padding(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 12.dp,
+                        bottom = if (controlsVisible) 52.dp else 12.dp,
+                    ),
             ) {
                 Box(
                     modifier = Modifier
@@ -489,6 +758,93 @@ internal fun VideoPlayer(
             }
         }
     }
+}
+
+@Composable
+private fun PlayerChip(
+    icon: ImageVector,
+    contentDescription: String,
+    label: String? = null,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = 0.55f))
+            .clickable { onClick() }
+            .padding(horizontal = if (label == null) 8.dp else 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp),
+        )
+        if (label != null) {
+            Text(
+                text = label,
+                color = Color.White,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PanelSection(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            text = title,
+            color = Color.White.copy(alpha = 0.65f),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        content()
+    }
+}
+
+@Composable
+private fun PanelOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) BrandPurple else Color.White.copy(alpha = 0.12f))
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 11.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
+}
+
+private fun speedLabel(speed: Float): String {
+    val text = if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()
+    return "${text}x"
+}
+
+private fun applyRenderQuality(mpv: MPV, quality: String) {
+    val (scale, dscale, cscale) = when (quality) {
+        "high" -> Triple("ewa_lanczossharp", "mitchell", "lanczos")
+        "low" -> Triple("bilinear", "bilinear", "bilinear")
+        "medium" -> Triple("lanczos", "bilinear", "bicubic")
+        else -> Triple("lanczos", "mitchell", "bicubic")
+    }
+    runCatching { mpv.setPropertyString("scale", scale) }
+    runCatching { mpv.setPropertyString("dscale", dscale) }
+    runCatching { mpv.setPropertyString("cscale", cscale) }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** Fetches an intro interval from AniSkip, using Jikan to resolve the MAL id. */

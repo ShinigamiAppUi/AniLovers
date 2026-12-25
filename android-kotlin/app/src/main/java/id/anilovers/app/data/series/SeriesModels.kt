@@ -35,6 +35,8 @@ data class EpisodeItem(
     @SerialName("video_url") val videoUrl: String? = null,
     /** Sent as the Referer header; some stream hosts require it. */
     val referer: String? = null,
+    /** Optional stream variants: label (for example "720p") to URL. */
+    val resolutions: Map<String, String>? = null,
 )
 
 @Serializable
