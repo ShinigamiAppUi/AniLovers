@@ -17,6 +17,7 @@ import id.anilovers.app.data.giveaways.GiveawayRepository
 import id.anilovers.app.data.profile.ProfileExtrasRepository
 import id.anilovers.app.data.profile.PublicProfileRepository
 import id.anilovers.app.data.history.HistoryRepository
+import id.anilovers.app.data.leveling.LevelingRepository
 import id.anilovers.app.data.home.HomeRepository
 import id.anilovers.app.data.messages.MessageRepository
 import id.anilovers.app.data.moderation.ModerationRepository
@@ -55,6 +56,7 @@ class AppGraph(context: Context) {
     val homeRepository = HomeRepository(api, tokenStore)
     val messageRepository = MessageRepository(api, tokenStore)
     val recapRepository = RecapRepository(api, tokenStore)
+    val levelingRepository = LevelingRepository(api, tokenStore)
     val supportRepository = SupportRepository(api, tokenStore)
     val familyRepository = FamilyRepository(api, tokenStore)
     val friendsRepository = FriendsRepository(api, tokenStore)

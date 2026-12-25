@@ -1973,3 +1973,73 @@ Perubahan aplikasi Kotlin (`android-kotlin/`):
     gabung.
 
 Build `:app:assembleDebug` berhasil. UI belum dicoba di perangkat atau emulator.
+
+## Pembaruan 25 Desember 2026: Halaman Leveling V3 (check-in, misi, riwayat EXP, rank, booster)
+
+Halaman leveling di aplikasi asli (`pages/home/screen_support/5/leveling_page.dart`,
+`services/leveling_service.dart`, `widgets/leveling/checkin_dialog.dart`,
+`widgets/leveling/rank_badge.dart`) memakai kontrak berikut:
+
+- `GET users/leveling/profile`: `level`, `total_exp`, `exp_to_next`,
+  `exp_multiplier`, `level_name`, `rank_label`, `leaderboard_rank`, `vip`,
+  `ranks[]`, `levels[]`, `rules[]`, `checkin_streak`.
+- `GET users/leveling/rank`: `rank`, `rank_label`, `is_viewer`, `profile`,
+  `user`, `uid`, `level`, `total_exp`, `leaderboard_rank`, plus tangga rank.
+- `GET users/leveling/quests/progress`: `data.quests[]` (`id`, `title`,
+  `description`, `progress`, `target`, `progress_percent`, `reward_exp`,
+  `can_claim`, `claimed`, `period`, `status`).
+- `POST users/leveling/quests/{id}/claim` (body `{}`).
+- `GET users/leveling/checkin` (`enabled`, `claimed_today`, `streak`) dan
+  `POST users/leveling/checkin` (`device_id`; hasil `applied`,
+  `already_claimed`, `streak`, `reward_base`, `exp_multiplier`, `delta`,
+  `bonus_vip_days`, `vip_days`, `vip_blocked`, `vip_expired`, level/EXP baru;
+  hari ke-7 streak dapat VIP 1 hari; perangkat yang sudah memberi VIP check-in
+  ke akun lain dalam 7 hari diblokir; reset 00:00 WIB).
+- `POST users/leveling/exp` (`usecase`, `ref_id`): `applied`, `reason`,
+  `retry_in`, `limit`, `delta`, `base_delta`, `multiplier`, `level_before`,
+  `level_after`, `current_exp`. Usecase yang dilaporkan aplikasi asli antara
+  lain `watch_episode`, `episode_comment`, `komentar`, `like`, `like_episode`,
+  `public_chat`, `voice`, `share`, `profile`, `komentar_liked`, `voice_talk`,
+  `timeline_post_liked`, `timeline_post_commented`, `giveaway_vip_day`.
+- `GET users/leveling/ledger?page=&limit=`: `data.items[]` (`action_key`,
+  `event_type`, `delta`, `meta{multiplier,base_delta,level_before,level_after}`,
+  `created_at`) dan `meta.total_pages`.
+- `GET users/leveling/leaderboard?period=&page=&limit=`: `data` berupa list
+  (`position`, `uid`, `name`, `photo`, `level`, `total_exp`, `rank`,
+  `is_viewer`).
+- Urutan rank: `F, E, D, C, B, A, S, SS, SSS, SSR, LEGEND, MYTHIC`.
+
+Backend `backend-go/` sebelumnya hanya stub untuk sebagian besar route. Perubahan:
+
+| Route / tabel | Perubahan |
+|---|---|
+| Tabel `level_events`, `quest_progress`, `checkins` | Tabel baru di `schema.sql` (index user/waktu dan device/hari). |
+| `GET users/leveling/profile` | Profil lengkap: total EXP, EXP ke level berikutnya, nama level, rank label, peringkat, booster VIP (`exp_multiplier` 1 / 1.25 / 1.5 / 2 untuk VIP 0/I/II/III), 12 rank, 100 level, katalog aturan EXP dengan `used_today`/`limit_reached`/`reset_in`, streak check-in. |
+| `GET users/leveling/rank` | Data rank lengkap: profil, user, rank saat ini, rank berikutnya, sisa EXP ke rank berikutnya. |
+| `GET users/leveling/quests/progress` (baru), `GET/POST users/leveling/quests`, `POST users/leveling/quests/progress` | 9 misi (5 harian, 4 mingguan) dihitung dari `level_events` per periode WIB; progress, persen, reward, `can_claim`, `claimed`, `status`. |
+| `POST users/leveling/quests/{id}/claim` | Klaim sekali per periode; `409` bila belum selesai/sudah diklaim; EXP masuk ledger dan profil. |
+| `GET users/leveling/checkin`, `POST users/leveling/checkin` | Status check-in WIB dan klaim harian: streak berlanjut, reset bila bolong, hadiah 50 EXP × multiplier VIP, hari ke-7 memberi VIP 1 hari dengan penjaga perangkat 7 hari. |
+| `POST users/leveling/exp` | Terapkan EXP per usecase dengan batas harian, cooldown, dan batas per target (`ref_id`), multiplier VIP; kembalikan `applied`/`reason`/`retry_in`/`limit`. |
+| `GET users/leveling/exp` | Ringkasan exp/level/rank/booster (kompatibel). |
+| `GET users/leveling/ledger` | Halaman riwayat EXP dengan `items` dan `meta.total_pages`. |
+| `GET users/leveling/leaderboard` | Dukungan `period=all|week|month`, `page`, `limit`; periode mingguan/bulanan menjumlahkan EXP dari ledger; `is_viewer` mengikuti token bila ada. |
+
+Tes baru `leveling_test.go` (semua lulus): `TestLevelingProfileRankAndLeaderboard`,
+`TestLevelingExpQuestsAndLedger` (batas harian, dedupe per target, misi, klaim,
+ledger, booster VIP), `TestLevelingCheckinStreakVipAndDeviceBlock` (streak,
+klaim ganda, hari ke-7 VIP, blokir perangkat). Tes validasi lama juga lulus.
+
+Aplikasi Kotlin `android-kotlin/`:
+
+- `data/leveling/LevelingModels.kt` + `LevelingRepository.kt`: profil, status/klaim
+  check-in, misi/progress/klaim, ledger berhalaman, leaderboard per periode,
+  dan `applyExp`; terdaftar sebagai `levelingRepository` di `AniLoversApp.kt`.
+- `ui/screens/LevelRankScreen.kt`: kartu profil (rank, level, nama level,
+  peringkat, progress EXP), kartu Absen Harian 7 hari dengan tombol klaim,
+  kartu Booster EXP (VIP dan multiplier, tombol ke layar VIP), daftar misi
+  harian/mingguan dengan progress dan tombol Klaim, tangga rank dengan rank
+  aktif dan sisa EXP, papan peringkat (Semua/Minggu/Bulan, muat lagi), serta
+  riwayat EXP berhalaman dengan label event.
+- `MainShell.kt`: route `level` meneruskan `onOpenVip = { route = "vip" }`.
+
+Build `:app:assembleDebug` berhasil. UI belum dicoba di perangkat atau emulator.

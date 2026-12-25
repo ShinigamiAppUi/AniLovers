@@ -350,54 +350,6 @@ func registerCore(s *Server) {
 		}
 		s.ok(w, Row{"data": Row{"permissions": permissions, "roles": roles}})
 	}))
-	s.Handle("GET /users/leveling/profile", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": levelingFor(currentUser(r).ID)})
-	}))
-	s.Handle("GET /users/leveling/quests", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": []Row{}})
-	}))
-	s.Handle("POST /users/leveling/quests/progress", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{})
-	}))
-	s.Handle("GET /users/leveling/exp", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": Row{"exp": levelingFor(currentUser(r).ID)["exp"]}})
-	}))
-
-	s.Handle("GET /users/leveling/leaderboard", func(w http.ResponseWriter, r *http.Request) {
-		limit := toInt(r.URL.Query().Get("limit"), 10)
-		if limit <= 0 {
-			limit = 10
-		}
-		if limit > 50 {
-			limit = 50
-		}
-		rows, _ := s.query(
-			"SELECT id, username, display_name, avatar_url, level, exp, rank FROM users ORDER BY exp DESC, level DESC, id ASC LIMIT ?", limit)
-		data := []Row{}
-		for i, u := range rows {
-			name := toStr(u["display_name"])
-			if name == "" {
-				name = toStr(u["username"])
-			}
-			level := toInt(u["level"], 1)
-			if level < 1 {
-				level = 1
-			}
-			exp := toInt(u["exp"], 0)
-			data = append(data, Row{
-				"position":  i + 1,
-				"uid":       u["id"],
-				"name":      name,
-				"photo":     nullable(u["avatar_url"]),
-				"level":     level,
-				"exp":       exp,
-				"total_exp": exp,
-				"rank":      levelingOf(u)["rank"],
-			})
-		}
-		s.ok(w, Row{"data": data, "items": data})
-	})
-
 	// Genre list for the home screen. Genres are stored comma separated on series.
 	s.Handle("GET /genres", func(w http.ResponseWriter, r *http.Request) {
 		rows, _ := s.query("SELECT genres FROM series WHERE genres IS NOT NULL AND genres != ''")
@@ -456,17 +408,6 @@ func registerCore(s *Server) {
 		}
 		s.ok(w, Row{"data": data})
 	})
-
-	s.Handle("GET /users/leveling/checkin", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": Row{"checked": true}})
-	}))
-	s.Handle("GET /users/leveling/rank", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		info := levelingFor(currentUser(r).ID)
-		s.ok(w, Row{"data": Row{"rank": info["rank"], "level": info["level"]}})
-	}))
-	s.Handle("GET /users/leveling/ledger", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{"data": []Row{}})
-	}))
 
 	// Rekap Aktivitas: watch history, genre and activity counts for one period.
 	s.Handle("GET /users/recap", s.authed(func(w http.ResponseWriter, r *http.Request) {
@@ -738,6 +679,9 @@ func registerCore(s *Server) {
 		}
 		s.ok(w, Row{"data": data, "items": data})
 	})
+
+	// Leveling: profile, check-in, quests, EXP ledger, rank and leaderboard.
+	registerLevelingHandlers(s)
 }
 
 // ---- shared helpers ----

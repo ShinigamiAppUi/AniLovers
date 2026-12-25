@@ -302,7 +302,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 return@GradientBackground
             }
             "level" -> {
-                LevelRankScreen(onBack = { route = "" })
+                LevelRankScreen(
+                    onBack = { route = "" },
+                    onOpenVip = { route = "vip" },
+                )
                 return@GradientBackground
             }
             "notifikasi" -> {

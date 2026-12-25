@@ -992,3 +992,42 @@ CREATE TABLE voice_gifts (
   earnings INTEGER NOT NULL DEFAULT 0,
   created_at TEXT
 );
+CREATE TABLE level_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  action_key TEXT NOT NULL,
+  event_type TEXT,
+  delta INTEGER NOT NULL DEFAULT 0,
+  base_delta INTEGER NOT NULL DEFAULT 0,
+  multiplier REAL NOT NULL DEFAULT 1,
+  level_before INTEGER DEFAULT 1,
+  level_after INTEGER DEFAULT 1,
+  ref_id TEXT,
+  meta_json TEXT,
+  created_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_level_events_user_time ON level_events(user_id, created_at);
+CREATE TABLE quest_progress (
+  user_id INTEGER NOT NULL,
+  quest_key TEXT NOT NULL,
+  period_key TEXT NOT NULL,
+  progress INTEGER NOT NULL DEFAULT 0,
+  claimed INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, quest_key, period_key)
+);
+CREATE TABLE checkins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  streak INTEGER NOT NULL DEFAULT 1,
+  reward_base INTEGER NOT NULL DEFAULT 50,
+  exp_multiplier REAL NOT NULL DEFAULT 1,
+  delta INTEGER NOT NULL DEFAULT 0,
+  vip_days INTEGER NOT NULL DEFAULT 0,
+  vip_blocked INTEGER NOT NULL DEFAULT 0,
+  device_id TEXT,
+  created_at INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (user_id, day)
+);
+CREATE INDEX idx_checkins_device ON checkins(device_id, day);
