@@ -841,7 +841,7 @@ private fun applyRenderQuality(mpv: MPV, quality: String) {
     runCatching { mpv.setPropertyString("cscale", cscale) }
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null

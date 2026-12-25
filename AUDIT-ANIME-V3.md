@@ -2320,3 +2320,33 @@ Perubahan:
   panggilan mengirim push `call_ringing` prioritas tinggi. `go test ./...` lulus.
 - Verifikasi Android: `./gradlew :app:assembleDebug` berhasil. Pengiriman nyata
   ke HP belum diuji karena service account Firebase belum diisi di lingkungan ini.
+
+## Pembaruan: Pemutar offline mode lanskap/layar penuh
+
+Audit aplikasi asli (`flutter-app/src/pages/downloads/offline_player_page.dart`
+dan `pages/series/landscape_player.dart`):
+
+- Pemutar offline asli punya aksi `_openLandscape` yang membuka
+  `LandscapeVideoPlayer` dengan `LandscapeOfflineSource` dan `LandscapeOfflineInfo`
+  (judul, episode, posisi, label resolusi).
+- `LandscapeVideoPlayer` memanggil `SystemChrome.setEnabledSystemUIMode`
+  (bilah sistem disembunyikan) dan `SystemChrome.setPreferredOrientations`
+  dengan dua orientasi lanskap, lalu menampilkan overlay kontrol, kecepatan,
+  dan tutorial.
+
+Perubahan Android (`android-kotlin/`):
+
+- `OfflinePlayerScreen.kt`: menambah status `fullscreen` yang disimpan per file.
+  Saat aktif, layar meminta orientasi `SENSOR_LANDSCAPE`, menyembunyikan bilah
+  sistem (imersif), menyembunyikan header dan teks bawah, serta memutar video
+  memenuhi layar. Tombol Back keluar dari layar penuh. Saat keluar atau layar
+  ditutup, orientasi dan bilah sistem dikembalikan seperti semula.
+- `VideoPlayer` yang sudah ada dipakai ulang dengan `fullscreen` dan
+  `onToggleFullscreen`, jadi tombol layar penuh, jeda, kecepatan, dan kontrol
+  lain ikut tersedia untuk file lokal.
+- `TontonScreen.kt`: helper `findActivity` diubah menjadi `internal` agar
+  dipakai bersama layar offline.
+- Backend tidak perlu diubah karena pemutar offline memutar file lokal.
+
+Verifikasi: `./gradlew :app:assembleDebug` berhasil. Belum diuji di perangkat
+(kontrol rotasi dan bilah sistem belum dilihat langsung).

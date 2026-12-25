@@ -67,7 +67,9 @@ dengan `op=del`, dan "Hapus semua" memanggil `DELETE users/search-history`.
 Menu **Download** di Profil membuka tab Koleksi dengan filter Download.
 Episode diunduh dari layar tonton, masuk antrian, lalu bisa diputar lewat
 `OfflinePlayerScreen` tanpa internet. File tersimpan di folder aplikasi
-lewat `OfflineStore`.
+lewat `OfflineStore`. Pemutar offline punya mode layar penuh: tombol layar penuh
+(tap video dulu) memutar video dalam lanskap dengan bilah sistem disembunyikan,
+Back atau tombol keluar mengembalikan ke mode potret.
 
 ## Pembayaran QRIS
 
