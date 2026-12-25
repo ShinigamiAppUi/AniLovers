@@ -43,6 +43,11 @@ data class AuthResponse(
 )
 
 @Serializable
+data class GoogleLoginRequest(
+    @SerialName("id_token") val idToken: String,
+)
+
+@Serializable
 data class RefreshRequest(
     @SerialName("refresh_token") val refreshToken: String,
 )

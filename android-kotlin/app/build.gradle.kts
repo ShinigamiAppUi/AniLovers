@@ -28,6 +28,12 @@ android {
         val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?)
             ?: "http://10.0.2.2:3002/api/v1/"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+
+        // Web client ID of the Google OAuth client (Google Cloud Console).
+        // Build with -PgoogleServerClientId=<id>.client.apps.googleusercontent.com
+        val googleServerClientId = (project.findProperty("googleServerClientId") as String?)
+            ?: ""
+        buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"$googleServerClientId\"")
     }
 
     buildTypes {
@@ -88,6 +94,14 @@ dependencies {
 
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging-ktx")
+
+    // Google Sign-In through Credential Manager (id token for POST auth/login).
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
+    // Google Play Billing for VIP plans (purchase token to POST payment/iap/verify).
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
 
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")

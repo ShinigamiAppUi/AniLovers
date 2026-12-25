@@ -60,6 +60,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.data.billing.BillingOutcome
 import id.anilovers.app.data.discover.VipInvoice
 import id.anilovers.app.data.discover.VipProduct
 import id.anilovers.app.ui.components.EmptyState
@@ -75,10 +76,16 @@ data class VipUiState(
     val error: String? = null,
     val name: String = "",
     val products: List<VipProduct> = emptyList(),
+    val googlePlayEnabled: Boolean = false,
+    val googlePlayPrices: Map<String, String> = emptyMap(),
     val selectedSku: String = "",
     val paying: Boolean = false,
     val paymentError: String? = null,
     val invoice: VipInvoice? = null,
+    val methodSheet: Boolean = false,
+    val iapTitle: String = "Google Play",
+    val iapMessage: String? = null,
+    val vipActivated: Boolean = false,
 )
 
 class VipViewModel(private val graph: AppGraph) : ViewModel() {
@@ -99,13 +106,16 @@ class VipViewModel(private val graph: AppGraph) : ViewModel() {
                 ""
             }
             try {
-                val products = graph.discoverRepository.vipProducts()
+                val data = graph.discoverRepository.vipProducts()
+                val products = data.products
                 state = VipUiState(
                     loading = false,
                     name = name,
                     products = products,
+                    googlePlayEnabled = data.googlePlayEnabled || data.vipGooglePlayOn,
                     selectedSku = state.selectedSku.ifBlank { products.firstOrNull()?.sku.orEmpty() },
                 )
+                if (state.googlePlayEnabled) refreshGooglePlay(products)
             } catch (e: Exception) {
                 state = VipUiState(
                     loading = false,
@@ -116,14 +126,36 @@ class VipViewModel(private val graph: AppGraph) : ViewModel() {
         }
     }
 
+    /** Reads Play prices and settles purchases left from an earlier session. */
+    private suspend fun refreshGooglePlay(products: List<VipProduct>) {
+        val ids = products.map { it.playId }.filter { it.isNotBlank() }
+        val prices = runCatching { graph.billingManager.prices(ids) }.getOrDefault(emptyMap())
+        if (state.products != products) return
+        state = state.copy(googlePlayPrices = prices)
+        val resumed = runCatching { graph.billingManager.resumePending() }.getOrDefault(false)
+        if (resumed) {
+            state = state.copy(vipActivated = true)
+        }
+    }
+
     fun select(sku: String) {
         state = state.copy(selectedSku = sku, paymentError = null)
     }
 
+    fun openMethodSheet() {
+        if (state.selectedSku.isBlank() || state.paying) return
+        state = state.copy(methodSheet = true, paymentError = null, iapMessage = null)
+    }
+
+    fun closeMethodSheet() {
+        state = state.copy(methodSheet = false)
+    }
+
+    /** Creates a QRIS invoice through the backend (Tripay). */
     fun pay() {
         val sku = state.selectedSku
         if (sku.isBlank() || state.paying) return
-        state = state.copy(paying = true, paymentError = null)
+        state = state.copy(paying = true, paymentError = null, methodSheet = false)
         viewModelScope.launch {
             try {
                 val invoice = graph.discoverRepository.requestInvoice(sku)
@@ -132,6 +164,40 @@ class VipViewModel(private val graph: AppGraph) : ViewModel() {
                 state = state.copy(paying = false, paymentError = vipPaymentError(e))
             }
         }
+    }
+
+    /** Starts the Google Play payment sheet for the selected plan. */
+    fun payWithGooglePlay(activity: android.app.Activity?) {
+        val product = state.products.firstOrNull { it.sku == state.selectedSku } ?: return
+        if (state.paying) return
+        if (activity == null) {
+            state = state.copy(
+                methodSheet = false,
+                iapMessage = "Google Play belum bisa dipakai di perangkat ini.",
+            )
+            return
+        }
+        state = state.copy(paying = true, methodSheet = false, iapMessage = null, paymentError = null)
+        viewModelScope.launch {
+            when (val outcome = graph.billingManager.purchase(activity, product.playId)) {
+                is BillingOutcome.Credited -> state = state.copy(
+                    paying = false,
+                    vipActivated = true,
+                )
+                is BillingOutcome.Pending -> state = state.copy(paying = false, iapMessage = outcome.message)
+                is BillingOutcome.Canceled -> state = state.copy(paying = false, iapMessage = outcome.message)
+                is BillingOutcome.Failed -> state = state.copy(paying = false, iapMessage = outcome.message)
+                is BillingOutcome.Unavailable -> state = state.copy(paying = false, iapMessage = outcome.message)
+            }
+        }
+    }
+
+    fun dismissIapMessage() {
+        state = state.copy(iapMessage = null)
+    }
+
+    fun dismissActivated() {
+        state = state.copy(vipActivated = false)
     }
 
     /** Reads the invoice again while the Tripay payment is still pending. */
@@ -207,7 +273,8 @@ private fun rupiah(value: Int): String {
 
 @Composable
 fun VipScreen(onBack: () -> Unit) {
-    val app = LocalContext.current.applicationContext as AniLoversApp
+    val context = LocalContext.current
+    val app = context.applicationContext as AniLoversApp
     val viewModel: VipViewModel = viewModel(factory = VipViewModel.factory(app.graph))
     val state = viewModel.state
     val selected = state.products.firstOrNull { it.sku == state.selectedSku }
@@ -345,7 +412,7 @@ fun VipScreen(onBack: () -> Unit) {
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(Brush.linearGradient(listOf(Color(0xFF4C8BF5), Color(0xFF3A6FE0))))
-                            .clickable { viewModel.pay() }
+                            .clickable { viewModel.openMethodSheet() }
                             .padding(horizontal = 20.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -367,8 +434,177 @@ fun VipScreen(onBack: () -> Unit) {
             }
         }
     }
+    if (state.methodSheet) {
+        VipPaymentMethodDialog(
+            product = selected,
+            googlePlayEnabled = state.googlePlayEnabled,
+            googlePlayPrice = selected?.let { state.googlePlayPrices[it.playId] }.orEmpty(),
+            onQris = viewModel::pay,
+            onGooglePlay = {
+                viewModel.closeMethodSheet()
+                viewModel.payWithGooglePlay(context.findActivity())
+            },
+            onDismiss = viewModel::closeMethodSheet,
+        )
+    }
+    state.iapMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissIapMessage,
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissIapMessage) {
+                    Text("Mengerti", color = Color(0xFF7FB3FF))
+                }
+            },
+            title = {
+                Text(
+                    text = state.iapTitle,
+                    color = TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column {
+                    Text(text = message, color = TextMuted, fontSize = 12.sp, lineHeight = 18.sp)
+                    if (!state.googlePlayEnabled) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "VIP juga bisa dibeli lewat QRIS (Dana, OVO, GoPay, ShopeePay, atau m-banking).",
+                            color = TextMuted,
+                            fontSize = 11.5.sp,
+                            lineHeight = 17.sp,
+                        )
+                    }
+                }
+            },
+            containerColor = Color(0xFF1A1430),
+        )
+    }
+    if (state.vipActivated) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissActivated,
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.dismissActivated()
+                    viewModel.load()
+                }) {
+                    Text("Muat ulang", color = Color(0xFF7FB3FF))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissActivated) {
+                    Text("Nanti", color = TextMuted)
+                }
+            },
+            title = {
+                Text(
+                    text = "VIP kamu sudah aktif!",
+                    color = TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "Pembayaran Google Play kamu sudah kami terima. Muat ulang supaya semua fitur VIP langsung aktif.",
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            },
+            containerColor = Color(0xFF1A1430),
+        )
+    }
     state.invoice?.let { invoice ->
         InvoiceDialog(invoice = invoice, onClose = viewModel::closeInvoice)
+    }
+}
+
+@Composable
+private fun VipPaymentMethodDialog(
+    product: VipProduct?,
+    googlePlayEnabled: Boolean,
+    googlePlayPrice: String,
+    onQris: () -> Unit,
+    onGooglePlay: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal", color = TextMuted)
+            }
+        },
+        title = {
+            Text(
+                text = "Pilih metode pembayaran",
+                color = TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (product != null) {
+                    Text(
+                        text = "${product.name} · ${rupiah(product.price)}",
+                        color = TextMuted,
+                        fontSize = 11.5.sp,
+                    )
+                }
+                PaymentMethodRow(
+                    title = "QRIS",
+                    subtitle = "Dana, OVO, GoPay, ShopeePay, m-banking",
+                    enabled = true,
+                    onClick = onQris,
+                )
+                PaymentMethodRow(
+                    title = "Google Play",
+                    subtitle = when {
+                        !googlePlayEnabled -> "Sementara tidak tersedia, sedang kami perbaiki"
+                        googlePlayPrice.isNotBlank() -> "Kartu, pulsa, atau saldo Google Play · $googlePlayPrice"
+                        else -> "Kartu, pulsa, atau saldo Google Play"
+                    },
+                    enabled = googlePlayEnabled,
+                    onClick = onGooglePlay,
+                )
+            }
+        },
+        containerColor = Color(0xFF1A1430),
+    )
+}
+
+@Composable
+private fun PaymentMethodRow(
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color.White.copy(alpha = if (enabled) 0.06f else 0.03f))
+            .border(1.dp, Color.White.copy(alpha = if (enabled) 0.16f else 0.06f), shape)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Text(
+            text = title,
+            color = if (enabled) TextPrimary else TextMuted,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = subtitle,
+            color = TextMuted,
+            fontSize = 10.5.sp,
+            lineHeight = 15.sp,
+        )
     }
 }
 

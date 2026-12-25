@@ -23,6 +23,21 @@ class AuthRepository(
         return response.user
     }
 
+    /** Signs in with a Google ID token from Credential Manager (POST auth/login). */
+    suspend fun googleLogin(idToken: String): AuthUser {
+        val response = api.post(
+            path = "auth/login",
+            body = GoogleLoginRequest(idToken = idToken),
+            bodySerializer = GoogleLoginRequest.serializer(),
+            serializer = AuthResponse.serializer(),
+        )
+        if (!response.ok || response.token.isBlank()) {
+            throw ApiException(401, response.error ?: "Login Google gagal.")
+        }
+        store.saveSession(response.token, response.refreshToken, response.user.id, response.user.name)
+        return response.user
+    }
+
     /** Enters as a guest. The backend makes a throwaway account and returns a token. */
     suspend fun guest(): AuthUser {
         val response = api.postEmpty(

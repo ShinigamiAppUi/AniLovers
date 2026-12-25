@@ -32,7 +32,34 @@ class LoginViewModel(private val auth: AuthRepository) : ViewModel() {
         state = state.copy(password = value, error = null)
     }
 
-    /** Guest entry, used while Google login is not ready. */
+    /** Signs in with a Google ID token taken by Credential Manager. */
+    fun signInWithGoogle(idToken: String) {
+        if (state.loading) return
+        state = state.copy(loading = true, error = null)
+        viewModelScope.launch {
+            state = try {
+                auth.googleLogin(idToken)
+                state.copy(loading = false, loggedIn = true)
+            } catch (e: ApiException) {
+                state.copy(loading = false, error = googleErrorMessage(e.message))
+            } catch (e: Exception) {
+                state.copy(loading = false, error = "Tidak bisa terhubung ke server.")
+            }
+        }
+    }
+
+    /** Shows an error from the Google sign-in step (no network call yet). */
+    fun reportGoogleError(message: String) {
+        state = state.copy(error = message)
+    }
+
+    private fun googleErrorMessage(message: String?): String = when (message) {
+        null, "" -> "Login Google gagal."
+        "invalid google token" -> "Token Google tidak berlaku. Coba masuk lagi."
+        else -> message
+    }
+
+    /** Guest entry, available as a fallback when Google login is not set up. */
     fun enterAsGuest() {
         if (state.loading) return
         state = state.copy(loading = true, error = null)

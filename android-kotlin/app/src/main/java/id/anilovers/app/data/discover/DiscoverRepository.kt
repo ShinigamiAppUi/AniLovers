@@ -37,8 +37,8 @@ class DiscoverRepository(
     suspend fun schedule(): List<ScheduleDay> =
         api.get("series/schedule", store.currentToken(), ScheduleResponse.serializer()).data.days
 
-    suspend fun vipProducts(): List<VipProduct> =
-        api.get("payment/products", store.currentToken(), VipProductsResponse.serializer()).data.products
+    suspend fun vipProducts(): VipProductsData =
+        api.get("payment/products", store.currentToken(), VipProductsResponse.serializer()).data
 
     /** Creates a QRIS invoice for one plan. */
     suspend fun requestInvoice(sku: String): VipInvoice? {

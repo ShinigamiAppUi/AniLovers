@@ -2716,3 +2716,83 @@ pemilih dengan potongan yang sama.
 `go test ./... -count=1` lulus. Build `:app:assembleDebug` berhasil. UI (geser
 jendela, pratinjau, pemutaran potongan di pil) belum dicoba di perangkat atau
 emulator.
+
+### Pembaruan 25 Desember 2026: Login Google dan Google Play Billing (P0)
+
+Sumber kontrak: `flutter-app/src/pages/login_page.dart` (GoogleSignIn ->
+`authentication.idToken` -> `AuthService.login`), `services/auth_service.dart`
+(`POST auth/login` dengan kunci `id_token`), `services/iap_service.dart`
+(`POST payment/iap/verify` dengan `purchase_token`, `product_id`,
+`package_name`), `services/iap_purchase_manager.dart` (pending, consume,
+`already_owned`), dan `pages/payment/vip_page.dart` (lembar "Pilih metode
+pembayaran" berisi QRIS dan Google Play, pesan belum bisa dipakai/maintenance).
+
+Audit aplikasi asli:
+
+- Login memakai `GoogleSignIn.signIn()` lalu mengambil ID token dan mengirimnya
+  ke `auth/login` dengan `id_token`; balasan berisi `token`, `refresh_token`, dan
+  `user`. Tidak ada password di jalur ini.
+- Pembayaran VIP menawarkan dua metode: QRIS dan Google Play. Google Play hanya
+  aktif bila dikonfigurasi; bila tidak, tampil "Google Play belum bisa dipakai"
+  dan saran QRIS. Status pembelian: `SUCCESS`, `PENDING`, `CANCELED`; galat
+  `IAP_TOKEN_USED`, `IAP_ACCOUNT_MISMATCH`, `IAP_TOO_MANY_PENDING`.
+- Setelah VIP aktif, pembelian di-consume agar paket bisa dibeli lagi, dan
+  pembelian yang tertunda diperiksa ulang saat aplikasi dibuka.
+
+Perubahan backend `backend-go/`:
+
+- `google_auth.go` (baru): `POST auth/login` menerima `id_token`, memeriksa token
+  ke `https://oauth2.googleapis.com/tokeninfo` (URL bisa diganti lewat
+  `googleTokeninfoURL` untuk tes), menolak token tanpa email terverifikasi atau
+  kedaluwarsa, dan mencocokkan `aud` dengan `GOOGLE_CLIENT_ID` bila diisi. Akun
+  dicari lewat email; bila belum ada, akun baru dibuat dengan username dari
+  bagian lokal email, foto Google sebagai avatar, dan tanpa password yang bisa
+  ditebak. Balasan sama seperti login biasa.
+- `google_play.go` (baru): `GOOGLE_PLAY_ENABLED=true` membuat
+  `GET payment/products` mengirim `google_play_enabled`, `vip_google_play_on`,
+  dan `google_play_product_id` (= SKU). `GOOGLE_PLAY_VERIFY=true` membuat
+  `POST payment/iap/verify` memeriksa purchase token ke Google Play Developer API
+  (`purchases.products.get`), menolak `purchaseState != 0`
+  (`IAP_NOT_PURCHASED`) dan akun yang tidak cocok
+  (`IAP_ACCOUNT_MISMATCH`), lalu meng-acknowledge pembelian. Token yang sudah
+  dikreditkan ke akun lain ditolak `409 IAP_TOKEN_USED`. Pemeriksaan memakai
+  service account FCM yang sama dengan scope Android Publisher.
+- `push.go`: pembuatan token OAuth service account dipisah menjadi
+  `fetchServiceAccountToken(ctx, creds, scope, tokenURL)` agar bisa dipakai FCM
+  dan Google Play.
+- Tes baru `google_auth_test.go`: `TestGoogleLoginCreatesAndReusesUser`
+  (bikin akun, login ulang memakai akun sama, tolak token salah/aud salah) dan
+  `TestIapVerifyGooglePlay` (flag produk, verifikasi, acknowledge, duplikat,
+  akun salah, token dipakai akun lain). `go test ./... -count=1` lulus.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `app/build.gradle.kts`: dependensi `androidx.credentials:credentials:1.5.0`,
+  `credentials-play-services-auth:1.5.0`, `googleid:1.1.1`, dan
+  `com.android.billingclient:billing-ktx:7.1.1`; field BuildConfig
+  `GOOGLE_SERVER_CLIENT_ID` dari properti Gradle `googleServerClientId`.
+- `LoginScreen.kt`: tombol "Masuk dengan Google" memakai Credential Manager
+  (`GetGoogleIdOption` + `GoogleIdTokenCredential`), lalu
+  `LoginViewModel.signInWithGoogle(idToken)` -> `AuthRepository.googleLogin`
+  (`POST auth/login` dengan `id_token`). Tombol "Masuk sebagai tamu" tetap ada
+  sebagai cadangan. Tanpa `googleServerClientId`, tombol Google menampilkan
+  pesan bahwa login Google belum diatur untuk build itu.
+- `data/billing/BillingManager.kt` (baru): koneksi BillingClient (pending
+  purchases aktif), query harga produk (`payment/products` -> SKU -> harga Play),
+  alur pembelian, verifikasi ke `POST payment/iap/verify` dengan `purchase_token`,
+  `product_id`, `package_name`, consume setelah dikreditkan, dan
+  `resumePending()` untuk pembelian yang belum selesai dari sesi sebelumnya.
+  Hasil berupa `Credited`, `Pending`, `Canceled`, `Failed`, atau `Unavailable`.
+- `VipScreen.kt`: "Bayar sekarang" membuka lembar "Pilih metode pembayaran"
+  berisi QRIS dan Google Play (dengan harga Play bila ada). Google Play tampil
+  nonaktif bila backend mematikan atau perangkat tidak punya Play Store. Ada
+  dialog "VIP kamu sudah aktif!" (Muat ulang/Nanti) dan dialog pesan status
+  pembelian. QRIS tetap berjalan seperti sebelumnya.
+- `DiscoverModels.kt` / `DiscoverRepository.kt`: `VipProductsData` membaca
+  `google_play_enabled`/`vip_google_play_on`; `VipProduct` membaca
+  `google_play`/`google_play_product_id`.
+- `AniLoversApp.kt`: `billingManager` didaftarkan di `AppGraph`.
+
+Yang belum: login Google dan pembayaran Play belum bisa diuji tanpa client ID,
+produk di Play Console, dan perangkat dengan Play Store; UI (tombol Google,
+lembar metode, dialog status) belum dicoba di perangkat atau emulator.

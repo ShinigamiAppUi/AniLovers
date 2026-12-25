@@ -31,12 +31,18 @@ data class VipProduct(
     val name: String = "",
     val price: Int = 0,
     @SerialName("duration_days") val durationDays: Int = 0,
-)
+    @SerialName("google_play") val googlePlay: Boolean = false,
+    @SerialName("google_play_product_id") val googlePlayProductId: String = "",
+) {
+    val playId: String get() = googlePlayProductId.ifBlank { sku }
+}
 
 @Serializable
 data class VipProductsData(
     val products: List<VipProduct> = emptyList(),
     val currency: String = "IDR",
+    @SerialName("google_play_enabled") val googlePlayEnabled: Boolean = false,
+    @SerialName("vip_google_play_on") val vipGooglePlayOn: Boolean = false,
 )
 
 @Serializable

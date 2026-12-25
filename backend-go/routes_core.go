@@ -25,8 +25,13 @@ func registerCore(s *Server) {
 			fieldRule{Key: "username", MaxLen: 255},
 			fieldRule{Key: "email", MaxLen: 255},
 			fieldRule{Key: "password", MaxLen: 255},
+			fieldRule{Key: "id_token", MaxLen: 8192},
 		)
 		if !valid {
+			return
+		}
+		if idToken := strings.TrimSpace(toStr(b["id_token"])); idToken != "" {
+			s.loginWithGoogle(w, r, idToken)
 			return
 		}
 		ident := b["username"]

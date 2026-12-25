@@ -107,6 +107,16 @@ func fcmAccessToken(ctx context.Context, creds fcmServiceAccount) (string, error
 }
 
 func fetchFCMToken(ctx context.Context, creds fcmServiceAccount) (string, int, error) {
+	return fetchServiceAccountToken(ctx, creds, fcmScope, fcmTokenURL)
+}
+
+// serviceAccountAccessToken requests an OAuth token for any Google API scope.
+func serviceAccountAccessToken(ctx context.Context, creds fcmServiceAccount, scope, tokenURL string) (string, error) {
+	token, _, err := fetchServiceAccountToken(ctx, creds, scope, tokenURL)
+	return token, err
+}
+
+func fetchServiceAccountToken(ctx context.Context, creds fcmServiceAccount, scope, tokenURL string) (string, int, error) {
 	key, err := parseRSAPrivateKey(creds.PrivateKey)
 	if err != nil {
 		return "", 0, err
@@ -115,8 +125,8 @@ func fetchFCMToken(ctx context.Context, creds fcmServiceAccount) (string, int, e
 	header := map[string]string{"alg": "RS256", "typ": "JWT"}
 	claims := map[string]any{
 		"iss":   creds.ClientEmail,
-		"scope": fcmScope,
-		"aud":   fcmTokenURL,
+		"scope": scope,
+		"aud":   tokenURL,
 		"iat":   now.Unix(),
 		"exp":   now.Add(time.Hour).Unix(),
 	}
@@ -131,7 +141,7 @@ func fetchFCMToken(ctx context.Context, creds fcmServiceAccount) (string, int, e
 	form := url.Values{}
 	form.Set("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer")
 	form.Set("assertion", unsigned+"."+b64url(sig))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, fcmTokenURL, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", 0, err
 	}

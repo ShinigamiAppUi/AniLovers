@@ -30,6 +30,18 @@ stored in the database but no phone push is sent. Device tokens come from
 `POST /calls/device` (`fcm_token`). The same Firebase project as the Android app
 (`wibuku-c87cc`) must have the Cloud Messaging API enabled.
 
+Google sign-in: `POST /auth/login` accepts `id_token` from the Android app and
+checks it with Google's tokeninfo endpoint. Set `GOOGLE_CLIENT_ID` (comma
+separated web client IDs) so tokens for other apps are rejected. The Android
+app reads its client ID from `-PgoogleServerClientId=...` at build time.
+
+Google Play Billing for VIP: set `GOOGLE_PLAY_ENABLED=true` so
+`GET /payment/products` offers Google Play next to QRIS. Set
+`GOOGLE_PLAY_VERIFY=true` (with `GOOGLE_PLAY_PACKAGE_NAME`, default
+`id.anilovers.app`) to verify purchase tokens with the Google Play Developer API
+before VIP is granted. That check uses the same service account as FCM and the
+Android Publisher API scope.
+
 
 This project contains the dissected source code of the Android app **Wibuku** (package `wibuku.app.wibuku`, version 1.4.9, versionCode 87) extracted from the provided XAPK, plus a newly built backend API that replaces the original backend.
 

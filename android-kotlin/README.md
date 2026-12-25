@@ -46,10 +46,28 @@ dan membuka aplikasi saat diketuk; izin notifikasi diminta di Android 13+.
 Backend membutuhkan service account Firebase lewat `FCM_SERVICE_ACCOUNT_FILE`
 atau `FCM_SERVICE_ACCOUNT_JSON`.
 
-Yang belum tersambung:
+## Login Google dan Google Play Billing
 
-- Belum ada Google Play Billing; VIP hanya lewat QRIS.
-- Login Google masih jatuh ke mode tamu.
+Tombol "Masuk dengan Google" memakai Credential Manager
+(`androidx.credentials` + `googleid`), lalu mengirim ID token ke
+`POST auth/login`. Isi web client ID saat build:
+
+```bash
+./gradlew :app:assembleDebug -PgoogleServerClientId=<id>.apps.googleusercontent.com
+```
+
+Tanpa properti itu tombol Google menampilkan pesan bahwa login Google belum
+diatur, dan tombol tamu tetap tersedia. Backend memeriksa token lewat tokeninfo
+Google; set `GOOGLE_CLIENT_ID` di server.
+
+VIP bisa dibayar lewat QRIS atau Google Play. Tombol "Bayar sekarang" membuka
+lembar "Pilih metode pembayaran". Google Play hanya muncul aktif bila backend
+mengirim `google_play_enabled: true` (`GOOGLE_PLAY_ENABLED=true`) dan Play
+Billing bisa dihubungi. Setelah pembayaran, aplikasi mengirim purchase token ke
+`POST payment/iap/verify` lalu memakai (consume) pembelian yang sudah dikreditkan
+supaya bisa dibeli lagi. ID produk di Play Console sama dengan SKU backend:
+`vip_1m`, `vip_3m`, `vip_12m`. Bila `GOOGLE_PLAY_VERIFY=true`, backend memeriksa
+token ke Google Play Developer API lebih dulu.
 
 ## Pencarian
 
@@ -141,7 +159,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 
 | Layar | Endpoint |
 |---|---|
-| Login | `POST auth/login`, `POST auth/refresh` |
+| Login | `POST auth/login` (password atau `id_token` Google), `POST auth/refresh` |
 | Splash / Profil | `GET users/profile` |
 | Beranda | `GET histories?page=0&limit=20`, `GET home/cards`, `GET genres`, `GET characters`, `GET home-banners` |
 | Webhook pembayaran | `POST payments/webhook/tripay` |
@@ -157,7 +175,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Pesan / teman | `GET messages`, `GET friends`, `GET search/users` (tambah teman) |
 | Tema chat | `GET theme-preferences?type=chat`, `GET/PUT/DELETE users/theme-preferences`; gelembung memakai tema pengirim dari `theme_preferences.chat` di DM, obrolan publik, komentar episode/timeline, kartu timeline, dan obrolan voice. Partikel khusus per tema (Natal, Merdeka, Eid, roket, api, gunung, dll.), jeda saat daftar digulir, dan mode hemat gerak (sakelar di layar tema + skala animasi sistem) |
 | Voice / panggilan | `GET voice/rooms`, `GET calls`, `POST calls` |
-| VIP | `GET payment/products`, `POST payment/request`, `GET payment/invoice/{id}` |
+| VIP | `GET payment/products`, `POST payment/request`, `GET payment/invoice/{id}`, `POST payment/iap/verify` (Google Play Billing) |
 | Giveaway | `POST giveaways`, `GET giveaways/{id}` |
 | Koin & Pendapatan | `GET coins/balance`, `GET coins/transactions`, `POST coins/topup`, `GET coins/topup/{ref}`, `POST coins/withdraw`, `GET coins/withdrawals` |
 | Customize | `GET avatar-frames`, `GET users/theme-preferences`, `GET users/bg-komentar` |
@@ -174,6 +192,7 @@ perlu handshake enkripsi.
 
 ## Urutan kerja berikutnya
 
-1. Login Google asli dan Google Play Billing untuk VIP.
+1. Halaman Leaderboard Kontributor (event hadiah).
 
-(Sambungan media LiveKit, gift LIVE di Voice Room, push FCM, dan UTM Play Install Referrer sudah ada.)
+(Login Google, Google Play Billing, sambungan media LiveKit, gift LIVE di Voice
+Room, push FCM, UTM Play Install Referrer, dan pemutar lanskap sudah ada.)

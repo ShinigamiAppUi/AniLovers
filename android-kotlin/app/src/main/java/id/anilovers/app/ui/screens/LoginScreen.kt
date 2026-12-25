@@ -1,5 +1,6 @@
 package id.anilovers.app.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.BuildConfig
 import id.anilovers.app.ui.components.GradientBackground
@@ -48,13 +56,14 @@ import id.anilovers.app.ui.components.UtmDebugCard
 import id.anilovers.app.ui.login.LoginViewModel
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
+import kotlinx.coroutines.launch
 
 /**
  * Welcome card shown after the tour.
  *
- * There is no Google login yet, so the card offers guest entry only. A guest
- * gets a throwaway account from the backend, which keeps the chat, the voice
- * rooms and the profile screens usable during testing.
+ * "Masuk dengan Google" gets a Google ID token through Credential Manager and
+ * sends it to POST auth/login. The guest button stays as a fallback for builds
+ * without a Google client ID (googleServerClientId).
  */
 @Composable
 fun LoginScreen(
@@ -62,9 +71,13 @@ fun LoginScreen(
     onLoggedIn: () -> Unit,
 ) {
     val state = viewModel.state
-    val app = LocalContext.current.applicationContext as AniLoversApp
+    val context = LocalContext.current
+    val app = context.applicationContext as AniLoversApp
+    val scope = rememberCoroutineScope()
     var secretTaps by remember { mutableIntStateOf(0) }
     var showReferrer by remember { mutableStateOf(false) }
+    val googleServerClientId = BuildConfig.GOOGLE_SERVER_CLIENT_ID
+    val googleReady = googleServerClientId.isNotBlank()
 
     // Fetch the Play Install Referrer while the login screen is open.
     LaunchedEffect(Unit) {
@@ -148,28 +161,30 @@ fun LoginScreen(
                 )
                 Spacer(Modifier.height(18.dp))
 
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0xFFF7C948).copy(alpha = 0.16f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
+                if (!googleReady) {
+                    Row(
                         modifier = Modifier
-                            .size(6.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFF7C948)),
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    Text(
-                        text = "Mode tamu · untuk uji coba",
-                        color = Color(0xFFF7C948),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                            .background(Color(0xFFF7C948).copy(alpha = 0.16f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF7C948)),
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            text = "Mode tamu · untuk uji coba",
+                            color = Color(0xFFF7C948),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Spacer(Modifier.height(18.dp))
                 }
-                Spacer(Modifier.height(18.dp))
 
                 if (state.error != null) {
                     Text(
@@ -181,41 +196,81 @@ fun LoginScreen(
                     Spacer(Modifier.height(12.dp))
                 }
 
+                // Google sign-in button, in Google Play style.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(
-                            Brush.linearGradient(listOf(Color(0xFF8B7BFF), Color(0xFF6A57F0))),
-                        )
-                        .clickable(enabled = !state.loading) { viewModel.enterAsGuest() },
+                        .background(Color.White)
+                        .clickable(enabled = !state.loading) {
+                            if (!googleReady) {
+                                viewModel.reportGoogleError(
+                                    "Login Google belum diatur untuk build ini. Isi googleServerClientId saat build.",
+                                )
+                                return@clickable
+                            }
+                            scope.launch {
+                                try {
+                                    val idToken = requestGoogleIdToken(context, googleServerClientId)
+                                    viewModel.signInWithGoogle(idToken)
+                                } catch (e: NoCredentialException) {
+                                    viewModel.reportGoogleError("Tidak ada akun Google di perangkat ini.")
+                                } catch (e: GetCredentialException) {
+                                    viewModel.reportGoogleError("Login Google dibatalkan atau gagal. Coba lagi.")
+                                } catch (e: Exception) {
+                                    viewModel.reportGoogleError(
+                                        e.message?.takeIf { it.isNotBlank() } ?: "Login Google gagal. Coba lagi.",
+                                    )
+                                }
+                            }
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.loading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = Color.White,
+                            color = Color(0xFF3C4043),
                         )
                     } else {
                         Text(
-                            text = "Masuk sebagai tamu",
-                            color = Color.White,
+                            text = "Masuk dengan Google",
+                            color = Color(0xFF1F1F1F),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                         )
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = "Login Google belum tersedia. Tombol ini membuat akun tamu sementara.",
-                    color = TextMuted,
-                    fontSize = 10.5.sp,
-                    lineHeight = 15.sp,
-                    textAlign = TextAlign.Center,
-                )
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                        .clickable(enabled = !state.loading) { viewModel.enterAsGuest() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Masuk sebagai tamu",
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+
+                if (!googleReady) {
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "Login Google belum diatur di build ini. Tombol tamu membuat akun sementara.",
+                        color = TextMuted,
+                        fontSize = 10.5.sp,
+                        lineHeight = 15.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
                 Text(
                     text = "Dengan masuk, kamu menyetujui Kebijakan Privasi kami",
@@ -257,4 +312,22 @@ fun LoginScreen(
             }
         }
     }
+}
+
+/** Asks Credential Manager for a Google ID token. Throws when the user cancels. */
+private suspend fun requestGoogleIdToken(context: Context, serverClientId: String): String {
+    val option = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(false)
+        .setServerClientId(serverClientId)
+        .setAutoSelectEnabled(false)
+        .build()
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(option)
+        .build()
+    val result = CredentialManager.create(context).getCredential(context, request)
+    val credential = result.credential
+    if (credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+        return GoogleIdTokenCredential.createFrom(credential.data).idToken
+    }
+    throw IllegalStateException("Token Google tidak ditemukan.")
 }

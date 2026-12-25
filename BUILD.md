@@ -52,6 +52,21 @@ with HMAC-SHA256 of the raw body using `TRIPAY_PRIVATE_KEY`
 signature and amount match. Without the Tripay keys, purchase endpoints reply
 `503 PAYMENT_GATEWAY_NOT_CONFIGURED`.
 
+Google sign-in and Google Play Billing:
+
+```
+GOOGLE_CLIENT_ID=<web-client-id>.apps.googleusercontent.com   # comma separated allowed
+GOOGLE_PLAY_ENABLED=true          # show Google Play on payment/products
+GOOGLE_PLAY_VERIFY=true           # verify purchase tokens with Google Play
+GOOGLE_PLAY_PACKAGE_NAME=id.anilovers.app
+```
+
+`GOOGLE_PLAY_VERIFY` reuses the FCM service account
+(`FCM_SERVICE_ACCOUNT_FILE`/`FCM_SERVICE_ACCOUNT_JSON` or
+`GOOGLE_APPLICATION_CREDENTIALS`) and needs the Android Publisher API enabled in
+the Google Cloud project. The Play Console products use the same IDs as the
+backend SKUs: `vip_1m`, `vip_3m`, `vip_12m`.
+
 Web apps (`GET /webapps`, `GET /webapps/{id}/token`) are stored in the `webapps`
 table. A fresh database gets one demo entry that points to `https://example.com`;
 set `WEBAPP_DEFAULT_URL` before the first start or edit the table to change it.

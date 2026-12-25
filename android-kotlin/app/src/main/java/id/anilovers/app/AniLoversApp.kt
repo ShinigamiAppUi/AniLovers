@@ -5,6 +5,7 @@ import android.content.Context
 import id.anilovers.app.core.net.ApiClient
 import id.anilovers.app.core.store.TokenStore
 import id.anilovers.app.data.auth.AuthRepository
+import id.anilovers.app.data.billing.BillingManager
 import id.anilovers.app.data.calls.CallRepository
 import id.anilovers.app.data.coins.CoinRepository
 import id.anilovers.app.data.comments.CommentRepository
@@ -54,6 +55,7 @@ class AppGraph(context: Context) {
     val downloadQueue = DownloadQueue(appContext)
     val downloadManager = DownloadManager(appContext, offlineStore, downloadQueue)
     val discoverRepository = DiscoverRepository(api, tokenStore)
+    val billingManager = BillingManager(appContext, api, tokenStore)
     val historyRepository = HistoryRepository(api, tokenStore)
     val leaderboardRepository = LeaderboardRepository(api, tokenStore)
     val pinRepository = PinRepository(api, tokenStore)

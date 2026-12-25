@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -44,7 +45,8 @@ func registerPayment(s *Server) {
 			"price": row["price"], "amount": row["price"], "total": row["price"],
 			"currency":      defaultStr(row["currency"], "IDR"),
 			"duration_days": row["duration_days"], "days": row["duration_days"],
-			"period": period, "active": truthy(row["active"]), "google_play": false,
+			"period": period, "active": truthy(row["active"]),
+			"google_play": googlePlayEnabled(), "google_play_product_id": row["sku"],
 		}
 	}
 
@@ -159,7 +161,7 @@ func registerPayment(s *Server) {
 			"data": Row{
 				"products": jsonRows, "items": jsonRows, "prices": prices,
 				"currency": "IDR", "qris_enabled": true,
-				"google_play_enabled": false, "vip_google_play_on": false,
+				"google_play_enabled": googlePlayEnabled(), "vip_google_play_on": googlePlayEnabled(),
 			},
 		})
 	})
@@ -269,6 +271,10 @@ func registerPayment(s *Server) {
 		}
 		existing, hasExisting := s.queryOne("SELECT * FROM iap_purchases WHERE purchase_token=?", token)
 		if hasExisting && truthy(existing["credited"]) {
+			if toInt(existing["user_id"], 0) != me {
+				s.fail(w, http.StatusConflict, "IAP_TOKEN_USED")
+				return
+			}
 			u, _ := s.queryOne("SELECT vip_until FROM users WHERE id=?", me)
 			var vipUntil any
 			if u != nil {
@@ -280,6 +286,28 @@ func registerPayment(s *Server) {
 				"vip_until": vipUntil, "order_id": existing["id"], "transaction_id": existing["id"],
 			}})
 			return
+		}
+		if googlePlayVerifyEnabled() {
+			purchase, err := verifyGooglePlayPurchase(r.Context(), sku, token)
+			if err != nil {
+				if errors.Is(err, errGooglePlayRejected) {
+					s.fail(w, http.StatusConflict, "IAP_VERIFY_FAILED")
+					return
+				}
+				s.fail(w, http.StatusBadGateway, "GOOGLE_PLAY_ERROR")
+				return
+			}
+			if purchase.ObfuscatedExternalAccountID != "" && purchase.ObfuscatedExternalAccountID != strconv.Itoa(me) {
+				s.fail(w, http.StatusConflict, "IAP_ACCOUNT_MISMATCH")
+				return
+			}
+			if purchase.PurchaseState != 0 {
+				s.fail(w, http.StatusConflict, "IAP_NOT_PURCHASED")
+				return
+			}
+			if purchase.AcknowledgementState == 0 {
+				acknowledgeGooglePlayPurchase(r.Context(), sku, token)
+			}
 		}
 		until := s.grantVipForSku(me, sku)
 		var purchaseID any
