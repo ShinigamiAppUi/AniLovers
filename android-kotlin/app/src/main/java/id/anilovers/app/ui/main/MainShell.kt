@@ -44,6 +44,7 @@ import id.anilovers.app.AniLoversApp
 import id.anilovers.app.push.PushRegistration
 import id.anilovers.app.data.offline.DownloadedEpisode
 import id.anilovers.app.ui.components.GradientBackground
+import id.anilovers.app.ui.screens.MovieListScreen
 import id.anilovers.app.ui.screens.AnimeListScreen
 import id.anilovers.app.ui.screens.BerandaScreen
 import id.anilovers.app.ui.screens.WebAppScreen
@@ -238,6 +239,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 AnimeListScreen(onBack = { route = "" }, onOpenSeries = { detailSeries = it })
                 return@GradientBackground
             }
+            "movie-list" -> {
+                MovieListScreen(onBack = { route = "" }, onOpenSeries = { detailSeries = it })
+                return@GradientBackground
+            }
             "trending" -> {
                 TrendingScreen(onBack = { route = "" }, onOpenSeries = { detailSeries = it })
                 return@GradientBackground
@@ -425,6 +430,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                     0 -> BerandaScreen(
                         onOpenSearch = { route = "search" },
                         onOpenAnimeList = { route = "anime-list" },
+                        onOpenMovieList = { route = "movie-list" },
                         onOpenSeries = { detailSeries = it },
                         onOpenTrending = { route = "trending" },
                         onOpenGenres = { route = "genres" },

@@ -370,6 +370,7 @@ private fun List<ChatMessage>.toChatLines(): List<HomeChat> = filter { it.pesan.
 fun BerandaScreen(
     onOpenSearch: () -> Unit = {},
     onOpenAnimeList: () -> Unit = {},
+    onOpenMovieList: () -> Unit = {},
     onOpenSeries: (Int) -> Unit = {},
     onOpenTrending: () -> Unit = {},
     onOpenGenres: () -> Unit = {},
@@ -447,14 +448,7 @@ fun BerandaScreen(
             MovieSection(
                 items = state.movies,
                 onOpenSeries = onOpenSeries,
-                onSeeAll = {
-                    onOpenCategory(
-                        "Anime Movie",
-                        "Film anime layar lebar, dari klasik sampai rilis terbaru.",
-                        null,
-                        "Movie",
-                    )
-                },
+                onSeeAll = onOpenMovieList,
             )
         }
         item(key = "recommendation") {

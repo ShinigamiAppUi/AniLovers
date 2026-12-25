@@ -2147,3 +2147,14 @@ Sudah dikerjakan:
 - `CallRepository.registerDevice` sekarang menerima `fcmToken`.
 
 Belum diuji di perangkat: pengiriman push sesungguhnya membutuhkan kredensial Firebase (service account) di backend dan aplikasi terpasang; backend saat ini menyimpan token tetapi belum mengirim push lewat FCM HTTP API.
+
+## Pembaruan: Layar daftar film (8)
+
+Sudah dikerjakan:
+- Android: layar baru `MovieListScreen.kt` yang memuat `GET series/movie` (lewat `SeriesRepository.movies()`), menampilkan daftar film dengan pengelompokan A-Z, pencarian huruf, muat ulang, dan membuka detail series.
+- `MainShell.kt`: route `"movie-list"` dan pendaftaran layar.
+- `BerandaScreen.kt`: bagian "Anime Movie" sekarang membuka layar daftar film (bukan lagi kategori) lewat `onOpenMovieList`.
+
+Backend tidak berubah: endpoint `GET series/movie` sudah ada di `backend-go/routes_core.go` dan menyaring series bertipe `Movie`.
+
+Belum diuji di perangkat: tampilan dan navigasi belum dicoba di emulator/perangkat; pemeriksaan hanya build Android.
