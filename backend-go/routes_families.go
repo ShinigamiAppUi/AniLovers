@@ -391,6 +391,8 @@ func registerFamilies(s *Server) {
 		if mine != nil {
 			myRole = toStr(mine["role"])
 			myStatus = "member"
+		} else if _, requested := s.queryOne("SELECT id FROM family_requests WHERE family_id=? AND user_id=? AND status='pending'", row["id"], viewerID); requested {
+			myStatus = "pending"
 		}
 		joinMode := toStr(row["join_mode"])
 		if joinMode == "" {
@@ -410,7 +412,7 @@ func registerFamilies(s *Server) {
 		out["total_rank"] = rank
 		out["my_role"] = myRole
 		out["my_status"] = myStatus
-		out["can_join"] = mine == nil && joinMode != "closed"
+		out["can_join"] = mine == nil && myStatus != "pending" && joinMode != "closed"
 		out["join_block"] = ""
 		out["pending_count"] = len(pending)
 		out["tag_change_next"] = tagChangeNext

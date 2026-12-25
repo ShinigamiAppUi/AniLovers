@@ -1787,3 +1787,67 @@ lentera Eid, atau ekor roket); animasi berjalan terus tanpa mode hemat gerak dan
 belum dijeda saat daftar digulir; tema belum dipakai di komentar, timeline, atau
 voice room. Tes Go belum dijalankan di lingkungan ini (tidak ada Go); UI belum
 dicoba di perangkat atau emulator.
+
+### Pembaruan 25 Desember 2026: Layar anggota family dan border avatar anggota
+
+Sumber kontrak: `flutter-app/src/pages/family/family_page.dart` (`_load`,
+`_tabs`, `_membersList`, `_activityList`, `_activityText`, `_memberActions`),
+`widgets/family/family_ui.dart`, `services/family_service.dart`
+(`FamilyMemberView`, `FamilyDetail`, `FamilyActivity`, `FamilyPerson`), dan
+`pages/family/family_hub_page.dart`.
+
+Audit aplikasi asli:
+
+- Halaman Family punya dua keadaan: daftar jelajah (buat family, cari, urut
+  "Aktif minggu ini / Terkuat / Terbaru") dan halaman family sendiri dengan
+  header (nama, marga, level, peringkat, deskripsi, EXP, ketua) lalu tab
+  "Anggota", "Aktivitas", dan "Permintaan".
+- Baris anggota menampilkan peringkat, `TimelineAvatar` (foto + bingkai avatar),
+  nama, chip peran "Ketua"/"Wakil", serta "Lv X · EXP minggu ini · total EXP".
+  Model `FamilyMemberView` membaca `avatar_frame`; `FamilyPerson` juga membaca
+  `avatar_frame` untuk owner, aktor aktivitas, dan pemohon gabung.
+- Ketuk/lama anggota membuka aksi: lihat profil, jadikan wakil/anggota,
+  serahkan posisi ketua, dan keluarkan dari family. Ketua/wakil dapat
+  menyetujui atau menolak permintaan gabung.
+- `GET families/:id` mengembalikan `my_status`, `can_join`, `pending_count`,
+  `owner`, `level_min_exp`, `next_level_exp`, `week_rank`, `total_rank`.
+
+Perubahan backend `backend-go/`:
+
+| Route / perilaku | Perubahan |
+|---|---|
+| `GET /families/{id}` | `my_status` menjadi `"pending"` bila penonton punya permintaan gabung yang menunggu; `can_join` menjadi false saat `pending`. |
+| `GET /families/{id}/members`, `/activity`, `/requests`, `/families/me` | Sudah mengirim `avatar_frame` lewat `personJSON`; tidak berubah. |
+
+Tes baru `TestFamilyMembersCarryAvatarFrameAndPendingStatus` di
+`family_members_test.go` memeriksa `avatar_frame` pada daftar anggota, aktor
+aktivitas, pemohon gabung, serta status `pending` dan `can_join=false` pada
+detail family.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `data/family/FamilyModels.kt`: model `FamilyPerson`, `FamilyDetail`,
+  `FamilyMember`, `FamilyActivity`, `FamilyRequestItem`, `FamilyMe`, dan
+  pembungkus responsnya. Semua pembaca pengguna membawa `avatar_frame`.
+- `data/family/FamilyRepository.kt`: method `me`, `detail`, `members`,
+  `activity`, `requests`, `join`, `cancelJoin`, `leave`, `acceptRequest`,
+  `rejectRequest`, `kick`, `setRole`, dan `transfer`.
+- `ui/screens/FamilyScreen.kt`:
+  - Bila pengguna sudah punya family, layar menampilkan header family dan tab
+    "Anggota", "Aktivitas", serta "Permintaan" (khusus ketua/wakil) seperti
+    aplikasi asli. Bila belum, layar tetap menampilkan daftar jelajah dan kartu
+    buat family; mengetuk family membuka detailnya dengan tombol gabung.
+  - Baris anggota memakai `Avatar(..., frameKey = member.avatarFrame)` sehingga
+    border avatar anggota keluarga tampil di layar ini. Pemohon gabung juga
+    memakai bingkai avatarnya.
+  - Aksi: gabung/minta gabung, batalkan permintaan, keluar (dengan konfirmasi),
+    terima/tolak permintaan, jadikan wakil/anggota, serahkan posisi ketua, dan
+    keluarkan anggota. "Lihat profil" membuka `PublicProfileScreen`.
+- `ui/main/MainShell.kt`: `FamilyScreen` menerima `onOpenProfile` untuk membuka
+  profil anggota.
+
+Yang belum: skema warna, lencana emblem khusus, dan animasi efek marga per
+level belum ditiru; form "Atur family" (ubah nama, marga, deskripsi, warna,
+emblem, mode gabung) dan bubarkan family belum ada di layar Kotlin; belum ada
+sakelar/pencarian anggota; tes Go belum dijalankan di lingkungan ini (tidak ada
+Go); UI belum dicoba di perangkat atau emulator.

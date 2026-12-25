@@ -295,7 +295,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 return@GradientBackground
             }
             "family" -> {
-                FamilyScreen(onBack = { route = "" })
+                FamilyScreen(
+                    onBack = { route = "" },
+                    onOpenProfile = { uid -> profileUid = uid },
+                )
                 return@GradientBackground
             }
             "level" -> {
