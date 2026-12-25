@@ -1,5 +1,9 @@
 package id.anilovers.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,12 +41,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import id.anilovers.app.core.rtc.RtcStatus
 import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.components.RtcVideo
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
 import kotlinx.coroutines.delay
@@ -57,10 +65,28 @@ fun CallScreen(
     onToggleMute: () -> Unit,
     onToggleSpeaker: () -> Unit,
     onToggleCamera: () -> Unit,
+    onPermissionsGranted: () -> Unit = {},
 ) {
     val call = state.call ?: return
     val peer = call.peer
     val incomingRing = call.status == "ringing" && call.isIncoming
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (result.values.any { it }) onPermissionsGranted()
+    }
+    LaunchedEffect(call.id, call.status) {
+        if (call.status != "accepted") return@LaunchedEffect
+        val needed = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            needed += Manifest.permission.RECORD_AUDIO
+        }
+        if (call.isVideo && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            needed += Manifest.permission.CAMERA
+        }
+        if (needed.isNotEmpty()) permissionLauncher.launch(needed.toTypedArray())
+    }
 
     Box(
         modifier = Modifier
@@ -193,6 +219,8 @@ private fun ActiveCallView(
         else -> 0L
     }
     val elapsed = if (connected && startedAt > 0) ((now - startedAt) / 1000).coerceAtLeast(0) else 0L
+    val rtc = state.rtc
+    val mediaNote = callMediaNote(state, connected)
 
     Column(
         modifier = Modifier
@@ -201,8 +229,7 @@ private fun ActiveCallView(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (call.isVideo && !ringingOut) {
-            // Video area. The media engine is not part of this backend yet,
-            // so the remote and local tiles show the peer and a placeholder.
+            // Remote camera fills the tile; the local camera is a small preview.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -211,7 +238,15 @@ private fun ActiveCallView(
                     .background(Brush.verticalGradient(listOf(Color(0xFF2A2150), Color(0xFF15102B)))),
                 contentAlignment = Alignment.Center,
             ) {
-                Avatar(name = peer.name.ifBlank { "?" }, url = peer.photo, size = 140.dp, frameKey = peer.avatarFrame)
+                RtcVideo(
+                    room = rtc?.room,
+                    track = rtc?.remoteVideo,
+                    modifier = Modifier.matchParentSize(),
+                    fit = true,
+                )
+                if (rtc?.remoteVideo == null) {
+                    Avatar(name = peer.name.ifBlank { "?" }, url = peer.photo, size = 140.dp, frameKey = peer.avatarFrame)
+                }
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -230,6 +265,15 @@ private fun ActiveCallView(
                         color = Color.White.copy(alpha = 0.75f),
                         fontSize = 14.sp,
                     )
+                    if (mediaNote != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = mediaNote,
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
                 Box(
                     modifier = Modifier
@@ -241,12 +285,21 @@ private fun ActiveCallView(
                         .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = if (state.cameraOn) "Kamera" else "Kamera mati",
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                    )
+                    if (state.cameraOn && rtc?.localVideo != null) {
+                        RtcVideo(
+                            room = rtc.room,
+                            track = rtc.localVideo,
+                            modifier = Modifier.matchParentSize(),
+                            mirror = true,
+                        )
+                    } else {
+                        Text(
+                            text = if (state.cameraOn) "Kamera" else "Kamera mati",
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -285,6 +338,15 @@ private fun ActiveCallView(
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (mediaNote != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = mediaNote,
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -349,6 +411,18 @@ private fun CallRoundButton(
         }
         Spacer(Modifier.height(8.dp))
         Text(text = label, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+    }
+}
+
+private fun callMediaNote(state: CallUiState, connected: Boolean): String? {
+    val rtc = state.rtc
+    return when {
+        connected && state.join?.media == false -> "Server media belum diatur."
+        rtc?.status == RtcStatus.CONNECTING -> "Menyambungkan audio..."
+        rtc?.status == RtcStatus.FAILED -> rtc.error ?: "Gagal terhubung ke server media."
+        rtc?.status == RtcStatus.CONNECTED -> null
+        connected -> "Menyambungkan audio..."
+        else -> null
     }
 }
 

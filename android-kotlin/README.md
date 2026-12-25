@@ -23,9 +23,21 @@ tangkapan layar Anime Lovers V3.
 
 Tab mengikuti aplikasi asli: Beranda, Rekomendasi, Timeline, Koleksi, Profil.
 
+## Audio/video (LiveKit)
+
+Voice room (`VoiceRoomScreen`) dan panggilan (`CallScreen`) tersambung ke server
+media LiveKit lewat SDK `io.livekit:livekit-android`. Aplikasi meminta URL dan
+token ke backend (`POST voice/channels/{id}/token`, `join` pada `calls/*`),
+lalu bergabung ke room: mikrofon, kamera, speaker, dan video lawan bicara
+memakai LiveKit. Izin mikrofon/kamera diminta saat pertama dipakai.
+
+Backend membutuhkan variabel `LIVEKIT_URL` (mis. `wss://voice.animeverse.id`),
+`LIVEKIT_API_KEY`, dan `LIVEKIT_API_SECRET` dari server LiveKit. Tanpa ketiganya
+join record kembali ke token lama dan aplikasi menampilkan "Server media belum
+diatur."
+
 Yang belum tersambung:
 
-- Audio/video panggilan dan voice room belum memakai server media (SFU/WebRTC).
 - Belum ada Google Play Billing; VIP hanya lewat QRIS.
 - Login Google masih jatuh ke mode tamu.
 

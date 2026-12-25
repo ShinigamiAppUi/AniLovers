@@ -371,3 +371,22 @@ data class VoiceSimpleResponse(
     val deleted: Boolean = false,
     val count: Int = 0,
 )
+
+/** Media server join record from POST voice/channels/{id}/token. */
+@Serializable
+data class VoiceJoin(
+    val provider: String = "",
+    val url: String = "",
+    val token: String = "",
+    val room: String = "",
+    val identity: String = "",
+    @SerialName("room_id") val roomId: Int = 0,
+    @SerialName("expires_in") val expiresIn: Int = 0,
+    val media: Boolean = false,
+)
+
+@Serializable
+data class VoiceJoinResponse(
+    val ok: Boolean = false,
+    val data: VoiceJoin? = null,
+)

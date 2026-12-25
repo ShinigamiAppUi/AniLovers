@@ -1,5 +1,9 @@
 package id.anilovers.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -75,12 +80,15 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.core.rtc.RtcSession
+import id.anilovers.app.core.rtc.RtcStatus
 import id.anilovers.app.data.coins.GiftItem
 import id.anilovers.app.data.discover.VoiceMessage
 import id.anilovers.app.data.voice.VoiceChannel
 import id.anilovers.app.data.voice.VoiceParticipant
 import id.anilovers.app.data.voice.VoiceParty
 import id.anilovers.app.ui.components.Avatar
+import id.anilovers.app.ui.components.RtcVideo
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
@@ -106,6 +114,8 @@ data class VoiceRoomUiState(
     val partyPickerOpen: Boolean = false,
     val partyFullscreen: Boolean = false,
     val partyBusy: Boolean = false,
+    val rtc: RtcSession? = null,
+    val mediaAvailable: Boolean = true,
 )
 
 private fun partyErrorText(e: Exception, fallback: String): String {
@@ -126,9 +136,13 @@ class VoiceRoomViewModel(private val graph: AppGraph, private val roomId: Int) :
     var state by mutableStateOf(VoiceRoomUiState())
         private set
 
+    private var rtc: RtcSession? = null
+    private var mediaRoomId = 0
+
     init {
         viewModelScope.launch {
             refresh(join = true)
+            startMedia()
             // Keep the member list, party state and chat close to live.
             while (true) {
                 delay(4000)
@@ -228,12 +242,29 @@ class VoiceRoomViewModel(private val graph: AppGraph, private val roomId: Int) :
         state = state.copy(chatOpen = !state.chatOpen)
     }
 
+    /** Joins the LiveKit room once so listeners hear the speakers and hosts can talk. */
+    private suspend fun startMedia() {
+        if (mediaRoomId == roomId) return
+        mediaRoomId = roomId
+        val join = runCatching { graph.voiceRepository.roomToken(roomId) }.getOrNull()
+        val session = RtcSession(graph.appContext, viewModelScope)
+        rtc = session
+        state = state.copy(rtc = session, mediaAvailable = join?.media == true)
+        if (join != null && join.media && join.url.isNotBlank() && join.token.isNotBlank()) {
+            session.connect(join.url, join.token)
+        }
+    }
+
     fun toggleMic() {
-        state = state.copy(micOn = !state.micOn)
+        val next = !state.micOn
+        state = state.copy(micOn = next)
+        rtc?.updateMic(next)
     }
 
     fun toggleCam() {
-        state = state.copy(camOn = !state.camOn)
+        val next = !state.camOn
+        state = state.copy(camOn = next)
+        rtc?.updateCamera(next)
     }
 
     fun send(text: String) {
@@ -250,9 +281,19 @@ class VoiceRoomViewModel(private val graph: AppGraph, private val roomId: Int) :
     }
 
     fun leave() {
+        rtc?.close()
+        rtc = null
+        mediaRoomId = 0
+        state = state.copy(rtc = null, micOn = false, camOn = false)
         viewModelScope.launch {
             runCatching { graph.discoverRepository.leaveVoiceRooms() }
         }
+    }
+
+    override fun onCleared() {
+        rtc?.close()
+        rtc = null
+        super.onCleared()
     }
 
     fun setGamesOpen(open: Boolean) {
@@ -337,6 +378,27 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Uni
     val state = viewModel.state
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.toggleMic()
+    }
+    val camPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.toggleCam()
+    }
+    val onMicClick: () -> Unit = {
+        if (state.micOn || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            viewModel.toggleMic()
+        } else {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    val onCamClick: () -> Unit = {
+        if (state.camOn || ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            viewModel.toggleCam()
+        } else {
+            camPermission.launch(Manifest.permission.CAMERA)
+        }
+    }
 
     if (state.gamesOpen) {
         VoiceGamesScreen(roomId = roomId, onBack = { viewModel.setGamesOpen(false) })
@@ -714,6 +776,23 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Uni
                 }
             }
         }
+        val rtc = state.rtc
+        if (state.camOn && rtc?.localVideo != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .height(120.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+            ) {
+                RtcVideo(
+                    room = rtc.room,
+                    track = rtc.localVideo,
+                    modifier = Modifier.matchParentSize(),
+                    mirror = true,
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -724,7 +803,7 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Uni
                 icon = if (state.camOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
                 label = "Kamera",
                 active = state.camOn,
-                onClick = viewModel::toggleCam,
+                onClick = onCamClick,
             )
             ControlButton(
                 icon = Icons.Filled.EmojiEmotions,
@@ -740,7 +819,7 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Uni
                         if (state.micOn) Brush.linearGradient(listOf(Color(0xFF8B7BFF), Color(0xFF6C4CE0)))
                         else Brush.linearGradient(listOf(Color(0xFF2B2350), Color(0xFF221A3D))),
                     )
-                    .clickable { viewModel.toggleMic() },
+                    .clickable { onMicClick() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -774,8 +853,18 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Uni
                 },
             )
         }
+        val rtcState = state.rtc
+        val statusText = when {
+            !state.mediaAvailable -> "Server media belum diatur. Suara belum tersambung."
+            rtcState?.status == RtcStatus.CONNECTED ->
+                if (state.micOn) "Terhubung ke server suara. Mikrofon aktif." else "Terhubung ke server suara. Mikrofon mati, ketuk untuk bicara."
+            rtcState?.status == RtcStatus.CONNECTING -> "Menyambungkan ke server suara..."
+            rtcState?.status == RtcStatus.FAILED -> rtcState.error ?: "Gagal terhubung ke server suara."
+            state.micOn -> "Mikrofon aktif."
+            else -> "Mikrofon mati. Ketuk untuk bericara."
+        }
         Text(
-            text = if (state.micOn) "Mikrofon aktif. Suara belum tersambung ke server audio." else "Mikrofon mati. Ketuk untuk bericara.",
+            text = statusText,
             color = TextMuted,
             fontSize = 11.sp,
             modifier = Modifier

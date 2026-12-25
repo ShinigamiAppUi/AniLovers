@@ -161,6 +161,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 onToggleMute = callVm::toggleMute,
                 onToggleSpeaker = callVm::toggleSpeaker,
                 onToggleCamera = callVm::toggleCamera,
+                onPermissionsGranted = callVm::retryMediaPermissions,
             )
             return@GradientBackground
         }

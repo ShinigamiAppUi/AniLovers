@@ -40,7 +40,7 @@ import id.anilovers.app.data.voice.VoiceRepository
 
 /** Simple hand-made container. Swap for Hilt later if the app grows. */
 class AppGraph(context: Context) {
-    private val appContext = context.applicationContext
+    val appContext = context.applicationContext
 
     val tokenStore = TokenStore(appContext)
     val api = ApiClient(BuildConfig.API_BASE_URL, tokenStore)

@@ -17,6 +17,11 @@ go run .                                          # serve on http://localhost:30
 ```
 The database defaults to `backend-go/anime.db` (override with `DB_PATH`). Uploads go to `backend-go/uploads` (override with `UPLOAD_DIR`).
 
+Voice rooms and calls use LiveKit as the media server. Set `LIVEKIT_URL` (for
+example `wss://voice.animeverse.id`), `LIVEKIT_API_KEY`, and
+`LIVEKIT_API_SECRET`. Without them, `calls/*` join records and
+`voice/channels/{id}/token` fall back to the old stub room/token.
+
 
 This project contains the dissected source code of the Android app **Wibuku** (package `wibuku.app.wibuku`, version 1.4.9, versionCode 87) extracted from the provided XAPK, plus a newly built backend API that replaces the original backend.
 

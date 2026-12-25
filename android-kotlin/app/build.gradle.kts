@@ -78,6 +78,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
+    // LiveKit media server (SFU) client for voice rooms and calls.
+    implementation("io.livekit:livekit-android:2.32.0")
+
     // Player for the watch screen (stream links from the backend): MPV (libmpv), not Media3.
     implementation("io.github.abdallahmehiz:mpv-android-lib:0.2.2")
 

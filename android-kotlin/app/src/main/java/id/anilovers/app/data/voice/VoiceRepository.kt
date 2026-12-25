@@ -32,6 +32,14 @@ class VoiceRepository(
         api.postEmpty("voice/leave-all", store.currentToken(), VoiceActionResponse.serializer())
     }
 
+    /** LiveKit URL and token for the room audio/video connection. */
+    suspend fun roomToken(id: Int): VoiceJoin? =
+        api.postEmpty(
+            "voice/channels/$id/token",
+            store.currentToken(),
+            VoiceJoinResponse.serializer(),
+        ).data
+
     /** Creates a channel and stores its PIN and nobar policy. */
     suspend fun create(
         name: String,

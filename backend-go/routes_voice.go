@@ -22,8 +22,10 @@ func (s *Server) canVoiceModerate(uid, target int) bool {
 }
 
 // Voice room routes from backend-anime/src/routes/voice.js.
-// Channels, members, chat, pins, party, stage state. It stores state only;
-// audio/video signaling needs a separate realtime server (same as Node).
+// Channels, members, chat, pins, party, stage state. When LiveKit is configured
+// (see media.go), the token routes return a LiveKit URL and token so the Android
+// app sends audio and video through the media server. Without it they return the
+// old stub room/token.
 func registerVoice(s *Server) {
 	const rulesVersion = 1
 	// Same catalog as pages/voice/voice_games.dart (kVoiceGames).
@@ -493,15 +495,27 @@ func registerVoice(s *Server) {
 		_, _ = rand.Read(buf)
 		return hex.EncodeToString(buf)
 	}
-	roomAction("token", func(room Row, b Row, me int) Row {
+	voiceJoin := func(room Row, me int) Row {
+		roomName := "voice-" + toStr(room["id"])
+		identity := "u" + toStr(me)
+		if join, ok := mediaJoin(roomName, identity, s.userNameForMedia(me), 10*time.Minute); ok {
+			join["room_id"] = room["id"]
+			return join
+		}
 		return Row{
 			"token":   "vt-" + toStr(room["id"]) + "-" + randHex(4),
 			"url":     "wss://" + env("VOICE_WS_HOST", "localhost") + "/voice/ws",
-			"room_id": room["id"], "room": room["id"], "identity": "u" + toStr(me), "expires_in": 600,
+			"room_id": room["id"], "room": roomName, "identity": identity, "expires_in": 600,
+			"media":   false,
 		}
+	}
+	roomAction("token", func(room Row, b Row, me int) Row {
+		return voiceJoin(room, me)
 	})
 	roomAction("video-token", func(room Row, b Row, me int) Row {
-		return Row{"token": "vv-" + toStr(room["id"]) + "-" + randHex(4), "room_id": room["id"], "expires_in": 600}
+		// Same LiveKit room and identity: the room join token already allows
+		// publishing the camera, so the app reuses one connection per room.
+		return voiceJoin(room, me)
 	})
 	roomAction("games", func(room Row, b Row, me int) Row {
 		var chosen any

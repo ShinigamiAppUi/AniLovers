@@ -7,8 +7,10 @@ import (
 )
 
 // Call state routes from backend-anime/src/routes/calls.js.
-// The backend stores call state, devices, blocks and settings and hands out
-// a room/token record; media transport itself is not served here.
+// The backend stores call state, devices, blocks and settings. When LiveKit is
+// configured (see media.go), join records carry a LiveKit URL and token so the
+// Android app can send audio and video through the media server. Without it,
+// join records keep the old stub room/token.
 func registerCalls(s *Server) {
 	const ringSeconds = 30
 	const maxCallSeconds = 4 * 3600
@@ -103,19 +105,24 @@ func registerCalls(s *Server) {
 		}
 	}
 	joinJSON := func(row Row, viewerID int) Row {
-		token := toStr(row["token"])
-		if token == "" {
-			token = "tok-" + toStr(row["id"])
-		}
 		room := toStr(row["room_id"])
 		if room == "" {
 			room = "call-" + toStr(row["id"])
 		}
 		identity := ""
+		name := ""
 		if viewerID != 0 {
 			identity = "u" + toStr(viewerID)
+			name = s.userNameForMedia(viewerID)
 		}
-		return Row{"url": callWSURL, "token": token, "room": room, "identity": identity, "expires_in": 600}
+		if join, ok := mediaJoin(room, identity, name, 10*time.Minute); ok {
+			return join
+		}
+		token := toStr(row["token"])
+		if token == "" {
+			token = "tok-" + toStr(row["id"])
+		}
+		return Row{"url": callWSURL, "token": token, "room": room, "identity": identity, "expires_in": 600, "media": false}
 	}
 	durationOf := func(row Row) int {
 		start := msOf(row["accepted_at"])
@@ -658,17 +665,11 @@ func registerCalls(s *Server) {
 			s.fail(w, http.StatusNotFound, "call not found")
 			return
 		}
-		token := toStr(row["token"])
-		if token == "" {
-			token = "tok-" + toStr(row["id"])
-		}
-		room := toStr(row["room_id"])
-		if room == "" {
-			room = "call-" + toStr(row["id"])
-		}
+		join := joinJSON(row, me)
 		s.ok(w, Row{"success": true, "data": Row{
-			"call": callJSON(row, me), "join": joinJSON(row, me),
-			"token": token, "room": room, "room_id": room, "expires_in": 600,
+			"call": callJSON(row, me), "join": join,
+			"token": join["token"], "room": join["room"], "room_id": join["room"],
+			"identity": join["identity"], "expires_in": join["expires_in"], "media": join["media"],
 		}})
 	}))
 

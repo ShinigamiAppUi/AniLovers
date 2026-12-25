@@ -2235,3 +2235,45 @@ Perubahan aplikasi Kotlin (`android-kotlin/`):
   overlay interaktif berfungsi penuh.
 
 Build `:app:assembleDebug` berhasil.
+
+### Pembaruan 25 Desember 2026: Server media LiveKit untuk voice room dan panggilan (P0 #1)
+
+Sumber kontrak: `flutter-app/src/config/api_config.dart` (`voiceTokenV2`,
+`callTokenV2`), `services/voice_service.dart`, `services/call/call_api.dart`;
+aplikasi asli memakai `wss://voice.animeverse.id`.
+
+Backend `backend-go/`:
+
+- `media.go` (baru): token JWT HS256 LiveKit berisi `iss`, `sub`, `name`, `exp`,
+  dan grant `video` (`roomJoin`, `room`, `canPublish`, `canSubscribe`,
+  `canPublishData`, `canUpdateOwnMetadata`). Aktif bila `LIVEKIT_URL`,
+  `LIVEKIT_API_KEY`, dan `LIVEKIT_API_SECRET` diisi.
+- `routes_calls.go`: `joinJSON` dan `POST /calls/{id}/token` mengirim `url`,
+  `token`, `room`, `identity`, `expires_in`, `provider: "livekit"`, dan
+  `media: true`. Tanpa LiveKit tetap memakai token stub lama dengan
+  `media: false`.
+- `routes_voice.go`: `POST /voice/channels/{id}/token` dan `video-token` memakai
+  room LiveKit `voice-<id>`, identity `u<uid>`, dan nama tampilan pengguna.
+  Tanpa LiveKit tetap memakai token `vt-`/`vv-` lama dengan `media: false`.
+- Tes `media_test.go`: `TestCallAndVoiceJoinUseLiveKit` dan
+  `TestMediaJoinFallbackWithoutLiveKit`; `go test ./...` lulus.
+
+Aplikasi Kotlin `android-kotlin/`:
+
+- `core/rtc/RtcSession.kt` (baru): koneksi LiveKit (connect, event, mikrofon,
+  kamera, speaker, video jauh, video lokal, tutup koneksi).
+- `ui/components/RtcVideo.kt` (baru): menggambar track video lewat
+  `TextureViewRenderer`.
+- `CallViewModel` dan `CallScreen`: bergabung ke LiveKit setelah panggilan
+  diterima; tombol bisukan, speaker, dan kamera memakai SDK; video lawan bicara
+  tampil penuh dan kamera sendiri jadi pratinjau kecil; izin mikrofon/kamera
+  diminta saat dipakai. Bila server media belum diatur, tampil pesan
+  "Server media belum diatur."
+- `VoiceRoomViewModel` dan `VoiceRoomDetailScreen`: bergabung ke LiveKit saat
+  masuk room; tombol mikrofon meminta izin lalu mengaktifkan mikrofon; kamera
+  menampilkan pratinjau lokal; teks status mengikuti koneksi nyata (teks
+  "Suara belum tersambung ke server audio" sudah dihapus).
+- `settings.gradle.kts`: repo JitPack untuk dependensi `audioswitch` milik
+  LiveKit. `app/build.gradle.kts`: `io.livekit:livekit-android:2.32.0`.
+- Verifikasi: `./gradlew :app:assembleDebug` berhasil. Belum diuji di perangkat
+  atau emulator dan belum diuji dengan server LiveKit sungguhan.

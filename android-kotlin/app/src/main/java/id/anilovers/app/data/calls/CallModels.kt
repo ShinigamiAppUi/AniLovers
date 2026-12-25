@@ -14,14 +14,16 @@ data class CallPeer(
     val vip: Boolean = false,
 )
 
-/** Room and token for the media engine. */
+/** Room and token for the media engine (LiveKit when media is true). */
 @Serializable
 data class CallJoin(
+    val provider: String = "",
     val url: String = "",
     val token: String = "",
     val room: String = "",
     val identity: String = "",
     @SerialName("expires_in") val expiresIn: Int = 0,
+    val media: Boolean = false,
 )
 
 /** One call row. All times are epoch milliseconds. */

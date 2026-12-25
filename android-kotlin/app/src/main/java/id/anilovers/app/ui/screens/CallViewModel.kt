@@ -11,6 +11,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import id.anilovers.app.AppGraph
 import id.anilovers.app.core.net.ApiException
+import id.anilovers.app.core.rtc.RtcSession
+import id.anilovers.app.core.rtc.RtcStatus
 import id.anilovers.app.data.calls.CallInfo
 import id.anilovers.app.data.calls.CallJoin
 import kotlinx.coroutines.Job
@@ -26,6 +28,7 @@ data class CallUiState(
     val cameraOn: Boolean = false,
     val speakerOn: Boolean = false,
     val notice: String? = null,
+    val rtc: RtcSession? = null,
 )
 
 /** Turns the refusal codes from the backend into the same text the app uses. */
@@ -58,12 +61,16 @@ class CallViewModel(private val graph: AppGraph, context: Context) : ViewModel()
         Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
             ?.takeIf { it.isNotBlank() } ?: "android-device"
 
+    private val appContext = context.applicationContext
+
     var state by mutableStateOf(CallUiState())
         private set
 
     private var pollJob: Job? = null
     private var seenForCall = 0
     private var deviceRegistered = false
+    private var rtc: RtcSession? = null
+    private var mediaCallId = 0
 
     fun startPolling() {
         if (!deviceRegistered) {
@@ -93,6 +100,7 @@ class CallViewModel(private val graph: AppGraph, context: Context) : ViewModel()
         if (call != null) {
             val current = state.call
             if (current?.id != call.id) {
+                disconnectMedia()
                 state = state.copy(
                     call = call,
                     join = active.join,
@@ -103,6 +111,7 @@ class CallViewModel(private val graph: AppGraph, context: Context) : ViewModel()
             } else {
                 state = state.copy(call = call, join = active.join ?: state.join)
             }
+            syncMedia()
             if (call.isIncoming && call.status == "ringing" && seenForCall != call.id) {
                 seenForCall = call.id
                 try {
@@ -114,6 +123,7 @@ class CallViewModel(private val graph: AppGraph, context: Context) : ViewModel()
         }
         val current = state.call ?: return
         if (current.isTerminal) {
+            disconnectMedia()
             state = state.copy(call = null, join = null)
             return
         }
@@ -123,6 +133,7 @@ class CallViewModel(private val graph: AppGraph, context: Context) : ViewModel()
         } catch (_: Exception) {
             null
         }
+        disconnectMedia()
         state = state.copy(
             call = null,
             join = null,
@@ -164,6 +175,7 @@ class CallViewModel(private val graph: AppGraph, context: Context) : ViewModel()
                 } else {
                     state.copy(busy = false, notice = "Gagal memproses panggilan. Coba lagi nanti.")
                 }
+                syncMedia()
             } catch (e: Exception) {
                 state = state.copy(
                     busy = false,
@@ -185,6 +197,7 @@ class CallViewModel(private val graph: AppGraph, context: Context) : ViewModel()
                     call = data.call ?: state.call,
                     join = data.join ?: state.join,
                 )
+                syncMedia()
             } catch (e: Exception) {
                 val code = errorCode(e)
                 state = state.copy(
@@ -209,6 +222,7 @@ class CallViewModel(private val graph: AppGraph, context: Context) : ViewModel()
                 graph.callRepository.decline(call.id, deviceId)
             } catch (_: Exception) {
             }
+            disconnectMedia()
             state = state.copy(busy = false, call = null, join = null, notice = "Panggilan ditolak")
         }
     }
@@ -222,6 +236,7 @@ class CallViewModel(private val graph: AppGraph, context: Context) : ViewModel()
                 graph.callRepository.hangup(call.id)
             } catch (_: Exception) {
             }
+            disconnectMedia()
             state = state.copy(
                 busy = false,
                 call = null,
@@ -235,15 +250,62 @@ class CallViewModel(private val graph: AppGraph, context: Context) : ViewModel()
     }
 
     fun toggleMute() {
-        state = state.copy(muted = !state.muted)
+        val next = !state.muted
+        state = state.copy(muted = next)
+        rtc?.updateMic(!next)
     }
 
     fun toggleSpeaker() {
-        state = state.copy(speakerOn = !state.speakerOn)
+        val next = !state.speakerOn
+        state = state.copy(speakerOn = next)
+        rtc?.updateSpeaker(next)
     }
 
     fun toggleCamera() {
-        state = state.copy(cameraOn = !state.cameraOn)
+        val next = !state.cameraOn
+        state = state.copy(cameraOn = next)
+        rtc?.updateCamera(next)
+    }
+
+    /** Called after the microphone/camera permission dialog is accepted. */
+    fun retryMediaPermissions() {
+        val call = state.call ?: return
+        if (call.status != "accepted") return
+        val session = rtc ?: return
+        session.updateMic(!state.muted)
+        if (call.isVideo && state.cameraOn) session.updateCamera(true)
+    }
+
+    /** Joins the LiveKit room once the call is accepted. */
+    private fun syncMedia() {
+        val call = state.call ?: return
+        val join = state.join ?: return
+        if (call.status != "accepted" || join.token.isBlank() || join.url.isBlank()) return
+        var session = rtc
+        if (session == null) {
+            session = RtcSession(appContext, viewModelScope)
+            rtc = session
+            state = state.copy(rtc = session)
+        }
+        if (mediaCallId == call.id) return
+        mediaCallId = call.id
+        if (!join.media) return
+        session.connect(join.url, join.token)
+        session.updateMic(!state.muted)
+        if (call.isVideo && state.cameraOn) session.updateCamera(true)
+        if (state.speakerOn) session.updateSpeaker(true)
+    }
+
+    private fun disconnectMedia() {
+        rtc?.close()
+        rtc = null
+        mediaCallId = 0
+        state = state.copy(rtc = null)
+    }
+
+    override fun onCleared() {
+        disconnectMedia()
+        super.onCleared()
     }
 
     fun clearNotice() {
