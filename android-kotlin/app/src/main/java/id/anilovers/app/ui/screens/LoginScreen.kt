@@ -19,21 +19,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.anilovers.app.AniLoversApp
+import id.anilovers.app.BuildConfig
 import id.anilovers.app.ui.components.GradientBackground
+import id.anilovers.app.ui.components.UtmDebugCard
 import id.anilovers.app.ui.login.LoginViewModel
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
@@ -51,9 +62,40 @@ fun LoginScreen(
     onLoggedIn: () -> Unit,
 ) {
     val state = viewModel.state
+    val app = LocalContext.current.applicationContext as AniLoversApp
+    var secretTaps by remember { mutableIntStateOf(0) }
+    var showReferrer by remember { mutableStateOf(false) }
+
+    // Fetch the Play Install Referrer while the login screen is open.
+    LaunchedEffect(Unit) {
+        runCatching { app.graph.installReferrerStore.ensureFetched() }
+    }
 
     LaunchedEffect(state.loggedIn) {
-        if (state.loggedIn) onLoggedIn()
+        if (state.loggedIn) {
+            runCatching {
+                val uid = app.graph.tokenStore.currentUid() ?: 0
+                app.graph.profileExtrasRepository.sendInstallUtmOnce(uid)
+            }
+            onLoggedIn()
+        }
+    }
+
+    if (showReferrer) {
+        AlertDialog(
+            onDismissRequest = { showReferrer = false },
+            title = { Text("Referrer", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                UtmDebugCard(
+                    referrerStore = app.graph.installReferrerStore,
+                    endpoint = BuildConfig.API_BASE_URL.trimEnd('/') + "/utm",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showReferrer = false }) { Text("Tutup", color = Color(0xFF9FB4FF)) }
+            },
+            containerColor = Color(0xFF1A1B26),
+        )
     }
 
     GradientBackground {
@@ -195,7 +237,24 @@ fun LoginScreen(
                 text = "AnimeLovers · Experience the vibe",
                 color = TextMuted,
                 fontSize = 10.5.sp,
+                modifier = Modifier.clickable { secretTaps += 1 },
             )
+            if (secretTaps >= 5) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Info Tersembunyi",
+                    color = TextMuted,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Referrer",
+                    color = Color(0xFF9FB4FF),
+                    fontSize = 11.5.sp,
+                    modifier = Modifier.clickable { showReferrer = true },
+                )
+            }
         }
     }
 }

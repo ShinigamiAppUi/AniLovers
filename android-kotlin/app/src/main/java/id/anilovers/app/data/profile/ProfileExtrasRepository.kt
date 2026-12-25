@@ -10,6 +10,7 @@ class ProfileExtrasRepository(
     private val api: ApiClient,
     private val store: TokenStore,
     context: Context,
+    private val referrerStore: InstallReferrerStore = InstallReferrerStore(context),
 ) {
     private val prefs = context.getSharedPreferences("profile_extras", Context.MODE_PRIVATE)
 
@@ -60,27 +61,39 @@ class ProfileExtrasRepository(
     ).data.items
 
     /**
-     * Reports the install/device metadata once per account. The Play Install
-     * Referrer library is not included, so the utm_* fields stay empty and
-     * only the device info is sent.
+     * Reports the Play Install Referrer UTM and device metadata once per
+     * account, like the original `InstallReferrerService.sendIfNeeded`.
      */
-    suspend fun sendInstallUtmOnce(uid: Int) {
-        if (uid <= 0) return
-        val key = "utm_sent_$uid"
-        if (prefs.getBoolean(key, false)) return
+    suspend fun sendInstallUtmOnce(uid: Int): Boolean {
+        if (uid <= 0) return false
+        val token = store.currentToken().orEmpty()
+        if (token.isBlank()) return false
+        if (referrerStore.isSent(uid)) return true
+        val utm = referrerStore.ensureFetched() ?: return false
         val body = UtmBody(
+            utmSource = utm.utmSource.trim().ifEmpty { null },
+            utmMedium = utm.utmMedium.trim().ifEmpty { null },
+            utmCampaign = utm.utmCampaign.trim().ifEmpty { null },
+            utmContent = utm.utmContent.trim().ifEmpty { null },
+            utmTerm = utm.utmTerm.trim().ifEmpty { null },
+            referrerRaw = utm.referrerRaw,
+            referrerClickAt = utm.clickAt,
+            installBeginAt = utm.beginAt,
+            extra = utm.extra.takeIf { it.isNotEmpty() },
+            googlePlayInstant = utm.googlePlayInstant,
+            simulated = utm.simulated,
             deviceBrand = Build.BRAND?.take(100),
             deviceModel = Build.MODEL?.take(100),
             androidSdk = Build.VERSION.SDK_INT,
-            simulated = false,
         )
         val res = api.post(
             "utm",
             body,
             UtmBody.serializer(),
-            store.currentToken(),
+            token,
             UtmResponse.serializer(),
         )
-        if (res.success) prefs.edit().putBoolean(key, true).apply()
+        if (res.success) referrerStore.markSent(uid)
+        return res.success
     }
 }

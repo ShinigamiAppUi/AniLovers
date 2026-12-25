@@ -102,7 +102,7 @@ data class UtmBody(
     @SerialName("referrer_raw") val referrerRaw: String? = null,
     @SerialName("referrer_click_at") val referrerClickAt: Long = 0,
     @SerialName("install_begin_at") val installBeginAt: Long = 0,
-    val extra: String? = null,
+    val extra: Map<String, String>? = null,
     @SerialName("google_play_instant") val googlePlayInstant: Boolean = false,
     val simulated: Boolean = false,
     @SerialName("device_brand") val deviceBrand: String? = null,

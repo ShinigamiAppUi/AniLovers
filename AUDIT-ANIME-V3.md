@@ -2350,3 +2350,66 @@ Perubahan Android (`android-kotlin/`):
 
 Verifikasi: `./gradlew :app:assembleDebug` berhasil. Belum diuji di perangkat
 (kontrol rotasi dan bilah sistem belum dilihat langsung).
+
+### Pembaruan 25 Desember 2026: UTM Play Install Referrer
+
+Sumber kontrak: `flutter-app/src/services/install_referrer_service.dart`,
+`flutter-app/src/widgets/utm_debug_card.dart`, `flutter-app/src/pages/login_page.dart`,
+dan `flutter-app/src/pages/splashscreen.dart`.
+
+Audit aplikasi asli:
+
+- `InstallReferrerService.fetchAndSave` memakai library
+  `android_play_install_referrer`. Nilai yang disimpan ke SharedPreferences:
+  `install_referrer_raw` (string mentah), `install_utm_v1` (JSON berisi lima
+  `utm_*` kosong/non-kosong, `referrer_raw`, `referrer_click_at`,
+  `install_begin_at`, `google_play_instant`, `simulated`, dan `extra`), serta
+  `install_campaign` (isi `utm_campaign` maksimal 60 huruf).
+- `parseReferrer` mengurai `key=value&...`, mendekode `%xx` bila ada, mengambil
+  lima `utm_*` (trim), dan menaruh yang tidak kosong di `extra`. Bila raw kosong
+  (sideload/bukan Play Store), hasilnya tetap disimpan dengan raw kosong.
+- `sendIfNeeded` menolak token kosong, memeriksa kunci
+  `install_utm_sent_<akun>`, membaca referrer (fetch bila belum ada), menambah
+  `device_brand`, `device_model`, `android_sdk`, lalu `POST utm` dengan
+  `Authorization: Bearer`. Bila balasan `success: true`, kunci sent disimpan.
+  Fetch dijalankan saat layar login dibuka dan pengiriman dilakukan setelah
+  login berhasil (juga di splash untuk sesi tersimpan).
+- `setManualReferrer` (alat uji tanpa Play Store) mengurai teks, mengisi
+  `referrer_click_at = sekarang - 120` detik, `install_begin_at = sekarang`
+  detik, `simulated = true`, lalu menghapus semua kunci sent.
+- `resetForDebug` menghapus `install_utm_v1`, `install_referrer_raw`,
+  `install_campaign`, dan semua kunci `install_utm_sent_*`.
+- Kartu debug asli berjudul "DEBUG UTM / Install Referrer" berisi Status, lima
+  `utm_*`, Param lain, Klik link, Mulai install, Play Instant, Referrer raw,
+  Terkirim utk, Endpoint, tombol "Ambil ulang", "Reset cache", serta simulasi
+  referrer. Timestamp bisa detik atau milidetik (nilai > 1e12 dianggap ms).
+- Di aplikasi asli, kartu debug ada di area "Info Tersembunyi" halaman login
+  bersama baris "Referrer" dan "Deep Link".
+
+Backend `backend-go/`: tidak berubah. `POST /utm` di `routes_profile_extras.go`
+sudah menerima semua field itu, termasuk `extra` (map atau string) dan
+menyimpannya ke tabel `install_utms`.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `app/build.gradle.kts`: dependensi `com.android.installreferrer:installreferrer:2.2`.
+- `data/profile/InstallReferrerStore.kt` (baru): klien Play Install Referrer,
+  parsing UTM, simpan ke SharedPreferences `install_referrer` dengan kunci yang
+  sama seperti aplikasi asli, status terkirim per uid, simulasi referrer,
+  reset cache, ringkasan, dan info debug.
+- `data/profile/ProfileExtrasRepository.kt`: `sendInstallUtmOnce(uid)` kini
+  membaca referrer, mengisi semua field UTM, `extra`, timestamp, perangkat, dan
+  menandai terkirim per akun. `UtmBody.extra` diubah menjadi map.
+- `AniLoversApp.kt`: mendaftarkan `installReferrerStore` dan meneruskannya ke
+  `ProfileExtrasRepository`.
+- `SplashScreen.kt` dan `LoginScreen.kt`: mengambil referrer saat layar dibuka
+  dan mengirim UTM setelah login/sesi tersimpan.
+- `ui/components/UtmDebugCard.kt` (baru): kartu debug dengan isi dan tombol yang
+  sama seperti aslinya. Di `LoginScreen.kt`, ketuk teks footer
+  "AnimeLovers · Experience the vibe" 5 kali untuk membuka "Info Tersembunyi" →
+  "Referrer" yang menampilkan kartu debug.
+
+Yang belum: "Deep Link" di Info Tersembunyi belum ditiru; pengiriman UTM nyata
+butuh aplikasi terpasang dari Play Store lewat link dengan parameter UTM, jadi
+belum bisa diuji di lingkungan ini. Build `:app:assembleDebug` berhasil. UI
+belum dicoba di perangkat atau emulator.

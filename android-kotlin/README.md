@@ -163,6 +163,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Customize | `GET avatar-frames`, `GET users/theme-preferences`, `GET users/bg-komentar` |
 | Media Timeline | `POST upload/image?purpose=timeline`, `POST timeline/videos`, `POST timeline/videos/{id}/chunk?offset=` |
 | Overlay story | `POST timeline/stories` (overlay `text`, `sticker`, `poll`, `quiz`, `question`, `anime`, `mention`, `music`, `draw`), `GET timeline/stories/{id}/responses`, `POST timeline/stories/{id}/respond` |
+| UTM / Install Referrer | `POST utm` (Play Install Referrer dibaca saat login, dikirim sekali per akun; ketuk teks footer login 5x → Referrer untuk kartu debug) |
 
 Semua waktu timeline adalah epoch milidetik. `created_at` di model timeline
 bertipe `Long`.
@@ -172,6 +173,6 @@ perlu handshake enkripsi.
 
 ## Urutan kerja berikutnya
 
-1. Sambungkan audio/video voice room dan panggilan ke server media.
-2. Tombol kirim gift LIVE di dalam Voice Room.
-3. Login Google asli dan Google Play Billing untuk VIP.
+1. Login Google asli dan Google Play Billing untuk VIP.
+
+(Sambungan media LiveKit, gift LIVE di Voice Room, push FCM, dan UTM Play Install Referrer sudah ada.)
