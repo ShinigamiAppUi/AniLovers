@@ -1683,8 +1683,46 @@ Perubahan aplikasi Kotlin (`android-kotlin/`):
   pesan tersembunyi tetap tampil seperti sebelumnya.
 
 Yang belum: `start_ms`/`dur_ms` belum dipakai untuk memotong lagu (sama seperti
-pemutar asli); belum ada menu pemilik "Ganti lagu"/"Hapus lagu" di pil profil
-(pengelolaan tetap lewat Edit Profil); belum ada kontrol audio di notifikasi
-atau layar kunci; lagu belum berhenti otomatis saat pindah ke layar lain yang
-masih memakai profil yang sama; UI dan suara belum dicoba di perangkat atau
-emulator.
+pemutar asli); belum ada kontrol audio di notifikasi atau layar kunci; lagu
+belum berhenti otomatis saat pindah ke layar lain yang masih memakai profil
+yang sama; UI dan suara belum dicoba di perangkat atau emulator.
+
+### Pembaruan 25 Desember 2026: Menu pemilik di pil lagu profil
+
+Sumber kontrak: `flutter-app/src/widgets/profile/profile_music_bar.dart`
+(`_ownerMenu`, `_pick`, `_remove`, `_musicPill`).
+
+Audit aplikasi asli:
+
+- Saat pil lagu diketuk oleh pemilik, aplikasi asli membuka lembar menu berjudul
+  "Lagu profil" berisi "Ganti lagu" dan "Hapus lagu" (merah). Pengunjung biasa
+  tidak melihat menu ini.
+- "Ganti lagu" membuka pemilih musik (memakai daftar musik yang sama dengan
+  story), lalu memanggil `PUT profile-music` dengan lagu terpilih dan menutup
+  pemilih. "Hapus lagu" memanggil `DELETE profile-music` lalu menampilkan pesan
+  "Lagu profil dihapus.".
+- Pesan gagal: "Lagu gagal dipasang. Coba lagi." dan "Gagal menghapus. Coba
+  lagi."; lagu yang sedang terpasang ditandai di pemilih.
+
+Backend: tidak perlu perubahan. `PUT/DELETE profile-music` dan
+`GET timeline/music/tracks` sudah tersedia; respons musik memuat `can_set`.
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `ui/components/ProfileMusicBar.kt`: `ProfileMusicBar` menerima `isOwner` dan
+  `onMusicChanged`. Untuk pemilik, pil menampilkan tombol titik tiga yang membuka
+  menu "Ganti lagu" dan "Hapus lagu". Dialog `ProfileMusicPickerDialog` memuat
+  daftar lagu dari `GET timeline/music/tracks`, menandai lagu yang terpasang, dan
+  memanggil `PUT profile-music`; "Hapus lagu" memanggil `DELETE profile-music`.
+  Hasil langsung memperbarui status musik di layar dan memutar/menghentikan lagu.
+  Ketuk pil tetap menjeda/melanjutkan lagu untuk semua pengguna.
+- `ProfilScreen`: pil di profil sendiri memakai `isOwner = true` dan memperbarui
+  `musicState` dari hasil menu.
+- `PublicProfileScreen`: `ProfileHeader` meneruskan `profile.relation.isSelf`
+  sebagai `isOwner`, dan `PublicProfileViewModel.updateMusic` menyimpan status
+  musik terbaru sehingga menu pemilik juga tersedia saat membuka profil sendiri
+  lewat layar profil publik.
+
+Yang belum: menu berupa dropdown di pil, bukan bottom sheet seperti aplikasi
+asli; lagu tidak dijeda sementara saat pemilih terbuka; pemilih belum punya
+pencarian; UI belum dicoba di perangkat atau emulator.

@@ -328,7 +328,11 @@ fun ProfilScreen(
         if (musicTrack != null || musicHidden.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
             if (musicTrack != null) {
-                ProfileMusicBar(musicTrack)
+                ProfileMusicBar(
+                    music = musicTrack,
+                    isOwner = true,
+                    onMusicChanged = { musicState = it },
+                )
             } else {
                 Row(
                     modifier = Modifier

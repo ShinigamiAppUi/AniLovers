@@ -273,6 +273,10 @@ class PublicProfileViewModel(
         state = state.copy(message = null)
     }
 
+    fun updateMusic(music: ProfileMusicState) {
+        state = state.copy(music = music)
+    }
+
     fun openModeration() {
         if (!state.canModerate) return
         state = state.copy(moderationOpen = true, moderationBusy = true, moderationError = null)
@@ -489,7 +493,7 @@ fun PublicProfileScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item(key = "header") { ProfileHeader(profile, state.music) }
+                item(key = "header") { ProfileHeader(profile, state.music, viewModel::updateMusic) }
 
                 if (relation != null && !relation.isSelf && !relation.blockedBy) {
                     item(key = "actions") {
@@ -731,7 +735,11 @@ fun PublicProfileScreen(
 }
 
 @Composable
-private fun ProfileHeader(profile: PublicProfile, music: ProfileMusicState? = null) {
+private fun ProfileHeader(
+    profile: PublicProfile,
+    music: ProfileMusicState? = null,
+    onMusicChanged: (ProfileMusicState) -> Unit = {},
+) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -805,7 +813,11 @@ private fun ProfileHeader(profile: PublicProfile, music: ProfileMusicState? = nu
         if (musicTrack != null || musicHidden.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             if (musicTrack != null) {
-                ProfileMusicBar(musicTrack)
+                ProfileMusicBar(
+                    music = musicTrack,
+                    isOwner = profile.relation.isSelf,
+                    onMusicChanged = onMusicChanged,
+                )
             } else {
                 Row(
                     modifier = Modifier

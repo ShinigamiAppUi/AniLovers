@@ -128,7 +128,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Jadwal | `GET series/schedule` (7 hari, WIB) |
 | Koleksi | `GET pins`, `GET users/series-subscriptions` |
 | Profil publik | `GET users/{id}` |
-| Lagu profil | `GET profile-music/{id}`, `PUT/DELETE profile-music`, `GET timeline/music/tracks` (diputar dengan MediaPlayer, autoplay + loop) |
+| Lagu profil | `GET profile-music/{id}`, `PUT/DELETE profile-music`, `GET timeline/music/tracks` (diputar dengan MediaPlayer, autoplay + loop; pemilik punya menu Ganti/Hapus lagu di pil) |
 | Komentar | `GET komentar`, `POST komentar`, `POST komentar/{id}/react` |
 | Pesan / teman | `GET messages`, `GET friends`, `GET search/users` (tambah teman) |
 | Voice / panggilan | `GET voice/rooms`, `GET calls`, `POST calls` |
