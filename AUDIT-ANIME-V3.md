@@ -2132,3 +2132,18 @@ halaman game dimuat di WebView dengan token di fragmen URL, belum memakai jembat
 JS `window.ONU`/WebSocket game; daftar ban masih menampilkan ban yang dibuat
 pengguna sendiri (belum ada tampilan gabungan semua moderator); UI belum dicoba di
 perangkat atau emulator. Build `:app:assembleDebug` berhasil.
+
+---
+
+## Pembaruan: Push notification FCM (11)
+
+Sudah dikerjakan:
+- Backend `routes_calls.go`: `POST /calls/device` sekarang menerima dan menyimpan `fcm_token`/`fcmToken` pada tabel `call_devices` (kolom baru `fcm_token`, migrasi `ensureColumn`). Token perangkat bisa didaftarkan meskipun pengguna tidak sedang membuat panggilan.
+- Backend `schema.sql` dan `main.go`: kolom `fcm_token` ditambahkan ke `call_devices`.
+- Android: dependensi `firebase-messaging-ktx` ditambahkan; konfigurasi Firebase dari `res/values/firebase.xml` (project asli) agar `FirebaseApp` terinisialisasi; `push/FcmService` (FirebaseMessagingService) menangani token baru dan pesan masuk, menampilkan notifikasi; `push/PushRegistration` mendaftarkan token ke backend.
+- `AndroidManifest.xml`: izin `POST_NOTIFICATIONS` dan service FCM dengan filter `MESSAGING_EVENT`.
+- `MainActivity.kt`: meminta izin notifikasi di Android 13+.
+- `MainShell.kt`: mengambil token FCM saat aplikasi masuk dan mendaftarkannya.
+- `CallRepository.registerDevice` sekarang menerima `fcmToken`.
+
+Belum diuji di perangkat: pengiriman push sesungguhnya membutuhkan kredensial Firebase (service account) di backend dan aplikasi terpasang; backend saat ini menyimpan token tetapi belum mengirim push lewat FCM HTTP API.

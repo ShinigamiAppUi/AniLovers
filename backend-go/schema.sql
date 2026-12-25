@@ -329,6 +329,7 @@ CREATE TABLE call_devices (
   user_id INTEGER NOT NULL,
   device_id TEXT UNIQUE NOT NULL,
   platform TEXT,
+  fcm_token TEXT,
   created_at TEXT
 );
 CREATE TABLE call_settings (

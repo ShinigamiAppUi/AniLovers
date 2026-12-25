@@ -216,8 +216,10 @@ func registerCalls(s *Server) {
 			fieldRule{Key: "device_id", MaxLen: 255},
 			fieldRule{Key: "deviceId", MaxLen: 255},
 			fieldRule{Key: "token", MaxLen: 255},
-			fieldRule{Key: "platform", MaxLen: 50},
-		)
+					fieldRule{Key: "platform", MaxLen: 50},
+		fieldRule{Key: "fcm_token", MaxLen: 512},
+		fieldRule{Key: "fcmToken", MaxLen: 512},
+	)
 		if !valid {
 			return
 		}
@@ -227,6 +229,7 @@ func registerCalls(s *Server) {
 			return
 		}
 		existing, found := s.queryOne("SELECT * FROM call_devices WHERE device_id=?", deviceID)
+		fcmToken := strings.TrimSpace(firstNonEmpty(b, "fcm_token", "fcmToken"))
 		if found {
 			var platform any
 			if truthy(b["platform"]) {
@@ -234,14 +237,25 @@ func registerCalls(s *Server) {
 			} else if truthy(existing["platform"]) {
 				platform = existing["platform"]
 			}
-			_, _ = s.exec("UPDATE call_devices SET user_id=?, platform=? WHERE id=?", me, platform, existing["id"])
+			if fcmToken == "" && truthy(existing["fcm_token"]) {
+				fcmToken = strings.TrimSpace(toStr(existing["fcm_token"]))
+			}
+			fcmVal := any(nil)
+			if fcmToken != "" {
+				fcmVal = fcmToken
+			}
+			_, _ = s.exec("UPDATE call_devices SET user_id=?, platform=?, fcm_token=? WHERE id=?", me, platform, fcmVal, existing["id"])
 		} else {
 			var platform any
 			if truthy(b["platform"]) {
 				platform = b["platform"]
 			}
-			_, _ = s.exec("INSERT INTO call_devices (user_id,device_id,platform,created_at) VALUES (?,?,?,?)",
-				me, deviceID, platform, nowIso())
+			fcmVal := any(nil)
+			if fcmToken != "" {
+				fcmVal = fcmToken
+			}
+			_, _ = s.exec("INSERT INTO call_devices (user_id,device_id,platform,fcm_token,created_at) VALUES (?,?,?,?,?)",
+				me, deviceID, platform, fcmVal, nowIso())
 		}
 		s.ok(w, Row{"success": true, "data": Row{
 			"device_id": deviceID, "registered": true, "has_device": true,

@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.anilovers.app.AniLoversApp
+import id.anilovers.app.push.PushRegistration
 import id.anilovers.app.data.offline.DownloadedEpisode
 import id.anilovers.app.ui.components.GradientBackground
 import id.anilovers.app.ui.screens.AnimeListScreen
@@ -108,6 +109,13 @@ fun MainShell(onLoggedOut: () -> Unit) {
     val callVm: CallViewModel = viewModel(factory = CallViewModel.factory(app.graph, context))
     val callState = callVm.state
     LaunchedEffect(Unit) { callVm.startPolling() }
+    LaunchedEffect(Unit) {
+        com.google.firebase.messaging.FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+            if (task.isSuccessful) {
+                task.result?.let { PushRegistration.register(context, it) }
+            }
+        }
+    }
     LaunchedEffect(callState.notice) {
         callState.notice?.let {
             Toast.makeText(context, it, Toast.LENGTH_SHORT).show()

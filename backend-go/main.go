@@ -94,6 +94,7 @@ func openDB(path string) (*sql.DB, error) {
 	ensureColumn(db, "timeline_story_responses", "choice", "ALTER TABLE timeline_story_responses ADD COLUMN choice INTEGER DEFAULT -1")
 	ensureColumn(db, "timeline_story_responses", "correct", "ALTER TABLE timeline_story_responses ADD COLUMN correct INTEGER DEFAULT 0")
 	ensureColumn(db, "calls", "accepted_device", "ALTER TABLE calls ADD COLUMN accepted_device TEXT")
+	ensureColumn(db, "call_devices", "fcm_token", "ALTER TABLE call_devices ADD COLUMN fcm_token TEXT")
 	ensureColumn(db, "users", "avatar_frame", "ALTER TABLE users ADD COLUMN avatar_frame TEXT")
 	ensureColumn(db, "users", "social_media", "ALTER TABLE users ADD COLUMN social_media TEXT")
 	ensureColumn(db, "users", "bg_komentar", "ALTER TABLE users ADD COLUMN bg_komentar TEXT")

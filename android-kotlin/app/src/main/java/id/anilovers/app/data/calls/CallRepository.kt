@@ -20,10 +20,10 @@ class CallRepository(
             CallSettingsResponse.serializer(),
         ).data
 
-    suspend fun registerDevice(deviceId: String) {
+    suspend fun registerDevice(deviceId: String, fcmToken: String = "") {
         api.post(
             "calls/device",
-            CallDeviceRequest(deviceId = deviceId),
+            CallDeviceRequest(deviceId = deviceId, fcmToken = fcmToken),
             CallDeviceRequest.serializer(),
             store.currentToken(),
             CallGenericResponse.serializer(),

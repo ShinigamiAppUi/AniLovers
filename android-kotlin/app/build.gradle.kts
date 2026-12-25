@@ -81,6 +81,9 @@ dependencies {
     // Player for the watch screen (stream links from the backend): MPV (libmpv), not Media3.
     implementation("io.github.abdallahmehiz:mpv-android-lib:0.2.2")
 
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging-ktx")
+
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
 
