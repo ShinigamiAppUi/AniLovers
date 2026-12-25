@@ -162,7 +162,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Koin & Pendapatan | `GET coins/balance`, `GET coins/transactions`, `POST coins/topup`, `GET coins/topup/{ref}`, `POST coins/withdraw`, `GET coins/withdrawals` |
 | Customize | `GET avatar-frames`, `GET users/theme-preferences`, `GET users/bg-komentar` |
 | Media Timeline | `POST upload/image?purpose=timeline`, `POST timeline/videos`, `POST timeline/videos/{id}/chunk?offset=` |
-| Overlay story | `POST timeline/stories` (overlay `text`, `sticker`, `poll`, `quiz`, `question`, `anime`, `mention`, `music`, `draw`), `GET timeline/stories/{id}/responses`, `POST timeline/stories/{id}/respond` |
+| Overlay story | `POST timeline/stories` (overlay `text`, `sticker`, `poll`, `quiz`, `question`, `anime`, `mention`, `music`, `draw`), `GET timeline/stories/{id}`, `GET timeline/stories/{id}/responses` (opsional `?overlay=N`), `POST timeline/stories/{id}/respond`; ketuk anime/post/story/mention membuka kontennya, pemilik membuka daftar jawaban, musik ikut diputar, composer bisa atur ukuran dan rotasi |
 | UTM / Install Referrer | `POST utm` (Play Install Referrer dibaca saat login, dikirim sekali per akun; ketuk teks footer login 5x → Referrer untuk kartu debug) |
 
 Semua waktu timeline adalah epoch milidetik. `created_at` di model timeline

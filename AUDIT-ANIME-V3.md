@@ -2413,3 +2413,42 @@ Yang belum: "Deep Link" di Info Tersembunyi belum ditiru; pengiriman UTM nyata
 butuh aplikasi terpasang dari Play Store lewat link dengan parameter UTM, jadi
 belum bisa diuji di lingkungan ini. Build `:app:assembleDebug` berhasil. UI
 belum dicoba di perangkat atau emulator.
+
+### Pembaruan 25 Desember 2026: Sisa overlay story
+
+Sumber kontrak: `flutter-app/src/widgets/story/story_widgets.dart`,
+`story_stickers.dart`, `story_music.dart`, `story_responses_sheet.dart`, dan
+`pages/story/story_viewer_page.dart`.
+
+Backend `backend-go/`:
+
+- `routes_home.go`: `storyJSON` kini menyertakan `author` (dan `uid`) agar
+  aplikasi bisa membuka story yang ditautkan overlay `story` dengan penulis
+  yang benar.
+- `POST /timeline/stories`: setiap overlay `mention` mengirim notifikasi
+  `story_mention` (kategori `interaksi`, judul "Sebutan di story", teks
+  "<nama> menyebutmu di story", `uid_sender`, `associated_id` = id story) lewat
+  `notifyUser`. Mention ke diri sendiri dan uid tidak valid dilewati.
+- Tes baru `TestStoryMentionOverlayNotifiesUsers` di `story_overlays_test.go`:
+  notifikasi mention terkirim sekali, mention diri sendiri tidak dikirim, dan
+  detail story memuat `author`.
+
+Aplikasi Kotlin (`android-kotlin/`):
+
+- `StoryModels.kt`: `Story` menambah `uid` dan `author` (opsional).
+- `StoryRepository.kt`: `story(id)` untuk `GET timeline/stories/{id}` dan
+  `responses(storyId, overlay)` dengan parameter `?overlay=N`.
+- `StoryOverlayViews.kt`: overlay `anime`, `mention`, `post`, dan `story` bisa
+  diketuk (`onOpen`); pemilik story bisa mengetuk poll/kuis/pertanyaan untuk
+  membuka daftar hasil dan jawaban (`onOpenResponses`).
+- `StoryViewerScreen.kt`: aksi ketuk membuka `SeriesDetailScreen` (lalu pemutar
+  `TontonScreen`), `TimelinePostScreen`, `PublicProfileScreen`, atau story lain
+  lewat viewer bertumpuk; layar `StoryResponsesDialog` menampilkan pemilih dan
+  jawaban pertanyaan; `StoryMusicPlayer` memutar musik overlay dengan
+  `MediaPlayer` selama story tampil dan melepasnya saat pindah story.
+- `StoryComposerScreen.kt`: overlay bisa dipilih dari daftar lalu diatur
+  ukuran (Perkecil/Perbesar, skala 0.3..4) dan rotasinya (Putar kiri/kanan,
+  ±15°, batas ±3.15 rad), serta dihapus lewat "Hapus overlay".
+
+Yang belum: pemutar musik story memutar dari awal dan mengulang, belum memilih
+potongan lagu seperti aslinya; UI belum dicoba di perangkat atau emulator.

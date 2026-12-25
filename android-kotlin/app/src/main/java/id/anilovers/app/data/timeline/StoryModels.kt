@@ -52,6 +52,8 @@ data class StoryOverlay(
 @Serializable
 data class Story(
     val id: Int = 0,
+    val uid: Int = 0,
+    val author: TimelineAuthor? = null,
     val kind: String = "photo",
     val url: String? = null,
     @SerialName("thumb_url") val thumbUrl: String? = null,

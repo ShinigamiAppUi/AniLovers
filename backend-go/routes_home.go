@@ -377,7 +377,7 @@ func registerHome(s *Server) {
 			expired = msOf(row["expires_at"]) <= time.Now().UnixMilli()
 		}
 		return Row{
-			"id": row["id"], "uid": row["user_id"], "kind": kind, "status": "published",
+			"id": row["id"], "uid": row["user_id"], "author": author(row["user_id"]), "kind": kind, "status": "published",
 			"url": nullable(row["media_url"]), "image": nullable(row["media_url"]),
 			"thumb_url": nullable(row["thumb_url"]), "caption": nullable(row["caption"]),
 			"width": nil, "height": nil,
@@ -1810,6 +1810,7 @@ func registerHome(s *Server) {
 			return
 		}
 		var overlaysArg any
+		var normalizedOverlays []Row
 		if raw, ok := b["overlays"]; ok && raw != nil {
 			arr, _ := raw.([]any)
 			out, problem := normalizeStoryOverlays(s, arr)
@@ -1818,6 +1819,7 @@ func registerHome(s *Server) {
 				return
 			}
 			if len(out) > 0 {
+				normalizedOverlays = out
 				buf, err := json.Marshal(out)
 				if err != nil {
 					s.fail(w, http.StatusBadRequest, "invalid overlays")
@@ -1851,6 +1853,24 @@ func registerHome(s *Server) {
 		res, _ := s.exec("INSERT INTO timeline_stories (user_id,kind,media_url,thumb_url,caption,bg,overlays,expires_at) VALUES (?,?,?,?,?,?,?,?)",
 			me, kind, mediaArg, thumbArg, text, bgArg, overlaysArg, expires)
 		id, _ := res.LastInsertId()
+		// Mention overlays notify each mentioned user once, except the owner.
+		for _, ov := range normalizedOverlays {
+			if toStr(ov["t"]) != "mention" {
+				continue
+			}
+			mentioned := toInt(ov["uid"], 0)
+			if mentioned <= 0 || mentioned == me {
+				continue
+			}
+			name := authorName(me)
+			if name == "" {
+				name = "Seseorang"
+			}
+			notify(mentioned, Row{
+				"type": "story_mention", "category": "interaksi", "title": "Sebutan di story",
+				"text": name + " menyebutmu di story", "uid_sender": me, "associated_id": id,
+			})
+		}
 		row, _ := s.queryOne("SELECT "+storyColumns+" FROM timeline_stories WHERE id=?", id)
 		s.ok(w, Row{"data": storyJSON(row, me)})
 	}))

@@ -94,6 +94,8 @@ fun StoryOverlayLayer(
     onChoose: (Int, Int) -> Unit = { _, _ -> },
     onAnswer: (Int, String) -> Unit = { _, _ -> },
     onMove: ((Int, Float, Float) -> Unit)? = null,
+    onOpen: ((StoryOverlay) -> Unit)? = null,
+    onOpenResponses: ((Int) -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier = modifier) {
         val canvasWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
@@ -132,6 +134,8 @@ fun StoryOverlayLayer(
                         owner = owner,
                         onChoose = { choice -> onChoose(index, choice) },
                         onAnswer = { text -> onAnswer(index, text) },
+                        onOpen = if (!editable && onOpen != null) {{ onOpen(overlay) }} else null,
+                        onOpenResponses = if (!editable && onOpenResponses != null) {{ onOpenResponses(index) }} else null,
                     )
                 }
             }
@@ -183,17 +187,31 @@ fun StoryOverlayContent(
     owner: Boolean = false,
     onChoose: (Int) -> Unit = {},
     onAnswer: (String) -> Unit = {},
+    onOpen: (() -> Unit)? = null,
+    onOpenResponses: (() -> Unit)? = null,
 ) {
     when (overlay.t) {
         "text" -> StoryTextOverlay(overlay)
         "sticker" -> StoryStickerOverlay(overlay)
-        "anime" -> StoryAnimeOverlay(overlay)
-        "mention" -> StoryPillOverlay("@${overlay.name.orEmpty().ifBlank { "teman" }}")
+        "anime" -> StoryAnimeOverlay(
+            overlay,
+            onClick = if ((overlay.seriesId ?: 0) > 0) onOpen else null,
+        )
+        "mention" -> StoryPillOverlay(
+            "@${overlay.name.orEmpty().ifBlank { "teman" }}",
+            onClick = if ((overlay.uid ?: 0) > 0) onOpen else null,
+        )
         "music" -> StoryPillOverlay("♪ ${overlay.title.orEmpty().ifBlank { "Lagu" }}")
-        "post" -> StoryPillOverlay("Lihat postingan")
-        "story" -> StoryPillOverlay("Lihat story")
-        "poll", "quiz" -> StoryPollOverlay(overlay, answer, summary, owner, onChoose)
-        "question" -> StoryQuestionOverlay(overlay, answer, summary, owner, onAnswer)
+        "post" -> StoryPillOverlay(
+            "Lihat postingan",
+            onClick = if ((overlay.postId ?: 0) > 0) onOpen else null,
+        )
+        "story" -> StoryPillOverlay(
+            "Lihat story",
+            onClick = if ((overlay.storyId ?: 0) > 0) onOpen else null,
+        )
+        "poll", "quiz" -> StoryPollOverlay(overlay, answer, summary, owner, onChoose, onOpenResponses)
+        "question" -> StoryQuestionOverlay(overlay, answer, summary, owner, onAnswer, onOpenResponses)
         else -> Box {}
     }
 }
@@ -234,13 +252,14 @@ private fun StoryStickerOverlay(overlay: StoryOverlay) {
 }
 
 @Composable
-private fun StoryAnimeOverlay(overlay: StoryOverlay) {
+private fun StoryAnimeOverlay(overlay: StoryOverlay, onClick: (() -> Unit)? = null) {
     val cover = absoluteUrl(overlay.cover)
     Column(
         modifier = Modifier
             .widthIn(max = 190.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(Color(0xFF1C1633).copy(alpha = 0.94f))
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(8.dp),
     ) {
         if (cover != null) {
@@ -275,12 +294,13 @@ private fun StoryAnimeOverlay(overlay: StoryOverlay) {
 }
 
 @Composable
-private fun StoryPillOverlay(text: String) {
+private fun StoryPillOverlay(text: String, onClick: (() -> Unit)? = null) {
     Box(
         modifier = Modifier
             .widthIn(max = 220.dp)
             .clip(RoundedCornerShape(50))
             .background(Color.Black.copy(alpha = 0.5f))
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Text(
@@ -301,6 +321,7 @@ private fun StoryPollOverlay(
     summary: StoryOverlaySummary?,
     owner: Boolean,
     onChoose: (Int) -> Unit,
+    onOpenResponses: (() -> Unit)? = null,
 ) {
     val opts = overlay.opts.orEmpty()
     val quiz = overlay.t == "quiz"
@@ -401,6 +422,16 @@ private fun StoryPollOverlay(
                 style = MaterialTheme.typography.labelSmall,
             )
         }
+        if (owner && onOpenResponses != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (total > 0) "$total suara · Ketuk untuk melihat" else "Ketuk untuk melihat jawaban",
+                color = BrandPurple,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onOpenResponses() },
+            )
+        }
     }
 }
 
@@ -411,6 +442,7 @@ private fun StoryQuestionOverlay(
     summary: StoryOverlaySummary?,
     owner: Boolean,
     onAnswer: (String) -> Unit,
+    onOpenResponses: (() -> Unit)? = null,
 ) {
     var draft by remember(overlay.q) { mutableStateOf("") }
     Column(
@@ -443,9 +475,15 @@ private fun StoryQuestionOverlay(
             )
 
             owner -> Text(
-                text = if ((summary?.total ?: 0) > 0) "${summary?.total} jawaban" else "Belum ada yang menjawab",
-                color = TextMuted,
+                text = if ((summary?.total ?: 0) > 0) "${summary?.total} jawaban · Ketuk untuk melihat" else "Belum ada yang menjawab",
+                color = if ((summary?.total ?: 0) > 0 && onOpenResponses != null) BrandPurple else TextMuted,
                 style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                modifier = if ((summary?.total ?: 0) > 0 && onOpenResponses != null) {
+                    Modifier.clickable { onOpenResponses() }
+                } else {
+                    Modifier
+                },
             )
 
             else -> {

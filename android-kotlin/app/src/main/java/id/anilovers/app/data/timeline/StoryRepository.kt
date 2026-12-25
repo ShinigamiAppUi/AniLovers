@@ -19,6 +19,13 @@ class StoryRepository(
         StoryFeedResponse.serializer(),
     ).data.items
 
+    /** One story by id, used when a story overlay links to another story. */
+    suspend fun story(id: Int): Story? = api.get(
+        "timeline/stories/$id",
+        store.currentToken(),
+        StoryResponse.serializer(),
+    ).data
+
     suspend fun create(
         kind: String = "photo",
         url: String? = null,
@@ -77,9 +84,9 @@ class StoryRepository(
         StoryRespondResponse.serializer(),
     ).data
 
-    /** Responses and vote counts for every interactive overlay. */
-    suspend fun responses(storyId: Int): StoryResponsesData = api.get(
-        "timeline/stories/$storyId/responses",
+    /** Responses and vote counts for every interactive overlay, or one overlay. */
+    suspend fun responses(storyId: Int, overlay: Int? = null): StoryResponsesData = api.get(
+        if (overlay != null) "timeline/stories/$storyId/responses?overlay=$overlay" else "timeline/stories/$storyId/responses",
         store.currentToken(),
         StoryResponsesResponse.serializer(),
     ).data

@@ -75,6 +75,7 @@ import id.anilovers.app.ui.theme.TextPrimary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
 
 /** Creates a photo/story with overlays (text, sticker, poll, quiz, question, anime, mention, music, draw). */
 @Composable
@@ -90,6 +91,7 @@ fun StoryComposerScreen(
     var picked by remember { mutableStateOf<Uri?>(null) }
     var caption by rememberSaveable { mutableStateOf("") }
     var overlays by remember { mutableStateOf<List<StoryOverlay>>(emptyList()) }
+    var selectedOverlay by remember { mutableStateOf<Int?>(null) }
     var editor by remember { mutableStateOf<String?>(null) }
     var showStickers by remember { mutableStateOf(false) }
     var posting by remember { mutableStateOf(false) }
@@ -108,6 +110,7 @@ fun StoryComposerScreen(
             return
         }
         overlays = overlays + overlay
+        selectedOverlay = overlays.lastIndex
         error = null
     }
 
@@ -302,10 +305,62 @@ fun StoryComposerScreen(
             ) {
                 overlays.forEachIndexed { index, overlay ->
                     PillChip(
-                        text = "${overlayLabel(overlay)} ×",
+                        text = overlayLabel(overlay),
+                        selected = selectedOverlay == index,
                         onClick = {
-                            overlays = overlays.filterIndexed { i, _ -> i != index }
+                            selectedOverlay = if (selectedOverlay == index) null else index
                             error = null
+                        },
+                    )
+                }
+            }
+            val selected = selectedOverlay?.takeIf { it in overlays.indices }
+            if (selected != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PillChip(
+                        text = "Hapus overlay",
+                        onClick = {
+                            overlays = overlays.filterIndexed { i, _ -> i != selected }
+                            selectedOverlay = null
+                            error = null
+                        },
+                    )
+                    PillChip(
+                        text = "Perkecil",
+                        onClick = {
+                            overlays = overlays.mapIndexed { i, ov ->
+                                if (i == selected) ov.copy(s = (ov.s - 0.15).coerceIn(0.3, 4.0)) else ov
+                            }
+                        },
+                    )
+                    PillChip(
+                        text = "Perbesar",
+                        onClick = {
+                            overlays = overlays.mapIndexed { i, ov ->
+                                if (i == selected) ov.copy(s = (ov.s + 0.15).coerceIn(0.3, 4.0)) else ov
+                            }
+                        },
+                    )
+                    PillChip(
+                        text = "Putar kiri",
+                        onClick = {
+                            overlays = overlays.mapIndexed { i, ov ->
+                                if (i == selected) ov.copy(r = (ov.r - PI / 12).coerceIn(-3.15, 3.15)) else ov
+                            }
+                        },
+                    )
+                    PillChip(
+                        text = "Putar kanan",
+                        onClick = {
+                            overlays = overlays.mapIndexed { i, ov ->
+                                if (i == selected) ov.copy(r = (ov.r + PI / 12).coerceIn(-3.15, 3.15)) else ov
+                            }
                         },
                     )
                 }

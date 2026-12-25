@@ -1,6 +1,9 @@
 package id.anilovers.app.ui.screens
 
 import android.graphics.Color.parseColor
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,13 +15,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -31,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +67,8 @@ import id.anilovers.app.AppGraph
 import id.anilovers.app.data.timeline.Story
 import id.anilovers.app.data.timeline.StoryFeedItem
 import id.anilovers.app.data.timeline.StoryOverlaySummary
+import id.anilovers.app.data.timeline.StoryResponseItem
+import id.anilovers.app.data.timeline.TimelineAuthor
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
@@ -69,6 +78,7 @@ import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.components.formatRelative
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
+import id.anilovers.app.ui.theme.TextMuted
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -335,6 +345,92 @@ fun StoryViewerScreen(
     )
     val state = viewModel.state
     val item = state.stories.getOrNull(state.index)
+    val graph = app.graph
+
+    // Linked content opened from an overlay (anime, post, story, mention).
+    var openSeries by remember { mutableStateOf<Pair<Int, Int?>?>(null) }
+    var openPlay by remember { mutableStateOf<Pair<Int, Int?>?>(null) }
+    var openPostId by remember { mutableStateOf(0) }
+    var openProfileUid by remember { mutableStateOf(0) }
+    var openChatPeer by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var openStoryId by remember { mutableStateOf(0) }
+    var linkedItem by remember { mutableStateOf<StoryFeedItem?>(null) }
+    var responseOverlay by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(openStoryId) {
+        val sid = openStoryId
+        if (sid <= 0) return@LaunchedEffect
+        runCatching { graph.storyRepository.story(sid) }
+            .onSuccess { st ->
+                if (st != null) {
+                    val author = st.author ?: TimelineAuthor(uid = st.uid, name = "Pengguna")
+                    linkedItem = StoryFeedItem(story = st, author = author)
+                } else {
+                    Toast.makeText(app, "Story sudah tidak tersedia.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .onFailure {
+                Toast.makeText(app, "Story gagal dimuat.", Toast.LENGTH_SHORT).show()
+            }
+        openStoryId = 0
+    }
+
+    val playing = openPlay
+    if (playing != null) {
+        TontonScreen(
+            seriesId = playing.first,
+            startEpisodeId = playing.second ?: 0,
+            onBack = { openPlay = null },
+        )
+        return
+    }
+    val series = openSeries
+    if (series != null) {
+        SeriesDetailScreen(
+            seriesId = series.first,
+            onBack = { openSeries = null },
+            onPlay = { episodeId -> openPlay = series.first to episodeId },
+        )
+        return
+    }
+    if (openPostId > 0) {
+        TimelinePostScreen(
+            postId = openPostId,
+            onBack = { openPostId = 0 },
+            onOpenProfile = { uid ->
+                openPostId = 0
+                openProfileUid = uid
+            },
+        )
+        return
+    }
+    val chat = openChatPeer
+    if (chat != null) {
+        ChatThreadScreen(peerId = chat.first, peerName = chat.second, onBack = { openChatPeer = null })
+        return
+    }
+    if (openProfileUid > 0) {
+        PublicProfileScreen(
+            uid = openProfileUid,
+            onBack = { openProfileUid = 0 },
+            onOpenPost = { postId ->
+                openProfileUid = 0
+                openPostId = postId
+            },
+            onOpenChat = { uid, name -> openChatPeer = uid to name },
+        )
+        return
+    }
+    val linked = linkedItem
+    if (linked != null) {
+        StoryViewerScreen(
+            ownerUid = linked.author.uid,
+            initialItems = listOf(linked),
+            viewerKey = "linked-${linked.story.id}",
+            onBack = { linkedItem = null },
+        )
+        return
+    }
 
     // Photo and text stories advance on their own, like the original app.
     // A story with an interactive overlay waits for the viewer instead.
@@ -365,6 +461,7 @@ fun StoryViewerScreen(
             else -> {
                 val story = item.story
                 StoryBody(story)
+                StoryMusicPlayer(story)
 
                 // Tap zones: left half goes back, right half goes forward.
                 // Placed below the overlay layer so interactive overlays can
@@ -398,6 +495,15 @@ fun StoryViewerScreen(
                         owner = story.canDelete,
                         onChoose = viewModel::choose,
                         onAnswer = viewModel::answerText,
+                        onOpen = { ov ->
+                            when (ov.t) {
+                                "anime" -> (ov.seriesId ?: 0).takeIf { it > 0 }?.let { openSeries = it to ov.episodeId }
+                                "mention" -> (ov.uid ?: 0).takeIf { it > 0 }?.let { openProfileUid = it }
+                                "post" -> (ov.postId ?: 0).takeIf { it > 0 }?.let { openPostId = it }
+                                "story" -> (ov.storyId ?: 0).takeIf { it > 0 }?.let { openStoryId = it }
+                            }
+                        },
+                        onOpenResponses = if (story.canDelete) {{ idx -> responseOverlay = idx }} else null,
                     )
                 }
 
@@ -459,6 +565,15 @@ fun StoryViewerScreen(
                 }
             }
         }
+    }
+
+    val overlayIndex = responseOverlay
+    if (overlayIndex != null && item != null) {
+        StoryResponsesDialog(
+            story = item.story,
+            overlayIndex = overlayIndex,
+            onClose = { responseOverlay = null },
+        )
     }
 
     if (state.viewersOpen) {
@@ -683,3 +798,103 @@ private fun ViewerButton(
 private fun storyColor(hex: String?): Color = runCatching {
     Color(parseColor(hex?.takeIf { it.startsWith("#") } ?: "#3A2F6B"))
 }.getOrDefault(Color(0xFF3A2F6B))
+
+/** Plays the music overlay of a story while that story is shown. */
+@Composable
+private fun StoryMusicPlayer(story: Story) {
+    val overlay = story.overlays.firstOrNull { it.t == "music" } ?: return
+    val url = absoluteUrl(overlay.audioUrl ?: overlay.url ?: overlay.sourceUrl) ?: return
+    DisposableEffect(story.id, url) {
+        var player: MediaPlayer? = null
+        try {
+            val mp = MediaPlayer()
+            player = mp
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            mp.setDataSource(url)
+            mp.isLooping = true
+            mp.setOnPreparedListener { p -> runCatching { p.start() } }
+            mp.setOnErrorListener { _, _, _ -> true }
+            mp.prepareAsync()
+        } catch (_: Exception) {
+            runCatching { player?.release() }
+            player = null
+        }
+        onDispose {
+            runCatching { player?.stop() }
+            runCatching { player?.release() }
+        }
+    }
+}
+
+/** Owner view: vote results and open answers for one interactive overlay. */
+@Composable
+private fun StoryResponsesDialog(story: Story, overlayIndex: Int, onClose: () -> Unit) {
+    val app = LocalContext.current.applicationContext as AniLoversApp
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var rows by remember { mutableStateOf<List<StoryResponseItem>>(emptyList()) }
+    LaunchedEffect(story.id, overlayIndex) {
+        loading = true
+        runCatching { app.graph.storyRepository.responses(story.id, overlayIndex) }
+            .onSuccess { data ->
+                rows = data.items.filter { it.overlayIndex == overlayIndex }
+                error = null
+            }
+            .onFailure { error = it.message ?: "Jawaban gagal dimuat." }
+        loading = false
+    }
+    val overlay = story.overlays.getOrNull(overlayIndex)
+    val title = when (overlay?.t) {
+        "poll" -> "Hasil polling"
+        "quiz" -> "Hasil kuis"
+        else -> "Jawaban pertanyaan"
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = onClose) { Text("Tutup") } },
+        title = { Text(title) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                when {
+                    loading -> Text("Memuat jawaban...", color = TextMuted)
+                    error != null -> Text(error.orEmpty(), color = Color(0xFFFF8A8A))
+                    rows.isEmpty() -> Text("Belum ada jawaban.", color = TextMuted)
+                    else -> rows.forEach { row ->
+                        val name = row.user.name.ifBlank { "Pengguna" }
+                        val answer = if (row.kind == "question") {
+                            row.text.ifBlank { "-" }
+                        } else {
+                            overlay?.opts?.getOrNull(row.choice) ?: row.text.ifBlank { "-" }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = name,
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = answer,
+                                color = Color.White.copy(alpha = 0.7f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    )
+}

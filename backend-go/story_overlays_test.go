@@ -139,3 +139,49 @@ func TestStoryOverlayTypesAndInteractions(t *testing.T) {
 		t.Fatalf("responses overlay filter: %d %s", rr.Code, rr.Body.String())
 	}
 }
+
+func TestStoryMentionOverlayNotifiesUsers(t *testing.T) {
+	s := newTestServer(t)
+	me := authHeaders(s)
+	if _, err := s.DB.Exec("INSERT INTO users (id,username,email,password_hash,display_name,rank,role) VALUES (2,'peer','peer@example.com','x','Peer','F','user')"); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"kind":"text","caption":"Sebut","overlays":[
+		{"t":"mention","uid":2},
+		{"t":"mention","uid":1}
+	]}`
+	rr := doReq(s, "POST", "/timeline/stories", body, me)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("create mention story: %d %s", rr.Code, rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), `"author"`) {
+		t.Fatalf("story json missing author: %s", rr.Body.String())
+	}
+	var out struct {
+		Data struct {
+			ID int `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	var notes int
+	if err := s.DB.QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id=2 AND notification_type='story_mention'").Scan(&notes); err != nil {
+		t.Fatal(err)
+	}
+	if notes != 1 {
+		t.Fatalf("want 1 mention notification, got %d", notes)
+	}
+	// Mentioning yourself must not create a notification.
+	if err := s.DB.QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id=1 AND notification_type='story_mention'").Scan(&notes); err != nil {
+		t.Fatal(err)
+	}
+	if notes != 0 {
+		t.Fatalf("self mention notified: %d", notes)
+	}
+	// The story response carries the author so the app can open a linked story.
+	rr = doReq(s, "GET", fmt.Sprintf("/timeline/stories/%d", out.Data.ID), "", me)
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"author"`) {
+		t.Fatalf("story detail author: %d %s", rr.Code, rr.Body.String())
+	}
+}
