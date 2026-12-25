@@ -128,6 +128,53 @@ func TestTimelineVideoChunkUploadAndPost(t *testing.T) {
 	}
 }
 
+// A resumed upload continues from received bytes, and a missing temp file
+// resets received to zero so the client can start again.
+func TestTimelineVideoResumeAndLostOffset(t *testing.T) {
+	s := newTestServer(t)
+	h := authHeaders(s)
+	rr := doReq(s, "POST", "/timeline/videos", `{"size":8,"name":"resume.mp4"}`, h)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("start upload: %d %s", rr.Code, rr.Body.String())
+	}
+	var started struct {
+		Data TimelineVideoState `json:"data"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &started)
+	id := started.Data.ID
+
+	// No temp file yet: an offset > 0 is refused and received resets to 0.
+	body, ct := chunkMultipart(t, []byte("5678"))
+	rr = doReq(s, "POST", fmt.Sprintf("/timeline/videos/%d/chunk?offset=4", id), body,
+		map[string]string{"Authorization": h["Authorization"], "Content-Type": ct})
+	if rr.Code != http.StatusConflict {
+		t.Fatalf("want 409 for lost offset, got %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doReq(s, "GET", fmt.Sprintf("/timeline/videos/%d", id), "", h)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("get video state: %d %s", rr.Code, rr.Body.String())
+	}
+	var got struct {
+		Data TimelineVideoState `json:"data"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &got)
+	if got.Data.Received != 0 || got.Data.Status != "uploading" {
+		t.Fatalf("received not reset: %s", rr.Body.String())
+	}
+
+	// Resume from the beginning and finish in one chunk.
+	body, ct = chunkMultipart(t, []byte("12345678"))
+	rr = doReq(s, "POST", fmt.Sprintf("/timeline/videos/%d/chunk?offset=0", id), body,
+		map[string]string{"Authorization": h["Authorization"], "Content-Type": ct})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("resume chunk: %d %s", rr.Code, rr.Body.String())
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &got)
+	if got.Data.Status != "ready" || got.Data.Received != 8 || got.Data.URL == "" {
+		t.Fatalf("not ready after resume: %s", rr.Body.String())
+	}
+}
+
 // Image media stays a plain list of {type:"image", url, w, h}.
 func TestTimelinePostImageMedia(t *testing.T) {
 	s := newTestServer(t)

@@ -2452,3 +2452,69 @@ Aplikasi Kotlin (`android-kotlin/`):
 
 Yang belum: pemutar musik story memutar dari awal dan mengulang, belum memilih
 potongan lagu seperti aslinya; UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 25 Desember 2026: Sisa unggahan video Timeline
+
+Sumber kontrak: `flutter-app/src/services/timeline_service.dart`
+(`TimelineService::uploadVideo`, kunci `TIMELINE_UPLOAD_OFFSET`,
+`TimelineVideoState`), `pages/timeline/timeline_composer_page.dart`
+(`_prepareVideo` yang memakai `video_player` untuk bingkai pertama, pesan
+"Video sedang diunggah. Tekan Batal dulu bila ingin keluar.", "Lanjut menulis")
+dan `models/timeline.dart`.
+
+Audit aplikasi asli:
+
+- Unggahan video berpotongan 1 MB dan menyimpan offset di SharedPreferences
+  (`TIMELINE_UPLOAD_OFFSET`) selama status `uploading`, lalu melanjutkan dari
+  byte yang sudah diterima server. Bailasan state memuat `received`, `size`,
+  `status`, `url`, `chunk_size`.
+- Saat memilih video, aplikasi asli menyiapkan `VideoPlayerController.file`,
+  memutar frame pertama tanpa suara, lalu menampilkan bingkai itu sebagai
+  pratinjau di composer.
+- Prompt meninggalkan composer saat unggahan berjalan memakai teks
+  "Video sedang diunggah. Tekan Batal dulu bila ingin keluar."; draf yang
+  belum selesai dapat dilanjutkan dengan "Lanjut menulis".
+- Tidak ada pemotongan (trim) video di aplikasi asli.
+
+Perubahan backend `backend-go/`:
+
+- `POST /timeline/videos/{id}/chunk?offset=N`: jika `offset > 0` tetapi berkas
+  sementara `tmp-<id>.part` hilang atau lebih kecil dari offset, backend
+  mengembalikan `409 upload offset lost` dan mengatur `received=0` supaya klien
+  mengulang dari awal. Resume dari byte yang masih ada di disk tetap berjalan.
+- Tes baru `TestTimelineVideoResumeAndLostOffset` di `timeline_media_test.go`:
+  chunk pada offset yang berkasnya hilang ditolak 409 dan `received` kembali 0,
+  lalu chunk dari 0 menyelesaikan video (`ready`).
+
+Perubahan aplikasi Kotlin (`android-kotlin/`):
+
+- `data/timeline/TimelineDraftStore.kt` (baru): menyimpan draf composer
+  (teks, privasi, daftar media, `upload_id`, `received`, jalur berkas lokal dan
+  thumbnail) di SharedPreferences `timeline_draft`, menyalin media ke
+  `filesDir/timeline_draft`, memperbarui progres unggahan, dan menghapus semua
+  berkas saat draf selesai atau dibuang.
+- `AniLoversApp.kt`: mendaftarkan `timelineDraftStore` di `AppGraph`.
+- `data/timeline/TimelineRepository.kt`: `videoState(id)` (`GET
+  timeline/videos/{id}`) dan `uploadVideo` menerima `existingId` serta
+  `onUploadState`; unggahan lama dilanjutkan dari `received` server, status
+  `ready` langsung dipakai ulang, dan bila chunk gagal server mengulang sekali
+  dari offset 0.
+- `ui/screens/TimelineScreen.kt` (`TimelineComposerScreen`):
+  - Thumbnail bingkai video dibuat dengan `MediaMetadataRetriever` saat video
+    dipilih (dan saat draf dilanjutkan) lalu tampil di petak pratinjau dengan
+    ikon putar.
+  - Saat mengirim, semua media disalin ke penyimpanan aplikasi lalu draf
+    disimpan. Tiap potongan video memperbarui `upload_id`/`received` di draf.
+    Bila aplikasi ditutup atau unggahan gagal, draf tetap ada; saat composer
+    dibuka lagi muncul kartu "Unggahan video belum selesai" berisi persen dan
+    tombol "Lanjut menulis" (memulihkan teks, privasi, media, dan melanjutkan
+    unggahan) serta "Buang" (membatalkan video di server dan menghapus draf).
+  - Postingan yang berhasil menghapus draf dan berkas salinannya. Kegagalan
+    unggah tidak lagi membatalkan video yang sudah terlanjur diunggah agar bisa
+    dilanjutkan.
+
+Yang belum: unggahan tidak berjalan di latar belakang saat aplikasi ditutup
+(mulai lagi saat composer dibuka dan tombol "Lanjut menulis" ditekan); belum
+ada tombol Batal khusus saat unggahan berjalan (kembali dari composer memutus
+unggahan dan menyimpan draf); trim video tetap tidak ada; UI belum dicoba di
+perangkat atau emulator.

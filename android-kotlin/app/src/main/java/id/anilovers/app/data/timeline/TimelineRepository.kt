@@ -79,43 +79,90 @@ class TimelineRepository(
         return url
     }
 
+    /** Current upload state of one video (GET timeline/videos/{id}). */
+    suspend fun videoState(id: Int): TimelineVideoState? = api.get(
+        "timeline/videos/$id",
+        store.currentToken(),
+        TimelineVideoResponse.serializer(),
+    ).data
+
     /**
      * Uploads a video in chunks, like TimelineService.uploadVideo:
      * POST timeline/videos, then POST timeline/videos/{id}/chunk?offset=.
+     * An existingId resumes a saved upload from the bytes the server already has.
      * Returns the video id to put in the post media list.
      */
     suspend fun uploadVideo(
         bytes: ByteArray,
         filename: String,
         durationMs: Int = 0,
+        existingId: Int = 0,
+        onUploadState: (id: Int, received: Int) -> Unit = { _, _ -> },
         onProgress: (Int) -> Unit = {},
     ): Int {
-        val created = api.post(
+        var resumed: TimelineVideoState? = null
+        if (existingId > 0) {
+            val existing = runCatching { videoState(existingId) }.getOrNull()
+            if (existing != null && existing.status != "failed") {
+                if (existing.status == "ready" && !existing.url.isNullOrBlank()) {
+                    onUploadState(existing.id, existing.size)
+                    onProgress(100)
+                    return existing.id
+                }
+                resumed = existing
+            }
+        }
+        var state: TimelineVideoState = resumed ?: api.post(
             "timeline/videos",
             TimelineVideoCreateBody(size = bytes.size, name = filename.ifBlank { "video.mp4" }, durationMs = durationMs),
             TimelineVideoCreateBody.serializer(),
             store.currentToken(),
             TimelineVideoResponse.serializer(),
         ).data ?: error("Video gagal diunggah. Coba posting lagi.")
-        var state = created
         val chunkSize = state.chunkSize.takeIf { it > 0 } ?: (1 shl 20)
         var offset = state.received.coerceIn(0, bytes.size)
+        var restarted = false
+        onUploadState(state.id, offset)
+        onProgress(((offset * 100) / bytes.size.coerceAtLeast(1)).coerceIn(0, 100))
         while (state.status == "uploading" || state.status == "processing") {
-            if (offset >= bytes.size) break
+            if (offset >= bytes.size) {
+                // The last chunk may not have landed. Refresh the server state.
+                val fresh = runCatching { videoState(state.id) }.getOrNull() ?: break
+                state = fresh
+                if (state.status == "ready") break
+                if (state.status == "failed") error(state.error ?: "Video gagal diunggah. Coba posting lagi.")
+                val received = state.received.coerceIn(0, bytes.size)
+                if (received >= bytes.size) break
+                offset = received
+                continue
+            }
             val end = minOf(offset + chunkSize, bytes.size)
             val chunk = bytes.copyOfRange(offset, end)
-            state = api.upload(
-                path = "timeline/videos/${state.id}/chunk?offset=$offset",
-                partName = "chunk",
-                bytes = chunk,
-                filename = "chunk",
-                mime = "application/octet-stream",
-                token = store.currentToken(),
-                serializer = TimelineVideoResponse.serializer(),
-            ).data ?: error("Video gagal diunggah. Coba posting lagi.")
-            offset = if (state.received > offset) state.received else end
-            onProgress(((offset * 100) / bytes.size.coerceAtLeast(1)).coerceIn(0, 100))
+            val sentOffset = offset
+            val next = try {
+                api.upload(
+                    path = "timeline/videos/${state.id}/chunk?offset=$offset",
+                    partName = "chunk",
+                    bytes = chunk,
+                    filename = "chunk",
+                    mime = "application/octet-stream",
+                    token = store.currentToken(),
+                    serializer = TimelineVideoResponse.serializer(),
+                ).data ?: error("Video gagal diunggah. Coba posting lagi.")
+            } catch (e: Exception) {
+                // Server lost the temporary file or chunk failed: restart once from zero.
+                if (sentOffset > 0 && !restarted) {
+                    restarted = true
+                    offset = 0
+                    continue
+                }
+                throw e
+            }
+            state = next
             if (state.status == "failed") error(state.error ?: "Video gagal diunggah. Coba posting lagi.")
+            offset = state.received.coerceIn(0, bytes.size)
+            onUploadState(state.id, offset)
+            onProgress(((offset * 100) / bytes.size.coerceAtLeast(1)).coerceIn(0, 100))
         }
         if (state.status == "failed") error(state.error ?: "Video gagal diunggah. Coba posting lagi.")
         return state.id

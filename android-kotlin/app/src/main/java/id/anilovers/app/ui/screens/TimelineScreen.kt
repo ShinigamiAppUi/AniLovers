@@ -1,6 +1,7 @@
 package id.anilovers.app.ui.screens
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.widget.Toast
@@ -86,7 +87,9 @@ import id.anilovers.app.data.giveaways.GiveawayConfig
 import id.anilovers.app.data.giveaways.GiveawayCreateRequest
 import id.anilovers.app.data.giveaways.GiveawayInfo
 import id.anilovers.app.data.stickers.Sticker
+import id.anilovers.app.data.timeline.DraftMedia
 import id.anilovers.app.data.timeline.StoryBar
+import id.anilovers.app.data.timeline.TimelineDraft
 import id.anilovers.app.data.timeline.TimelineMedia
 import id.anilovers.app.data.timeline.TimelineMediaBody
 import id.anilovers.app.data.timeline.TimelinePoll
@@ -117,6 +120,8 @@ import id.anilovers.app.ui.theme.TextPrimary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 /** Report reasons shown in the dialog, in the same order as the V3 sheet. */
 internal val timelineReportReasons = listOf(
@@ -712,12 +717,43 @@ private data class ComposerMedia(
     val mime: String,
     val size: Int,
     val durationMs: Int = 0,
+    val thumbUri: Uri? = null,
+    val localPath: String? = null,
+    val uploadId: Int = 0,
+    val received: Int = 0,
 )
 
 private const val COMPOSER_MAX_MEDIA = 9
 private const val COMPOSER_MAX_IMAGE_BYTES = 5 * 1024 * 1024
 private const val COMPOSER_MAX_VIDEO_BYTES = 50 * 1024 * 1024
 private const val COMPOSER_MAX_VIDEO_MS = 180_000
+
+private fun saveVideoThumb(context: Context, mmr: MediaMetadataRetriever): Uri? {
+    return runCatching {
+        val frame = mmr.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: mmr.getFrameAtTime(0)
+            ?: return@runCatching null
+        val dir = File(context.cacheDir, "timeline_thumbs").apply { mkdirs() }
+        val out = File(dir, "thumb_${System.currentTimeMillis()}_${(0..9999).random()}.jpg")
+        FileOutputStream(out).use { stream -> frame.compress(Bitmap.CompressFormat.JPEG, 80, stream) }
+        val ok = out.length() > 0
+        if (!ok) out.delete()
+        frame.recycle()
+        if (ok) Uri.fromFile(out) else null
+    }.getOrNull()
+}
+
+private fun videoThumbFromPath(context: Context, path: String): Uri? {
+    val mmr = MediaMetadataRetriever()
+    return try {
+        mmr.setDataSource(path)
+        saveVideoThumb(context, mmr)
+    } catch (_: Exception) {
+        null
+    } finally {
+        runCatching { mmr.release() }
+    }
+}
 
 private fun readComposerMedia(context: Context, uri: Uri, video: Boolean): ComposerMedia {
     val resolver = context.contentResolver
@@ -726,11 +762,13 @@ private fun readComposerMedia(context: Context, uri: Uri, video: Boolean): Compo
         if (fd.length > 0) fd.length.toInt() else 0
     } ?: 0
     var durationMs = 0
+    var thumbUri: Uri? = null
     if (video) {
         val mmr = MediaMetadataRetriever()
         try {
             mmr.setDataSource(context, uri)
             durationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.toInt() ?: 0
+            thumbUri = saveVideoThumb(context, mmr)
         } catch (_: Exception) {
             durationMs = 0
         } finally {
@@ -746,7 +784,7 @@ private fun readComposerMedia(context: Context, uri: Uri, video: Boolean): Compo
     }
     val rawName = uri.lastPathSegment.orEmpty().substringAfterLast('/').ifBlank { if (video) "video" else "foto" }
     val name = if (rawName.contains('.')) rawName else "$rawName.$ext"
-    return ComposerMedia(uri = uri, video = video, name = name, mime = mime, size = size, durationMs = durationMs)
+    return ComposerMedia(uri = uri, video = video, name = name, mime = mime, size = size, durationMs = durationMs, thumbUri = thumbUri)
 }
 
 /**
@@ -784,6 +822,12 @@ internal fun TimelineComposerScreen(
     var giveawayOn by rememberSaveable { mutableStateOf(false) }
     var pickedMedia by remember { mutableStateOf(listOf<ComposerMedia>()) }
     var progressLabel by remember { mutableStateOf<String?>(null) }
+    var pendingDraft by remember { mutableStateOf<TimelineDraft?>(null) }
+    val draftStore = app.graph.timelineDraftStore
+
+    LaunchedEffect(allowMedia) {
+        if (allowMedia) pendingDraft = runCatching { draftStore.load() }.getOrNull()
+    }
 
     val addPickedMedia: (Uri, Boolean) -> Unit = { uri, video ->
         scope.launch {
@@ -882,25 +926,69 @@ internal fun TimelineComposerScreen(
                 val sharePoll = if (pollOn) filledOptions else null
                 scope.launch {
                     val bodies = mutableListOf<TimelineMediaBody>()
-                    val uploadedVideos = mutableListOf<Int>()
                     var failedIndex = -1
                     var failedVideo = false
                     try {
-                        chosen.forEachIndexed { index, item ->
+                        // Copy chosen media to app storage first so the draft can resume later.
+                        val prepared = withContext(Dispatchers.IO) {
+                            chosen.map { item ->
+                                if (item.localPath != null && File(item.localPath).exists()) {
+                                    item
+                                } else {
+                                    val bytes = context.contentResolver.openInputStream(item.uri)?.use { it.readBytes() }
+                                        ?: error(if (item.video) "Video tidak terbaca." else "Gambar tidak terbaca.")
+                                    val path = draftStore.storeBytes(bytes, item.name)
+                                    item.copy(uri = Uri.fromFile(File(path)), localPath = path)
+                                }
+                            }
+                        }
+                        if (prepared.isNotEmpty()) {
+                            draftStore.save(
+                                TimelineDraft(
+                                    text = text,
+                                    privacy = privacy,
+                                    media = prepared.map { item ->
+                                        DraftMedia(
+                                            path = item.localPath.orEmpty(),
+                                            video = item.video,
+                                            name = item.name,
+                                            mime = item.mime,
+                                            size = item.size,
+                                            durationMs = item.durationMs,
+                                            uploadId = item.uploadId,
+                                            received = item.received,
+                                            thumbPath = item.thumbUri?.path,
+                                        )
+                                    },
+                                ),
+                            )
+                        }
+                        prepared.forEachIndexed { index, item ->
                             failedIndex = index
                             failedVideo = item.video
                             val bytes = withContext(Dispatchers.IO) {
-                                context.contentResolver.openInputStream(item.uri)?.use { it.readBytes() }
-                            } ?: error(if (item.video) "Video tidak terbaca." else "Gambar tidak terbaca.")
+                                File(item.localPath ?: error("Media tidak terbaca.")).readBytes()
+                            }
                             if (item.video) {
-                                progressLabel = "Mengunggah video 0%"
-                                val id = app.graph.timelineRepository.uploadVideo(bytes, item.name, item.durationMs) { pct ->
+                                val startPct = (item.received * 100 / item.size.coerceAtLeast(1)).coerceIn(0, 100)
+                                progressLabel = "Mengunggah video $startPct%"
+                                val id = app.graph.timelineRepository.uploadVideo(
+                                    bytes = bytes,
+                                    filename = item.name,
+                                    durationMs = item.durationMs,
+                                    existingId = item.uploadId,
+                                    onUploadState = { vid, received ->
+                                        draftStore.updateUpload(index, vid, received)
+                                        pickedMedia = pickedMedia.mapIndexed { i, m ->
+                                            if (i == index) m.copy(uploadId = vid, received = received) else m
+                                        }
+                                    },
+                                ) { pct ->
                                     progressLabel = "Mengunggah video $pct%"
                                 }
-                                uploadedVideos += id
                                 bodies += TimelineMediaBody(type = "video", id = id)
                             } else {
-                                progressLabel = if (chosen.size > 1) "Mengunggah foto ${index + 1}/${chosen.size}..." else "Mengunggah foto..."
+                                progressLabel = if (prepared.size > 1) "Mengunggah foto ${index + 1}/${prepared.size}..." else "Mengunggah foto..."
                                 val url = app.graph.timelineRepository.uploadImage(bytes, item.name, item.mime)
                                 bodies += TimelineMediaBody(type = "image", url = url)
                             }
@@ -909,11 +997,14 @@ internal fun TimelineComposerScreen(
                         onSubmit(text, privacy, sharePoll, sticker?.id, bodies.takeIf { it.isNotEmpty() }) { result ->
                             busy = false
                             progressLabel = null
-                            result.onSuccess { onBack() }
+                            result.onSuccess {
+                                draftStore.clear()
+                                pendingDraft = null
+                                onBack()
+                            }
                             result.onFailure { error = it.message ?: "Postingan belum terkirim." }
                         }
                     } catch (e: Exception) {
-                        uploadedVideos.forEach { runCatching { app.graph.timelineRepository.cancelVideo(it) } }
                         busy = false
                         progressLabel = null
                         val fallback = when {
@@ -1063,6 +1154,75 @@ internal fun TimelineComposerScreen(
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
+            val draft = pendingDraft
+            if (draft != null && pickedMedia.isEmpty() && !busy) {
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .padding(12.dp),
+                ) {
+                    val video = draft.media.firstOrNull { it.video }
+                    val received = if (video != null && video.size > 0) (video.received * 100 / video.size).coerceIn(0, 100) else 0
+                    Text(
+                        text = if (video != null) "Unggahan video belum selesai" else "Unggahan belum selesai",
+                        color = TextPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = if (video != null) "${video.name} · $received%" else "${draft.media.size} media tersimpan",
+                        color = TextMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillChip(
+                            text = "Lanjut menulis",
+                            selected = true,
+                            onClick = {
+                                text = draft.text
+                                privacy = draft.privacy
+                                pickedMedia = draft.media.map { m ->
+                                    val thumb = m.thumbPath?.let { Uri.fromFile(File(it)) }
+                                        ?: if (m.video) videoThumbFromPath(context, m.path) else null
+                                    ComposerMedia(
+                                        uri = Uri.fromFile(File(m.path)),
+                                        video = m.video,
+                                        name = m.name,
+                                        mime = m.mime,
+                                        size = m.size,
+                                        durationMs = m.durationMs,
+                                        thumbUri = thumb,
+                                        localPath = m.path,
+                                        uploadId = m.uploadId,
+                                        received = m.received,
+                                    )
+                                }
+                                pendingDraft = null
+                                error = null
+                            },
+                        )
+                        PillChip(
+                            text = "Buang",
+                            onClick = {
+                                scope.launch {
+                                    draft.media.forEach { m ->
+                                        if (m.video && m.uploadId > 0) {
+                                            runCatching { app.graph.timelineRepository.cancelVideo(m.uploadId) }
+                                        }
+                                    }
+                                    draftStore.clear()
+                                    pendingDraft = null
+                                    error = null
+                                }
+                            },
+                        )
+                    }
+                }
+            }
             if (pickedMedia.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Row(
@@ -1077,20 +1237,40 @@ internal fun TimelineComposerScreen(
                                 .background(Color.Black.copy(alpha = 0.35f)),
                         ) {
                             if (item.video) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = "Video", tint = Color.White)
-                                    Text(
-                                        text = item.name,
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
+                                val thumb = item.thumbUri
+                                if (thumb != null) {
+                                    AsyncImage(
+                                        model = thumb,
+                                        contentDescription = "Pratinjau video",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
                                     )
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.55f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Filled.PlayArrow, contentDescription = "Video", tint = Color.White)
+                                    }
+                                } else {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Icon(Icons.Filled.PlayArrow, contentDescription = "Video", tint = Color.White)
+                                        Text(
+                                            text = item.name,
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
                             } else {
                                 AsyncImage(

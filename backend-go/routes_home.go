@@ -2273,6 +2273,14 @@ func registerHome(s *Server) {
 			return
 		}
 		tmp := filepath.Join(dir, fmt.Sprintf("tmp-%d.part", id))
+		if offset > 0 {
+			// Resume only works when the earlier bytes are still on disk.
+			if info, statErr := os.Stat(tmp); statErr != nil || info.Size() < int64(offset) {
+				_, _ = s.exec("UPDATE timeline_videos SET received=0 WHERE id=?", id)
+				writeJSON(w, http.StatusConflict, Row{"ok": false, "error": "upload offset lost"})
+				return
+			}
+		}
 		f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY, 0o644)
 		if err != nil {
 			s.fail(w, http.StatusInternalServerError, "cannot store video")
