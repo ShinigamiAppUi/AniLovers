@@ -411,6 +411,17 @@ func registerCore(s *Server) {
 				data[toStr(row["slot"])] = v
 			}
 		}
+		// Event Kontributor card of Beranda (`eventKontributor` setting in the
+		// original app). A home_cards row with the same slot overrides it.
+		if _, ok := data["eventKontributor"]; !ok {
+			data["eventKontributor"] = Row{
+				"active":      true,
+				"title":       "Event Kontributor",
+				"subtitle":    "Dapatkan Iphone 17 Pro Max & Uang Jutaan Rupiah hanya dengan Komentar",
+				"description": "Kumpulkan poin kontributor dari komentar, like/dislike dan obrolan publik.",
+				"cta":         "IKUTI EVENT - KLIK DISINI",
+			}
+		}
 		s.ok(w, Row{"data": data})
 	})
 

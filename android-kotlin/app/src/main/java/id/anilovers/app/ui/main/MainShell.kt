@@ -444,6 +444,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenVoice = { route = "voice" },
                         onOpenPublicChat = { route = "obrolan" },
                         onOpenNotifications = { route = "notifikasi" },
+                        onOpenLeaderboard = { route = "leaderboard" },
                         onOpenCategory = { title, subtitle, genre, type ->
                             categoryTitle = title
                             categorySubtitle = subtitle

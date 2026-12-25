@@ -102,12 +102,22 @@ data class HomeVip(
 )
 
 @Serializable
+data class HomeEventCard(
+    val active: Boolean = true,
+    val title: String = "",
+    val subtitle: String = "",
+    val description: String = "",
+    val cta: String = "",
+)
+
+@Serializable
 data class HomeCardsPayload(
     val notice: HomeNotice? = null,
     val chips: List<String> = emptyList(),
     val rooms: List<HomeRoom> = emptyList(),
     val promo: HomePromo? = null,
     val vip: HomeVip? = null,
+    @SerialName("eventKontributor") val eventKontributor: HomeEventCard? = null,
 )
 
 @Serializable

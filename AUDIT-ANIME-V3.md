@@ -2186,13 +2186,27 @@ Perubahan backend `backend-go/`:
     like_count/likeCount, post_count, is_me`; plus `userSummary` untuk pengguna
     yang masuk.
   - `GET /leaderboard/rewards` dan alias `GET /eventKontribusiReward.php`
-    mengembalikan `data`/`items` kosong (belum ada hadiah event di backend).
+    mengembalikan `reward` (daftar hadiah berisi `name`, `images`, `image`,
+    `winners` = daftar peringkat pemenang). Bawaan: iPhone 17 Pro Max (rank 1),
+    Uang Jutaan Rupiah (rank 2 - 3), Saldo E-Wallet Rp100.000 (rank 4 - 10).
+    Bisa diubah lewat env `EVENT_KONTRIBUTOR_REWARDS` (JSON array).
+  - Setiap item leaderboard kini memuat `winners` (lencana hadiah yang dimenangkan
+    sesuai peringkat) dan `userSummary` memuat bagian bersarang `kontributor`,
+    `komentar`, `chat` (masing-masing `rank` dan jumlah) seperti aplikasi asli.
+  - `GET /home/cards` menambahkan slot `eventKontributor` (title, subtitle,
+    description, cta, active) untuk kartu Event Kontributor di Beranda; baris
+    `home_cards` dengan slot yang sama dapat menimpanya.
 - `main.go`: mendaftarkan `registerLeaderboard(s)`.
 
 Perubahan aplikasi Kotlin (`android-kotlin/`):
 - `data/leaderboard/LeaderboardModels.kt` dan `LeaderboardRepository.kt`.
-- `ui/screens/LeaderboardScreen.kt`: tab Harian/Bulanan/Tahunan/Semua, podium
-  3 besar, daftar peringkat, kartu peringkat sendiri, buka profil pengguna.
+- `ui/screens/LeaderboardScreen.kt`: tab Harian/Bulanan/Tahunan/Semua, banner
+  hadiah event (rank pemenang), tiga kartu ringkasan (Poin Kontributor, Total
+  Komentar, Total Chat dengan rank), tombol dan dialog "Syarat, Ketentuan dan
+  Cara Menang", lencana hadiah dan jumlah komentar/chat per baris, podium 3 besar,
+  daftar peringkat, buka profil pengguna.
+- `ui/screens/BerandaScreen.kt` dan `data/home/HomeModels.kt`: kartu Event
+  Kontributor dari `GET /home/cards`, membuka layar Leaderboard.
 - `AniLoversApp.kt`: mendaftarkan `leaderboardRepository`.
 - `MainShell.kt`: route `leaderboard`.
 - `ProfilScreen.kt`: menu "Leaderboard Kontributor" di bagian Pendukung.

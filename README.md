@@ -35,6 +35,14 @@ checks it with Google's tokeninfo endpoint. Set `GOOGLE_CLIENT_ID` (comma
 separated web client IDs) so tokens for other apps are rejected. The Android
 app reads its client ID from `-PgoogleServerClientId=...` at build time.
 
+Event Kontributor rewards: `GET /leaderboard/rewards` (alias
+`/eventKontribusiReward.php`) returns the prize list for the monthly
+contributor event. Defaults are iPhone 17 Pro Max (rank 1), Uang Jutaan Rupiah
+(rank 2 - 3) and Saldo E-Wallet Rp100.000 (rank 4 - 10). Override them with
+`EVENT_KONTRIBUTOR_REWARDS`, a JSON array of
+`{"name":"...","images":"url","winners":[1]}` rows. The Beranda card comes
+from the `eventKontributor` slot of `GET /home/cards`.
+
 Google Play Billing for VIP: set `GOOGLE_PLAY_ENABLED=true` so
 `GET /payment/products` offers Google Play next to QRIS. Set
 `GOOGLE_PLAY_VERIFY=true` (with `GOOGLE_PLAY_PACKAGE_NAME`, default

@@ -11,4 +11,13 @@ class LeaderboardRepository(
         val path = "leaderboard?period=$period&limit=$limit"
         return api.get(path, store.currentToken(), LeaderboardResponse.serializer())
     }
+
+    /** Event prizes from GET leaderboard/rewards (alias eventKontribusiReward.php). */
+    suspend fun rewards(): LeaderboardRewardsResponse {
+        val resp = api.get("leaderboard/rewards", store.currentToken(), LeaderboardRewardsResponse.serializer())
+        if (resp.reward.isEmpty() && resp.data.isNotEmpty()) {
+            return resp.copy(reward = resp.data)
+        }
+        return resp
+    }
 }

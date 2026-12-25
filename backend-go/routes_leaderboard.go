@@ -1,15 +1,71 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"time"
 )
 
+// eventReward is one prize row of the contributor event
+// (`_RewardBannerItem` in pages/other/leaderboard.dart).
+type eventReward struct {
+	Name    string `json:"name"`
+	Images  string `json:"images"`
+	Winners []int  `json:"winners"`
+}
+
+// eventRewards returns the event prizes. The original app gets them from
+// eventKontribusiReward.php; here they can be configured with the
+// EVENT_KONTRIBUTOR_REWARDS JSON environment variable.
+func eventRewards() []eventReward {
+	defaults := []eventReward{
+		{Name: "iPhone 17 Pro Max", Images: "", Winners: []int{1}},
+		{Name: "Uang Jutaan Rupiah", Images: "", Winners: []int{2, 3}},
+		{Name: "Saldo E-Wallet Rp100.000", Images: "", Winners: []int{4, 5, 6, 7, 8, 9, 10}},
+	}
+	raw := strings.TrimSpace(os.Getenv("EVENT_KONTRIBUTOR_REWARDS"))
+	if raw == "" {
+		return defaults
+	}
+	var parsed []eventReward
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil || len(parsed) == 0 {
+		return defaults
+	}
+	for i := range parsed {
+		parsed[i].Name = strings.TrimSpace(parsed[i].Name)
+		if parsed[i].Name == "" {
+			parsed[i].Name = defaults[0].Name
+		}
+		if parsed[i].Winners == nil {
+			parsed[i].Winners = []int{}
+		}
+	}
+	return parsed
+}
+
+func eventRewardRows() []Row {
+	rows := []Row{}
+	for _, r := range eventRewards() {
+		winners := r.Winners
+		if winners == nil {
+			winners = []int{}
+		}
+		rows = append(rows, Row{
+			"name":    r.Name,
+			"images":  r.Images,
+			"image":   r.Images,
+			"winners": winners,
+		})
+	}
+	return rows
+}
+
 // registerLeaderboard serves the contributor leaderboard (`pages/other/leaderboard.dart`
 // in the original app): a ranked list of users by their chat/comment/like/post
-// activity, plus an (empty-by-default) list of event rewards.
+// activity, the event prizes, and the event winner badges per entry.
 func registerLeaderboard(s *Server) {
 	viewerID := func(r *http.Request) int {
 		header := r.Header.Get("Authorization")
@@ -62,14 +118,16 @@ func registerLeaderboard(s *Server) {
 	}
 
 	type contrib struct {
-		uid                   int
+		uid                       int
 		chat, comment, like, post int
 	}
+	pointsOf := func(c *contrib) int {
+		return c.chat + c.comment + c.like + c.post*2
+	}
 
-	build := func(period string, limit int) (map[int]*contrib, []int) {
+	build := func(period string) map[int]*contrib {
 		cutoff := periodStart(period)
 		byUser := map[int]*contrib{}
-		order := []int{}
 		add := func(uid, n int, field string) {
 			if uid == 0 {
 				return
@@ -78,7 +136,6 @@ func registerLeaderboard(s *Server) {
 			if !ok {
 				c = &contrib{uid: uid}
 				byUser[uid] = c
-				order = append(order, uid)
 			}
 			switch field {
 			case "chat":
@@ -143,28 +200,11 @@ func registerLeaderboard(s *Server) {
 				add(toInt(r["user_id"], 0), 1, "post")
 			}
 		}
+		return byUser
+	}
 
-		// sort by points desc, then uid asc
-		type entry struct {
-			uid, points int
-		}
-		entries := make([]entry, 0, len(byUser))
-		for _, c := range byUser {
-			pts := c.chat + c.comment + c.like + c.post*2
-			entries = append(entries, entry{uid: c.uid, points: pts})
-		}
-		sort.Slice(entries, func(i, j int) bool {
-			if entries[i].points != entries[j].points {
-				return entries[i].points > entries[j].points
-			}
-			return entries[i].uid < entries[j].uid
-		})
-		if limit > 0 && len(entries) > limit {
-			entries = entries[:limit]
-		}
-		// keep order slice consistent with entries for caller (not used)
-		_ = order
-		return byUser, nil
+	type entry struct {
+		uid, points int
 	}
 
 	handler := func(w http.ResponseWriter, r *http.Request) {
@@ -187,16 +227,10 @@ func registerLeaderboard(s *Server) {
 		}
 		viewer := viewerID(r)
 
-		// Build full aggregation once (limit 0) for summary + ranking.
-		byUser, _ := build(period, 0)
-		// sort entries
-		type entry struct {
-			uid, points int
-		}
+		byUser := build(period)
 		entries := make([]entry, 0, len(byUser))
 		for _, c := range byUser {
-			pts := c.chat + c.comment + c.like + c.post*2
-			entries = append(entries, entry{uid: c.uid, points: pts})
+			entries = append(entries, entry{uid: c.uid, points: pointsOf(c)})
 		}
 		sort.Slice(entries, func(i, j int) bool {
 			if entries[i].points != entries[j].points {
@@ -204,19 +238,60 @@ func registerLeaderboard(s *Server) {
 			}
 			return entries[i].uid < entries[j].uid
 		})
-		if limit > 0 && len(entries) > limit {
-			entries = entries[:limit]
+
+		// Rank by points (overall), comments and chats, for the summary cards.
+		rankBy := func(value func(*contrib) int) map[int]int {
+			list := make([]entry, 0, len(byUser))
+			for _, c := range byUser {
+				v := value(c)
+				if v > 0 {
+					list = append(list, entry{uid: c.uid, points: v})
+				}
+			}
+			sort.Slice(list, func(i, j int) bool {
+				if list[i].points != list[j].points {
+					return list[i].points > list[j].points
+				}
+				return list[i].uid < list[j].uid
+			})
+			out := map[int]int{}
+			for i, e := range list {
+				out[e.uid] = i + 1
+			}
+			return out
+		}
+		commentRank := rankBy(func(c *contrib) int { return c.comment })
+		chatRank := rankBy(func(c *contrib) int { return c.chat })
+
+		rewards := eventRewards()
+		badgesFor := func(rank int) []Row {
+			badges := []Row{}
+			for _, rw := range rewards {
+				for _, r := range rw.Winners {
+					if r == rank {
+						image := rw.Images
+						badges = append(badges, Row{"name": rw.Name, "images": image, "image": image})
+						break
+					}
+				}
+			}
+			return badges
 		}
 
+		if limit > len(entries) {
+			limit = len(entries)
+		}
 		items := []Row{}
-		for rank, e := range entries {
+		for i := 0; i < limit; i++ {
+			e := entries[i]
 			c := byUser[e.uid]
-			pts := c.chat + c.comment + c.like + c.post*2
+			pts := pointsOf(c)
 			p := person(e.uid)
 			if len(p) == 0 {
 				continue
 			}
-			p["rank"] = rank + 1
+			rank := i + 1
+			p["rank"] = rank
 			p["points"] = pts
 			p["poin"] = pts
 			p["chat_count"] = c.chat
@@ -226,70 +301,33 @@ func registerLeaderboard(s *Server) {
 			p["like_count"] = c.like
 			p["likeCount"] = c.like
 			p["post_count"] = c.post
+			p["winners"] = badgesFor(rank)
 			p["is_me"] = (viewer > 0 && viewer == e.uid)
 			items = append(items, p)
 		}
 
 		out := Row{"data": items, "items": items}
 		if viewer > 0 {
-			for _, it := range items {
-				if toInt(it["uid"], 0) == viewer {
-					out["userSummary"] = Row{
-						"rank":           it["rank"],
-						"points":         it["points"],
-						"chat_count":     it["chat_count"],
-						"komentar_count": it["komentar_count"],
-						"like_count":     it["like_count"],
-						"post_count":     it["post_count"],
-						"is_me":          true,
-					}
-					break
-				}
-			}
-			if _, ok := out["userSummary"]; !ok {
-				// viewer not in top list; compute summary from full aggregation
-				for _, c := range byUser {
-					if c.uid == viewer {
-						pts := c.chat + c.comment + c.like + c.post*2
-						// find rank
-						rk := 0
-						for i, e := range entries {
-							_ = i
-							if e.uid == viewer {
-								rk = i + 1
-								break
-							}
-						}
-						if rk == 0 {
-							// compute rank among all
-							allEntries := make([]entry, 0, len(byUser))
-							for _, cc := range byUser {
-								allEntries = append(allEntries, entry{uid: cc.uid, points: cc.chat + cc.comment + cc.like + cc.post*2})
-							}
-							sort.Slice(allEntries, func(i, j int) bool {
-								if allEntries[i].points != allEntries[j].points {
-									return allEntries[i].points > allEntries[j].points
-								}
-								return allEntries[i].uid < allEntries[j].uid
-							})
-							for i, e := range allEntries {
-								if e.uid == viewer {
-									rk = i + 1
-									break
-								}
-							}
-						}
-						out["userSummary"] = Row{
-							"rank":           rk,
-							"points":         pts,
-							"chat_count":     c.chat,
-							"komentar_count": c.comment,
-							"like_count":     c.like,
-							"post_count":     c.post,
-							"is_me":          true,
-						}
+			if c, ok := byUser[viewer]; ok {
+				pts := pointsOf(c)
+				rk := 0
+				for i, e := range entries {
+					if e.uid == viewer {
+						rk = i + 1
 						break
 					}
+				}
+				out["userSummary"] = Row{
+					"rank":           rk,
+					"points":         pts,
+					"chat_count":     c.chat,
+					"komentar_count": c.comment,
+					"like_count":     c.like,
+					"post_count":     c.post,
+					"is_me":          true,
+					"kontributor":    Row{"rank": rk, "points": pts},
+					"komentar":       Row{"rank": commentRank[viewer], "komentarCount": c.comment},
+					"chat":           Row{"rank": chatRank[viewer], "chatCount": c.chat},
 				}
 			}
 		}
@@ -298,10 +336,11 @@ func registerLeaderboard(s *Server) {
 
 	s.Handle("GET /leaderboard", handler)
 	s.Handle("POST /leaderboard", handler)
-	s.Handle("GET /leaderboard/rewards", func(w http.ResponseWriter, r *http.Request) {
-		s.list(w, []Row{})
-	})
-	s.Handle("GET /eventKontribusiReward.php", func(w http.ResponseWriter, r *http.Request) {
-		s.list(w, []Row{})
-	})
+
+	rewardsHandler := func(w http.ResponseWriter, r *http.Request) {
+		rows := eventRewardRows()
+		s.ok(w, Row{"reward": rows, "data": rows, "items": rows})
+	}
+	s.Handle("GET /leaderboard/rewards", rewardsHandler)
+	s.Handle("GET /eventKontribusiReward.php", rewardsHandler)
 }

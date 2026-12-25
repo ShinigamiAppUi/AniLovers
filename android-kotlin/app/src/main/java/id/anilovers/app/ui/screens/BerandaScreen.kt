@@ -1,6 +1,7 @@
 package id.anilovers.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,6 +86,7 @@ import id.anilovers.app.data.home.ChatMessage
 import id.anilovers.app.data.home.CharacterEntry
 import id.anilovers.app.data.home.GenreEntry
 import id.anilovers.app.data.home.HomeCardsPayload
+import id.anilovers.app.data.home.HomeEventCard
 import id.anilovers.app.data.home.HomePromo
 import id.anilovers.app.data.home.HomeRoom
 import id.anilovers.app.data.home.HomeVip
@@ -129,6 +131,7 @@ data class BerandaUiState(
     val rooms: List<RoomCard> = emptyList(),
     val promo: PromoCard? = null,
     val vip: VipCard? = null,
+    val eventCard: HomeEventCard? = null,
     val chat: List<HomeChat> = emptyList(),
     val unreadNotifications: Int = 0,
 )
@@ -191,6 +194,7 @@ class BerandaViewModel(private val graph: AppGraph) : ViewModel() {
                 rooms = cards?.rooms.orEmpty().mapIndexed { index, room -> room.toCard(index) },
                 promo = cards?.promo?.toCard(),
                 vip = cards?.vip?.toCard(),
+                eventCard = cards?.eventKontributor?.takeIf { it.active && it.title.isNotBlank() },
                 chat = chat.toChatLines(),
                 unreadNotifications = notifications?.unreadCount ?: 0,
             )
@@ -378,6 +382,7 @@ fun BerandaScreen(
     onOpenVoice: () -> Unit = {},
     onOpenPublicChat: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
+    onOpenLeaderboard: () -> Unit = {},
     onOpenCategory: (String, String, String?, String?) -> Unit = { _, _, _, _ -> },
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
@@ -418,6 +423,9 @@ fun BerandaScreen(
         item(key = "history") { HistorySection(state.history) }
         if (state.leveling.isNotEmpty()) {
             item(key = "leveling") { LevelingBanner(state.leveling) }
+        }
+        state.eventCard?.let { card ->
+            item(key = "event-kontributor") { EventKontributorCard(card, onOpenLeaderboard) }
         }
         if (state.rooms.isNotEmpty()) {
             item(key = "rooms") { RoomTiles(state.rooms, onOpenVoice, onOpenPublicChat) }
@@ -981,6 +989,80 @@ private fun RoomTile(
             Spacer(Modifier.weight(1f))
             LiveDotLabel(people)
         }
+    }
+}
+
+@Composable
+private fun EventKontributorCard(card: HomeEventCard, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF3A2A7A), Color(0xFF1C1638))))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.1f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.EmojiEvents,
+                contentDescription = null,
+                tint = Color(0xFFFFC24B),
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = card.title.ifBlank { "Event Kontributor" },
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+            )
+            if (card.subtitle.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = card.subtitle,
+                    color = TextPrimary.copy(alpha = 0.9f),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+            if (card.description.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = card.description,
+                    color = TextMuted,
+                    fontSize = 10.5.sp,
+                    lineHeight = 14.sp,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.1f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = card.cta.ifBlank { "IKUTI EVENT - KLIK DISINI" },
+                    color = TextPrimary,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.4.sp,
+                )
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TextMuted)
     }
 }
 
