@@ -1,5 +1,9 @@
 package id.anilovers.app.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -37,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +62,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.data.media.ChatMediaFiles
+import id.anilovers.app.data.media.ChatUploadFile
 import id.anilovers.app.data.support.SupportMessage
 import id.anilovers.app.data.support.SupportTicketDetail
 import id.anilovers.app.data.support.SupportUser
@@ -107,9 +116,9 @@ class SupportTicketViewModel(
         }
     }
 
-    fun send(text: String, done: () -> Unit) {
+    fun send(text: String, photo: ChatUploadFile?, done: () -> Unit) {
         val body = text.trim()
-        if (body.isEmpty() || state.sending) return
+        if ((body.isEmpty() && photo == null) || state.sending) return
         if (state.ticket?.closed == true) {
             state = state.copy(notice = "Tiket sudah ditutup. Balasan tidak bisa dikirim.")
             return
@@ -117,7 +126,10 @@ class SupportTicketViewModel(
         state = state.copy(sending = true, notice = null)
         viewModelScope.launch {
             try {
-                graph.supportRepository.sendMessage(ticketId, body)
+                val media = photo?.let {
+                    graph.supportRepository.uploadImage(it.bytes, it.filename, it.mime)
+                }
+                graph.supportRepository.sendMessage(ticketId, body, media)
                 state = state.copy(sending = false)
                 done()
                 load()
@@ -165,6 +177,11 @@ class SupportTicketViewModel(
         state = state.copy(notice = null)
     }
 
+    /** Shows a message in the error row, for problems found on the screen itself. */
+    fun showNotice(text: String) {
+        state = state.copy(notice = text)
+    }
+
     companion object {
         fun factory(graph: AppGraph, ticketId: Int) = viewModelFactory {
             initializer { SupportTicketViewModel(graph, ticketId) }
@@ -182,7 +199,8 @@ fun SupportTicketScreen(
     onBack: () -> Unit,
     onOpenProfile: (Int) -> Unit = {},
 ) {
-    val app = LocalContext.current.applicationContext as AniLoversApp
+    val context = LocalContext.current
+    val app = context.applicationContext as AniLoversApp
     val viewModel: SupportTicketViewModel = viewModel(
         key = "cs-ticket-$ticketId",
         factory = SupportTicketViewModel.factory(app.graph, ticketId),
@@ -193,6 +211,36 @@ fun SupportTicketScreen(
     var draft by remember { mutableStateOf("") }
     var confirmClose by remember { mutableStateOf(false) }
     var userOpen by remember { mutableStateOf(false) }
+    var photo by remember { mutableStateOf<Uri?>(null) }
+    var preparing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) photo = uri
+    }
+    val canSend = (draft.isNotBlank() || photo != null) && !state.sending && !preparing
+
+    fun sendNow() {
+        if (!canSend) return
+        val picked = photo
+        if (picked == null) {
+            viewModel.send(draft, null) { draft = "" }
+            return
+        }
+        preparing = true
+        scope.launch {
+            try {
+                val file = ChatMediaFiles.image(context, picked)
+                viewModel.send(draft, file) {
+                    draft = ""
+                    photo = null
+                }
+            } catch (e: Exception) {
+                viewModel.showNotice(e.message ?: "Foto tidak bisa dibaca.")
+            } finally {
+                preparing = false
+            }
+        }
+    }
 
     val csAgent = ticket?.messages?.firstOrNull { it.isAdmin && (it.user?.userId ?: 0) > 0 }?.user
     val detailUid = csAgent?.userId ?: ticket?.user?.userId ?: 0
@@ -317,12 +365,74 @@ fun SupportTicketScreen(
             }
         }
         if (ticket != null && !closed) {
+            if (photo != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box {
+                        AsyncImage(
+                            model = photo,
+                            contentDescription = "Foto terlampir",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.6f))
+                                .clickable { photo = null },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Hapus foto",
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = if (preparing) "Menyiapkan foto…" else "Foto siap dikirim.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable(enabled = !state.sending && !preparing) {
+                            photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.AddPhotoAlternate,
+                        contentDescription = "Lampirkan foto",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { if (it.length <= 5000) draft = it },
@@ -336,15 +446,13 @@ fun SupportTicketScreen(
                         .size(46.dp)
                         .clip(CircleShape)
                         .background(
-                            if (draft.isBlank() || state.sending) {
+                            if (!canSend) {
                                 MaterialTheme.colorScheme.surfaceVariant
                             } else {
                                 TicketAccent
                             },
                         )
-                        .clickable(enabled = draft.isNotBlank() && !state.sending) {
-                            viewModel.send(draft) { draft = "" }
-                        },
+                        .clickable(enabled = canSend) { sendNow() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

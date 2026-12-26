@@ -2,6 +2,7 @@ package id.anilovers.app.data.support
 
 import id.anilovers.app.core.net.ApiClient
 import id.anilovers.app.core.store.TokenStore
+import id.anilovers.app.data.timeline.UploadResponse
 
 class SupportRepository(
     private val api: ApiClient,
@@ -26,15 +27,31 @@ class SupportRepository(
     suspend fun ticket(id: Int): SupportTicketDetail =
         api.get("cs/tickets/$id", store.currentToken(), TicketDetailResponse.serializer()).data
 
-    /** Sends a reply from the user to the CS team. */
-    suspend fun sendMessage(id: Int, message: String): SupportMessage =
+    /** Sends a reply from the user to the CS team, with an optional photo URL. */
+    suspend fun sendMessage(id: Int, message: String, media: String? = null): SupportMessage =
         api.post(
             "cs/tickets/$id/messages",
-            SendMessageRequest(message = message),
+            SendMessageRequest(message = message, media = media),
             SendMessageRequest.serializer(),
             store.currentToken(),
             MessageResponse.serializer(),
         ).data
+
+    /** Uploads one photo for a reply and returns its public URL. */
+    suspend fun uploadImage(bytes: ByteArray, filename: String, mime: String): String {
+        val response = api.upload(
+            path = "upload/image?purpose=cs",
+            partName = "image",
+            bytes = bytes,
+            filename = filename,
+            mime = mime,
+            token = store.currentToken(),
+            serializer = UploadResponse.serializer(),
+        )
+        val url = response.data?.url.orEmpty()
+        if (url.isBlank()) error("Foto tidak terunggah.")
+        return url
+    }
 
     /** Marks the ticket as finished; a closed ticket cannot be replied to. */
     suspend fun closeTicket(id: Int): SupportTicket =

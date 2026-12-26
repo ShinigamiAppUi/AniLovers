@@ -110,6 +110,7 @@ data class TicketDetailResponse(
 @Serializable
 data class SendMessageRequest(
     val message: String,
+    val media: String? = null,
 )
 
 @Serializable
