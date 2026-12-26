@@ -3249,7 +3249,7 @@ Yang ditambahkan:
 | Berkas | Isi |
 |---|---|
 | `core/store/PlayerPrefsStore.kt` | `callBgHintDone` dengan kunci `call_bg_hint_v1`, sama seperti aslinya. |
-| `ui/screens/SettingsScreen.kt` | Baris **Mulai otomatis** di bagian Panggilan (petunjuk per merek: Xiaomi/Redmi/Poco, Oppo/Realme/OnePlus/Vivo/iQOO, lainnya; membuka `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` — izin `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` ada di `AndroidManifest.xml` supaya dialognya muncul — lalu `ACTION_APPLICATION_DETAILS_SETTINGS` bila tidak ada aktivitas yang bisa menanganinya; `openBackgroundSettings` mengembalikan `false` bila tidak ada layar terbuka, dan `call_bg_hint_v1` hanya ditandai saat `true`), **Hubungi Customer Service**, dan **Beri rating di Play Store** di bagian Tentang. |
+| `ui/screens/SettingsScreen.kt` | Baris **Mulai otomatis** di bagian Panggilan (petunjuk per merek: Xiaomi/Redmi/Poco, Oppo/Realme/OnePlus/Vivo/iQOO, lainnya; membuka `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` — izin `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` ada di `AndroidManifest.xml` supaya dialognya muncul — lalu `ACTION_APPLICATION_DETAILS_SETTINGS` bila tidak ada aktivitas yang bisa menanganinya; `openBackgroundSettings` mengembalikan `BgScreen.NONE` bila tidak ada layar terbuka. Penanda `call_bg_hint_v1` tidak lagi disimpan setelah `startActivity`: saat `ON_RESUME` setelah kembali, penanda disimpan hanya bila `PowerManager.isIgnoringBatteryOptimizations` bernilai benar, atau bila yang dibuka memang halaman cadangan), **Hubungi Customer Service**, dan **Beri rating di Play Store** di bagian Tentang. |
 | `ui/main/MainShell.kt` | `SettingsScreen` menerima `onOpenCs` (rute `cs`). |
 
 Catatan: paket Kotlin adalah `id.anilovers.app`, jadi tautan rating memakai id itu,

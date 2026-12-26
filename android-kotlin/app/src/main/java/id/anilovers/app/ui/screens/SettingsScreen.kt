@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +41,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.core.store.PlayerPrefsStore
 import id.anilovers.app.data.customize.SettingsUpdateRequest
@@ -69,25 +74,42 @@ private fun bgHintText(): String {
     }
 }
 
+/** Which screen the autostart row opened, so the row knows what to expect on return. */
+private enum class BgScreen {
+    /** The system dialog that asks to ignore battery limits. */
+    BATTERY_DIALOG,
+
+    /** App details or a brand settings page: the app cannot read the result. */
+    FALLBACK,
+
+    NONE,
+}
+
 /**
  * Opens the screen where the phone lets the app run in the background. The battery
  * dialog needs the REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission in the manifest,
  * which is declared. Falls back to the app details page when it is not available.
- * Returns true only when some screen really opened.
  */
-private fun openBackgroundSettings(context: Context): Boolean {
+private fun openBackgroundSettings(context: Context): BgScreen {
     val packageUri = Uri.parse("package:$PACKAGE_NAME")
     val candidates = listOf(
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri),
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
-        Intent(Settings.ACTION_SETTINGS),
+        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS to BgScreen.BATTERY_DIALOG,
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS to BgScreen.FALLBACK,
+        Settings.ACTION_SETTINGS to BgScreen.FALLBACK,
     )
-    for (intent in candidates) {
+    for ((action, kind) in candidates) {
+        val intent = Intent(action, packageUri)
         if (intent.resolveActivity(context.packageManager) == null) continue
-        if (runCatching { context.startActivity(intent) }.isSuccess) return true
+        if (runCatching { context.startActivity(intent) }.isSuccess) return kind
     }
-    return false
+    return BgScreen.NONE
 }
+
+/** True when the phone really exempts the app from battery limits. */
+private fun isBatteryExempt(context: Context): Boolean = runCatching {
+    val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    power.isIgnoringBatteryOptimizations(PACKAGE_NAME)
+}.getOrDefault(false)
 
 private val SettingsCard = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.055f)
 private val SettingsStroke = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.07f)
@@ -125,6 +147,24 @@ fun SettingsScreen(
     var dataSaver by remember { mutableStateOf(playerPrefs.callDataSaver) }
     var bgHintDone by remember { mutableStateOf(playerPrefs.callBgHintDone) }
     var qualityDialog by remember { mutableStateOf(false) }
+    // Screen opened by the autostart row; cleared when the user comes back.
+    var bgPending by remember { mutableStateOf<BgScreen?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            val pending = bgPending ?: return@LifecycleEventObserver
+            bgPending = null
+            // The battery dialog gives a result; a fallback page does not.
+            if (pending == BgScreen.FALLBACK || isBatteryExempt(context)) {
+                playerPrefs.callBgHintDone = true
+                bgHintDone = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     fun save(next: UserSettings) {
         if (busy) return
@@ -297,10 +337,8 @@ fun SettingsScreen(
                     },
                     action = if (bgHintDone) "Buka" else "Atur",
                     onClick = {
-                        if (openBackgroundSettings(context)) {
-                            playerPrefs.callBgHintDone = true
-                            bgHintDone = true
-                        }
+                        val opened = openBackgroundSettings(context)
+                        bgPending = opened.takeIf { it != BgScreen.NONE }
                     },
                 )
                 SettingSwitchRow(
