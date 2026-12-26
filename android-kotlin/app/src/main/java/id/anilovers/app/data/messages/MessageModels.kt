@@ -45,6 +45,21 @@ data class DmMessage(
     @SerialName("view_once") val viewOnce: DmViewOnce? = null,
     @SerialName("created_at") val createdAt: Long = 0,
     @SerialName("theme_preferences") val themePreferences: ChatThemePreferences? = null,
+    @SerialName("reply_to_id") val replyToId: Int = 0,
+    @SerialName("reply_to") val replyTo: DmReply? = null,
+    val deleted: Boolean = false,
+)
+
+/** The message quoted by a reply; the backend sends a short copy of it. */
+@Serializable
+data class DmReply(
+    val id: Int = 0,
+    @SerialName("sender_uid") val senderUid: Int = 0,
+    @SerialName("sender_name") val senderName: String = "",
+    val message: String = "",
+    val media: String? = null,
+    @SerialName("video_note_thumb") val videoNoteThumb: String? = null,
+    val deleted: Boolean = false,
 )
 
 /** One photo that can be opened a single time, like the Flutter app. */
@@ -82,6 +97,7 @@ data class SendMessageRequest(
     @SerialName("voice_wave") val voiceWave: String? = null,
     @SerialName("video_note_id") val videoNoteId: Int? = null,
     @SerialName("view_once_url") val viewOnceUrl: String? = null,
+    @SerialName("reply_to_id") val replyToId: Int? = null,
 )
 
 @Serializable

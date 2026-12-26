@@ -3323,3 +3323,23 @@ Yang ditambahkan:
 
 Catatan: pemutar Timeline tetap memakai batas 1x–4x seperti aslinya, sedangkan
 chat 0.8x–5x mengikuti `InteractiveViewer` chat. UI belum dicoba di perangkat.
+
+### Pembaruan 26 Desember 2026: balas pesan DM dengan geser
+
+Sumber kontrak: `widgets/chat/swipe_to_reply.dart` (gelembung mengikuti jari ke
+kanan, ikon balas di belakangnya, lepas untuk membalas), `pages/home/screen_support/5/dm_page.dart`
+dan `services/message_service.dart` (`reply_to_id` saat kirim, `reply_to` saat
+baca). Backend `routes_chat.go` sudah menerima `reply_to_id` dan mengirim
+`reply_to` berisi `id`, `sender_uid`, `sender_name`, `message`, `media`,
+`video_note_thumb`, `deleted`.
+
+Yang ditambahkan:
+
+| Berkas | Isi |
+|---|---|
+| `data/messages/MessageModels.kt` | `DmReply`, `reply_to_id`/`reply_to`/`deleted` di `DmMessage`, `reply_to_id` di `SendMessageRequest`. |
+| `data/messages/MessageRepository.kt` | Parameter `replyToId` di `send`, `sendImage`, `sendViewOnceImage`, `sendVoice`, `sendVideoNote`. |
+| `ui/screens/PesanScreen.kt` | `SwipeToReply` (geser kanan, ikon balas, ambang 52dp, maks 72dp), `ReplyQuoteCard` di atas isi gelembung, bilah "Membalas …" di atas kolom ketik dengan tombol batal, dan `ChatViewModel.replyTo` yang dikosongkan setelah kirim berhasil. |
+
+Catatan: balasan dikirim untuk teks, stiker, foto, foto sekali lihat, pesan
+suara, dan video note. UI belum dicoba di perangkat.

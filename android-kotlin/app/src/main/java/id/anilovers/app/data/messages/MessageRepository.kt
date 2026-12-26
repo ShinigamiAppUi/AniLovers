@@ -39,6 +39,7 @@ class MessageRepository(
         voiceWave: String? = null,
         videoNoteId: Int? = null,
         viewOnceUrl: String? = null,
+        replyToId: Int? = null,
     ) {
         api.post(
             "messages",
@@ -52,6 +53,7 @@ class MessageRepository(
                 voiceWave = voiceWave,
                 videoNoteId = videoNoteId,
                 viewOnceUrl = viewOnceUrl,
+                replyToId = replyToId?.takeIf { it > 0 },
             ),
             SendMessageRequest.serializer(),
             store.currentToken(),
@@ -60,15 +62,15 @@ class MessageRepository(
     }
 
     /** Uploads and sends one photo in a DM. */
-    suspend fun sendImage(peerId: Int, bytes: ByteArray, filename: String, mime: String) {
+    suspend fun sendImage(peerId: Int, bytes: ByteArray, filename: String, mime: String, replyToId: Int? = null) {
         val url = chatMedia.image(bytes, filename, mime, "dm")
-        send(peerId, "", media = url)
+        send(peerId, "", media = url, replyToId = replyToId)
     }
 
     /** Uploads a photo that the receiver can open only once. */
-    suspend fun sendViewOnceImage(peerId: Int, bytes: ByteArray, filename: String, mime: String) {
+    suspend fun sendViewOnceImage(peerId: Int, bytes: ByteArray, filename: String, mime: String, replyToId: Int? = null) {
         val url = chatMedia.image(bytes, filename, mime, "dm")
-        send(peerId, "", viewOnceUrl = url)
+        send(peerId, "", viewOnceUrl = url, replyToId = replyToId)
     }
 
     /** Reveals the URL of a view-once photo. Fails when it was already opened. */
@@ -79,9 +81,9 @@ class MessageRepository(
     ).data?.url?.takeIf { it.isNotBlank() }
 
     /** Uploads and sends one voice note in a DM. */
-    suspend fun sendVoice(peerId: Int, bytes: ByteArray, durationMs: Int, waveJson: String) {
+    suspend fun sendVoice(peerId: Int, bytes: ByteArray, durationMs: Int, waveJson: String, replyToId: Int? = null) {
         val url = chatMedia.audio(bytes, "voice.m4a", "audio/mp4", "dm")
-        send(peerId, "", voiceUrl = url, voiceMs = durationMs, voiceWave = waveJson)
+        send(peerId, "", voiceUrl = url, voiceMs = durationMs, voiceWave = waveJson, replyToId = replyToId)
     }
 
     /** Uploads the thumbnail, then the video, and sends one video note in a DM. */
@@ -92,9 +94,10 @@ class MessageRepository(
         durationMs: Int,
         width: Int,
         height: Int,
+        replyToId: Int? = null,
     ) {
         val thumbUrl = chatMedia.image(thumbBytes, "thumb.jpg", "image/jpeg", "video_note")
         val id = chatMedia.videoNote(bytes, "note.mp4", thumbUrl, durationMs, width, height)
-        send(peerId, "", videoNoteId = id)
+        send(peerId, "", videoNoteId = id, replyToId = replyToId)
     }
 }

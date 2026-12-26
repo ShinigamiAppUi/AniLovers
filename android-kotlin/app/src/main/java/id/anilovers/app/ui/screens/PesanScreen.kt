@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +33,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
@@ -56,14 +59,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -76,6 +83,7 @@ import id.anilovers.app.AppGraph
 import id.anilovers.app.data.customize.ActiveChatTheme
 import id.anilovers.app.data.media.ChatMediaFiles
 import id.anilovers.app.data.messages.DmMessage
+import id.anilovers.app.data.messages.DmReply
 import id.anilovers.app.data.messages.MessageThread
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.ChatParticleOverlay
@@ -334,6 +342,20 @@ class ChatViewModel(private val graph: AppGraph, private val peerId: Int) : View
     var state by mutableStateOf(ChatUiState())
         private set
 
+    /** Message quoted by the next send, set by a swipe to reply. */
+    var replyTo by mutableStateOf<DmMessage?>(null)
+        private set
+
+    private val replyId: Int? get() = replyTo?.id?.takeIf { it > 0 }
+
+    fun setReply(message: DmMessage) {
+        replyTo = message
+    }
+
+    fun clearReply() {
+        replyTo = null
+    }
+
     init {
         load()
     }
@@ -363,7 +385,8 @@ class ChatViewModel(private val graph: AppGraph, private val peerId: Int) : View
         state = state.copy(sending = true)
         viewModelScope.launch {
             try {
-                graph.messageRepository.send(peerId, text.trim())
+                graph.messageRepository.send(peerId, text.trim(), replyToId = replyId)
+                replyTo = null
                 onSent()
                 load()
             } catch (e: Exception) {
@@ -377,7 +400,8 @@ class ChatViewModel(private val graph: AppGraph, private val peerId: Int) : View
         state = state.copy(sending = true)
         viewModelScope.launch {
             try {
-                graph.messageRepository.send(peerId, "", stickerId = stickerId)
+                graph.messageRepository.send(peerId, "", stickerId = stickerId, replyToId = replyId)
+                replyTo = null
                 load()
             } catch (e: Exception) {
                 state = state.copy(sending = false, error = e.message ?: "Stiker gagal dikirim.")
@@ -391,7 +415,10 @@ class ChatViewModel(private val graph: AppGraph, private val peerId: Int) : View
         viewModelScope.launch {
             try {
                 val payload = ChatMediaFiles.image(context, uri)
-                graph.messageRepository.sendImage(peerId, payload.bytes, payload.filename, payload.mime)
+                graph.messageRepository.sendImage(
+                    peerId, payload.bytes, payload.filename, payload.mime, replyToId = replyId,
+                )
+                replyTo = null
                 state = state.copy(sending = false)
                 load()
             } catch (e: Exception) {
@@ -406,7 +433,10 @@ class ChatViewModel(private val graph: AppGraph, private val peerId: Int) : View
         viewModelScope.launch {
             try {
                 val payload = ChatMediaFiles.image(context, uri)
-                graph.messageRepository.sendViewOnceImage(peerId, payload.bytes, payload.filename, payload.mime)
+                graph.messageRepository.sendViewOnceImage(
+                    peerId, payload.bytes, payload.filename, payload.mime, replyToId = replyId,
+                )
+                replyTo = null
                 state = state.copy(sending = false)
                 load()
             } catch (e: Exception) {
@@ -439,7 +469,8 @@ class ChatViewModel(private val graph: AppGraph, private val peerId: Int) : View
         viewModelScope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) { clip.file.readBytes() }
-                graph.messageRepository.sendVoice(peerId, bytes, clip.durationMs, clip.waveJson)
+                graph.messageRepository.sendVoice(peerId, bytes, clip.durationMs, clip.waveJson, replyToId = replyId)
+                replyTo = null
                 withContext(Dispatchers.IO) { clip.file.delete() }
                 state = state.copy(sending = false)
                 load()
@@ -464,7 +495,9 @@ class ChatViewModel(private val graph: AppGraph, private val peerId: Int) : View
                     durationMs = clip.durationMs,
                     width = thumb.width,
                     height = thumb.height,
+                    replyToId = replyId,
                 )
+                replyTo = null
                 withContext(Dispatchers.IO) { clip.file.delete() }
                 state = state.copy(sending = false)
                 load()
@@ -578,6 +611,7 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                     val themed = bubbleStyle != null && !stickerOnly
                     val shape = RoundedCornerShape(if (themed) bubbleStyle?.radius ?: 16.dp else 16.dp)
                     val textColor = if (themed) bubbleStyle?.textColor ?: Color.White else Color.White
+                    SwipeToReply(onReply = { viewModel.setReply(message) }) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -613,6 +647,14 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                             val noteThumb = absoluteUrl(message.videoNoteThumb)
                             val noteVideo = absoluteUrl(message.videoNote)
                             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                                val quoted = message.replyTo
+                                if (quoted != null) {
+                                    ReplyQuoteCard(
+                                        reply = quoted,
+                                        tint = if (stickerOnly) TextMuted else textColor,
+                                    )
+                                    Spacer(Modifier.height(5.dp))
+                                }
                                 if (sticker != null) {
                                     AsyncImage(
                                         model = sticker,
@@ -669,6 +711,7 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -706,6 +749,43 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                     val clip = recorder.stop()
                     if (clip != null) viewModel.sendVoice(clip) else notice = "Rekaman terlalu singkat."
                 }) { Text("Kirim") }
+            }
+        }
+        viewModel.replyTo?.let { target ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Membalas ${target.senderName.ifBlank { "pesan" }}",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = replySnippet(target.message, target.media, target.videoNoteThumb, target.deleted),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = viewModel::clearReply) {
+                    Icon(Icons.Filled.Close, contentDescription = "Batal balas", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         Row(
@@ -904,5 +984,98 @@ private fun ViewOncePhotoBubble(opened: Boolean, mine: Boolean, tint: Color, onO
             color = tint,
             style = MaterialTheme.typography.bodySmall,
         )
+    }
+}
+
+/** Short text that stands for the quoted message in a reply card. */
+private fun replySnippet(text: String?, media: String?, videoThumb: String?, deleted: Boolean): String = when {
+    deleted -> "Pesan dihapus"
+    !text.isNullOrBlank() -> text
+    media != null -> "Foto"
+    videoThumb != null -> "Video note"
+    else -> "Media"
+}
+
+/** Quote of the replied message, shown at the top of the bubble. */
+@Composable
+private fun ReplyQuoteCard(reply: DmReply, tint: Color) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = 0.22f))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(26.dp)
+                .clip(RoundedCornerShape(50))
+                .background(tint.copy(alpha = 0.85f)),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = reply.senderName.ifBlank { "Pengguna" },
+                color = tint,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = replySnippet(reply.message, reply.media, reply.videoNoteThumb, reply.deleted),
+                color = tint.copy(alpha = 0.8f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Drag a bubble to the right to reply, like SwipeToReply in the Flutter app:
+ * the bubble follows the finger, a reply arrow fades in behind it, and a drag
+ * of about 52dp sets the quoted message.
+ */
+@Composable
+private fun SwipeToReply(onReply: () -> Unit, content: @Composable () -> Unit) {
+    val maxDrag = with(LocalDensity.current) { 72.dp.toPx() }
+    val trigger = with(LocalDensity.current) { 52.dp.toPx() }
+    var offset by remember { mutableStateOf(0f) }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (offset > 0f) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Reply,
+                contentDescription = "Balas pesan",
+                tint = Color.White.copy(alpha = (offset / trigger).coerceIn(0f, 1f) * 0.6f),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 10.dp)
+                    .size(20.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = offset }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            if (offset >= trigger) onReply()
+                            offset = 0f
+                        },
+                        onDragCancel = { offset = 0f },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            offset = (offset + dragAmount).coerceIn(0f, maxDrag)
+                        },
+                    )
+                },
+        ) {
+            content()
+        }
     }
 }
