@@ -3274,7 +3274,7 @@ Yang ditambahkan:
 | `data/timeline/TimelineRepository.kt` | `config()` memanggil `GET timeline/config`; `acceptRules()` memanggil `POST timeline/rules/accept`. |
 | `ui/components/TimelineRulesSheet.kt` (baru) | Lembar bawah dengan enam aturan dan catatan yang sama seperti aslinya, kotak centang, dan tombol "Setuju & Posting" yang baru aktif setelah dicentang. |
 | `ui/screens/TimelineScreen.kt` | Saat Timeline dibuka, `timeline/config` dibaca; bila `rules_accepted` salah, lembar tampil. Tombol buat postingan, buat story, dan buka story menjalankan aksi setelah aturan diterima; persetujuan dikirim ke server lalu aksi tadi langsung dibuka. |
-| `ui/screens/TimelinePostScreen.kt` | Tombol bagikan di layar detail postingan juga melewati gerbang yang sama: bila aturan belum diterima, lembar tampil dulu dan composer baru terbuka setelah disetujui. |
+| `ui/screens/TimelinePostScreen.kt` | Tombol bagikan di layar detail postingan juga melewati gerbang yang sama: bila aturan belum diterima, lembar tampil dulu dan composer baru terbuka setelah disetujui. Tekanan tombol saat `timeline/config` masih dimuat ditahan dulu, lalu diteruskan sesuai hasil config. |
 | `ui/components/TimelineRulesSheet.kt` | `TimelineRulesGate` dipindah ke sini supaya dipakai bersama oleh feed dan layar detail postingan. |
 
 Catatan: endpoint `POST timeline/rules/accept` di backend Go hanya menyimpan

@@ -369,9 +369,30 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit, onOpenProfile: (Int) -> 
     val scope = rememberCoroutineScope()
     // false until timeline/config says otherwise, so sharing cannot slip through.
     var rulesAccepted by remember { mutableStateOf(false) }
+    var rulesLoaded by remember { mutableStateOf(false) }
     var rulesSheet by remember { mutableStateOf(false) }
     var rulesAccepting by remember { mutableStateOf(false) }
     var rulesError by remember { mutableStateOf<String?>(null) }
+    // A share tap waits here until timeline/config answers.
+    var sharePending by remember { mutableStateOf(false) }
+
+    /** Opens the composer, or the rules sheet when the account has not accepted yet. */
+    fun runShare() {
+        if (rulesAccepted) {
+            shareOpen = true
+        } else {
+            rulesSheet = true
+        }
+    }
+
+    /** Holds the share tap while the rules status is still loading. */
+    fun requestShare() {
+        if (rulesLoaded) {
+            runShare()
+        } else {
+            sharePending = true
+        }
+    }
 
     fun acceptRules() {
         if (rulesAccepting) return
@@ -394,6 +415,11 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit, onOpenProfile: (Int) -> 
         val config = runCatching { timelineRepo.config() }.getOrNull()
         // Cannot check now: do not lock the user out of sharing.
         rulesAccepted = config?.rulesAccepted ?: true
+        rulesLoaded = true
+        if (sharePending) {
+            sharePending = false
+            runShare()
+        }
     }
 
     if (rulesSheet) {
@@ -479,13 +505,7 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit, onOpenProfile: (Int) -> 
                                 onReact = viewModel::react,
                                 onSave = viewModel::toggleSave,
                                 onVote = { optionId -> viewModel.vote(optionId) },
-                                onShare = {
-                                    if (rulesAccepted) {
-                                        shareOpen = true
-                                    } else {
-                                        rulesSheet = true
-                                    }
-                                },
+                                onShare = { requestShare() },
                                 onEdit = { editOpen = true },
                                 onDelete = { deleteOpen = true },
                                 onReport = { reportOpen = true },
