@@ -638,7 +638,12 @@ func registerChat(s *Server) {
 			s.fail(w, http.StatusNotFound, "VIEW_ONCE_NOT_FOUND")
 			return
 		}
-		if toInt(row["receiver_id"], 0) != me && toInt(row["sender_id"], 0) != me {
+		if toInt(row["sender_id"], 0) == me {
+			// The sender must not burn their own photo; only the receiver opens it.
+			s.fail(w, http.StatusForbidden, "VIEW_ONCE_OWN_PHOTO")
+			return
+		}
+		if toInt(row["receiver_id"], 0) != me {
 			s.fail(w, http.StatusForbidden, "VIEW_ONCE_NOT_FOUND")
 			return
 		}

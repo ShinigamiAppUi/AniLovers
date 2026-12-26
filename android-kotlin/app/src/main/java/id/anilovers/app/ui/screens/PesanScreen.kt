@@ -627,6 +627,7 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                                 if (viewOnce != null) {
                                     ViewOncePhotoBubble(
                                         opened = viewOnce.opened,
+                                        mine = mine,
                                         tint = if (themed) textColor else Color.White,
                                         onOpen = { viewModel.openViewOnce(message.id) { openedPhoto = it } },
                                     )
@@ -878,12 +879,12 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
 
 /** Placeholder bubble for a photo that can be opened once. */
 @Composable
-private fun ViewOncePhotoBubble(opened: Boolean, tint: Color, onOpen: () -> Unit) {
+private fun ViewOncePhotoBubble(opened: Boolean, mine: Boolean, tint: Color, onOpen: () -> Unit) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White.copy(alpha = 0.08f))
-            .clickable(enabled = !opened, onClick = onOpen)
+            .clickable(enabled = !opened && !mine, onClick = onOpen)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -895,7 +896,11 @@ private fun ViewOncePhotoBubble(opened: Boolean, tint: Color, onOpen: () -> Unit
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            text = if (opened) "Foto sekali lihat · sudah dibuka" else "Foto sekali lihat · ketuk untuk membuka",
+            text = when {
+                opened -> "Foto sekali lihat · sudah dibuka"
+                mine -> "Foto sekali lihat · hanya penerima bisa membuka"
+                else -> "Foto sekali lihat · ketuk untuk membuka"
+            },
             color = tint,
             style = MaterialTheme.typography.bodySmall,
         )

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Photos, voice notes, and video notes must survive the round trip in both
@@ -95,11 +96,17 @@ func TestChatMediaAndVideoNote(t *testing.T) {
 	if strings.Contains(rr.Body.String(), "https://cdn.test/once.jpg") {
 		t.Fatalf("view once photo URL leaked: %s", rr.Body.String())
 	}
+	// The sender cannot open their own photo; it must stay unopened for the receiver.
 	rr = doReq(s, "POST", fmt.Sprintf("/messages/%d/view-once", once.Data.ID), "", me)
+	if rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), "VIEW_ONCE_OWN_PHOTO") {
+		t.Fatalf("sender must not open own view once: %d %s", rr.Code, rr.Body.String())
+	}
+	peer := map[string]string{"Authorization": "Bearer " + s.signToken(2, "peer", time.Hour)}
+	rr = doReq(s, "POST", fmt.Sprintf("/messages/%d/view-once", once.Data.ID), "", peer)
 	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "https://cdn.test/once.jpg") {
 		t.Fatalf("open view once: %d %s", rr.Code, rr.Body.String())
 	}
-	rr = doReq(s, "POST", fmt.Sprintf("/messages/%d/view-once", once.Data.ID), "", me)
+	rr = doReq(s, "POST", fmt.Sprintf("/messages/%d/view-once", once.Data.ID), "", peer)
 	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "VIEW_ONCE_OPENED") {
 		t.Fatalf("second open must fail: %d %s", rr.Code, rr.Body.String())
 	}

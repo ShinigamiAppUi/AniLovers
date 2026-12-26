@@ -2955,3 +2955,13 @@ mengisi kotak pratinjau. Parameter `errorText` yang tidak terpakai di
 `PublicChatScreen.append` sudah dihapus.
 
 Yang belum: UI belum dicoba di perangkat atau emulator.
+
+### Pembaruan 26 Desember 2026: pengirim tidak bisa membuka fotonya sendiri
+
+- `POST messages/{id}/view-once` sekarang menolak pengirim dengan
+  `403 VIEW_ONCE_OWN_PHOTO`. Sebelumnya pengirim ikut diizinkan, sehingga foto
+  hangus tanpa pernah dibuka penerima.
+- Di aplikasi, gelembung foto sekali lihat milik sendiri tidak bisa diketuk dan
+  menampilkan "hanya penerima bisa membuka".
+- Tes menambah dua langkah: pengirim ditolak, lalu penerima berhasil membuka
+  satu kali dan percobaan kedua tetap `409 VIEW_ONCE_OPENED`.
