@@ -767,10 +767,10 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Uni
                                         paused = listState.isScrollInProgress,
                                     )
                                     Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
-                                        if (parent != null) {
+                                        if (message.replyToId != null) {
                                             ReplyQuoteCard(
-                                                name = parent.name.orEmpty(),
-                                                snippet = parent.message.ifBlank { "Pesan" },
+                                                name = parent?.name.orEmpty(),
+                                                snippet = parent?.message?.ifBlank { "Pesan" } ?: "Pesan lama",
                                                 tint = if (style != null) style.textColor else Color(0xFF9B8CFF),
                                             )
                                             Spacer(Modifier.height(5.dp))
