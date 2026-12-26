@@ -57,9 +57,12 @@ telemetri tidak melakukan apa-apa, dan build tetap jalan.
    `id.anilovers.app`.
 2. Unduh `google-services.json` dan taruh di `android-kotlin/app/`.
    Bentuk filenya bisa dilihat di `google-services.json.example`.
-   File asli tidak masuk git.
 3. Build seperti biasa. Plugin `com.google.gms.google-services` hanya dipasang
    saat file itu ada.
+
+Proyek Firebase `anilovers-fd36a` sudah punya app dengan package
+`id.anilovers.app`, dan file `google-services.json` miliknya ada di repo ini.
+Ganti file itu bila pindah proyek Firebase.
 
 Yang dicatat:
 

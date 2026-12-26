@@ -9,5 +9,3 @@ backend-go/data/*.fetched.json
 backend-go/uploads/
 flutter-app/native/
 android-app/resources/classes.dex
-# Firebase config is per project; keep it out of git.
-android-kotlin/app/google-services.json
