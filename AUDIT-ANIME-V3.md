@@ -3205,7 +3205,7 @@ Belum ada: pencarian di dalam koleksi.
 | Overlay panggilan mini dan mini bar voice | Asli punya `call_minimized`, `call_overlay`, `voice_mini_bar`; Kotlin tidak ada |
 | Aturan Timeline | `timeline/rules/accept` tidak dipakai |
 | Setelan panggilan, hemat data, autoplay, kualitas default | Selesai 26 Desember 2026: `SettingsScreen` punya bagian Panggilan, Pemutaran, Tentang, tautan "Akun yang diblokir", kualitas default, autoplay Timeline, dan kebijakan privasi |
-| Mulai otomatis, hubungi CS, rating Play Store | Selesai 26 Desember 2026: baris "Mulai otomatis" membuka setelan baterai/latar dengan petunjuk per merek (`call_bg_hint_v1`), "Hubungi Customer Service" membuka rute `cs`, "Beri rating di Play Store" membuka `market://details?id=id.anilovers.app` dengan cadangan `play.google.com` |
+| Mulai otomatis, hubungi CS, rating Play Store | Selesai 26 Desember 2026: baris "Mulai otomatis" membuka dialog baterai `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (izinnya ada di manifest) dengan petunjuk per merek (`call_bg_hint_v1`, ditandai hanya bila ada layar yang terbuka), "Hubungi Customer Service" membuka rute `cs`, "Beri rating di Play Store" membuka `market://details?id=id.anilovers.app` dengan cadangan `play.google.com` |
 
 #### Prioritas terbaru
 
@@ -3249,7 +3249,7 @@ Yang ditambahkan:
 | Berkas | Isi |
 |---|---|
 | `core/store/PlayerPrefsStore.kt` | `callBgHintDone` dengan kunci `call_bg_hint_v1`, sama seperti aslinya. |
-| `ui/screens/SettingsScreen.kt` | Baris **Mulai otomatis** di bagian Panggilan (petunjuk per merek: Xiaomi/Redmi/Poco, Oppo/Realme/OnePlus/Vivo/iQOO, lainnya; membuka `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` lalu `ACTION_APPLICATION_DETAILS_SETTINGS` bila gagal), **Hubungi Customer Service**, dan **Beri rating di Play Store** di bagian Tentang. |
+| `ui/screens/SettingsScreen.kt` | Baris **Mulai otomatis** di bagian Panggilan (petunjuk per merek: Xiaomi/Redmi/Poco, Oppo/Realme/OnePlus/Vivo/iQOO, lainnya; membuka `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` — izin `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` ada di `AndroidManifest.xml` supaya dialognya muncul — lalu `ACTION_APPLICATION_DETAILS_SETTINGS` bila tidak ada aktivitas yang bisa menanganinya; `openBackgroundSettings` mengembalikan `false` bila tidak ada layar terbuka, dan `call_bg_hint_v1` hanya ditandai saat `true`), **Hubungi Customer Service**, dan **Beri rating di Play Store** di bagian Tentang. |
 | `ui/main/MainShell.kt` | `SettingsScreen` menerima `onOpenCs` (rute `cs`). |
 
 Catatan: paket Kotlin adalah `id.anilovers.app`, jadi tautan rating memakai id itu,

@@ -70,10 +70,12 @@ private fun bgHintText(): String {
 }
 
 /**
- * Opens the screen where the phone lets the app run in the background. Falls back
- * to the app details page when the battery screen does not exist.
+ * Opens the screen where the phone lets the app run in the background. The battery
+ * dialog needs the REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission in the manifest,
+ * which is declared. Falls back to the app details page when it is not available.
+ * Returns true only when some screen really opened.
  */
-private fun openBackgroundSettings(context: Context) {
+private fun openBackgroundSettings(context: Context): Boolean {
     val packageUri = Uri.parse("package:$PACKAGE_NAME")
     val candidates = listOf(
         Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri),
@@ -81,8 +83,10 @@ private fun openBackgroundSettings(context: Context) {
         Intent(Settings.ACTION_SETTINGS),
     )
     for (intent in candidates) {
-        if (runCatching { context.startActivity(intent) }.isSuccess) return
+        if (intent.resolveActivity(context.packageManager) == null) continue
+        if (runCatching { context.startActivity(intent) }.isSuccess) return true
     }
+    return false
 }
 
 private val SettingsCard = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.055f)
@@ -293,9 +297,10 @@ fun SettingsScreen(
                     },
                     action = if (bgHintDone) "Buka" else "Atur",
                     onClick = {
-                        openBackgroundSettings(context)
-                        playerPrefs.callBgHintDone = true
-                        bgHintDone = true
+                        if (openBackgroundSettings(context)) {
+                            playerPrefs.callBgHintDone = true
+                            bgHintDone = true
+                        }
                     },
                 )
                 SettingSwitchRow(
