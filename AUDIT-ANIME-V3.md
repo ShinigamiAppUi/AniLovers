@@ -3358,3 +3358,12 @@ suara, dan video note. UI belum dicoba di perangkat.
 - Android sebelumnya: dialog di `PesanScreen.kt` hanya memakai `AsyncImage` selebar layar tanpa zoom.
 - Android sekarang: dialog foto sekali lihat memakai `ZoomableImage` yang sama dengan foto chat biasa (`minZoom = 0.8f`, `maxZoom = 5f`). Cubit, ketuk dua kali, atau geser untuk zoom; ketuk saat tidak di-zoom menutup foto. Dialog menjadi layar penuh dan tombol "Tutup" diberi jarak dari bilah status.
 - Kompilasi `assembleDebug` berhasil. Zoom belum dicoba di perangkat.
+
+## Pembaruan 26 Desember 2026: Balas chat pasangan dengan geser
+
+- Aplikasi asli: `flutter-app/src/pages/couple/couple_page.dart` tidak punya UI balas sama sekali (0 hasil untuk `reply_to_id`/`SwipeToReply`). Backend Go yang sudah menyiapkannya: `POST couple/chats/{uid}` menerima `reply_to_id` dan menyimpannya di `couple_messages.reply_to_id`; `GET couple/chats/{uid}` mengirim `reply_to_id` tetapi `reply_to` selalu `nil`.
+- Karena server tidak mengirim isi pesan induk, kutipan dicari di daftar pesan yang sudah dimuat, sama seperti chat room suara. Bila induk tidak ada di 50 pesan terakhir, kutipan tampil dengan teks "Pesan lama".
+- `CoupleRepository.send` sekarang mengirim `replyToId` lewat `CoupleMessageBody`.
+- `CoupleViewModel` menyimpan `replyTo` di luar `CoupleUiState` (state dibuat ulang oleh `load()`/`loadNow()`), dengan `setReply` dan `clearReply`; balasan dikosongkan setelah kirim berhasil.
+- `CoupleScreen.kt`: `CoupleChatRow` menerima `parent` dan menampilkan `ReplyQuoteCard` di atas teks; baris pesan dibungkus `SwipeToReply` (tidak aktif saat mode baca saja); bilah `CoupleReplyBar` ("Membalas pesan" + cuplikan + tombol batal) tampil di atas kolom ketik.
+- Kompilasi `assembleDebug` berhasil. Geser-balas dan kutipan belum dicoba di perangkat.

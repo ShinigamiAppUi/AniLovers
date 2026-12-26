@@ -66,9 +66,9 @@ class CoupleRepository(
         CoupleThreadResponse.serializer(),
     ).data
 
-    suspend fun send(partnerUid: Int, message: String): CoupleMessage? = api.post(
+    suspend fun send(partnerUid: Int, message: String, replyToId: Int = 0): CoupleMessage? = api.post(
         "couple/chats/$partnerUid",
-        CoupleMessageBody(message = message),
+        CoupleMessageBody(message = message, replyToId = replyToId),
         CoupleMessageBody.serializer(),
         store.currentToken(),
         CoupleSendResponse.serializer(),

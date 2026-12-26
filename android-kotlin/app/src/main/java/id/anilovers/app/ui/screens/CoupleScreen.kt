@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -61,6 +63,8 @@ import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.PillChip
+import id.anilovers.app.ui.components.ReplyQuoteCard
+import id.anilovers.app.ui.components.SwipeToReply
 import id.anilovers.app.ui.components.formatRelative
 import id.anilovers.app.ui.theme.BrandPink
 import id.anilovers.app.ui.theme.BrandPurple
@@ -165,19 +169,32 @@ class CoupleViewModel(private val graph: AppGraph) : ViewModel() {
         graph.coupleRepository.setShare(share, readOnly)
     }
 
+    /** Message quoted by the next line; null when not replying. */
+    var replyTo by mutableStateOf<CoupleMessage?>(null)
+
+    fun setReply(message: CoupleMessage) {
+        if (state.readOnly) return
+        replyTo = message
+    }
+
+    fun clearReply() {
+        replyTo = null
+    }
+
     fun send(partnerUid: Int, text: String, onSent: () -> Unit) {
         val body = text.trim()
         if (body.isEmpty() || state.sending) return
         state = state.copy(sending = true, actionError = null)
         viewModelScope.launch {
             try {
-                graph.coupleRepository.send(partnerUid, body)
+                graph.coupleRepository.send(partnerUid, body, replyTo?.id ?: 0)
                 val thread = graph.coupleRepository.thread(partnerUid)
                 state = state.copy(
                     sending = false,
                     messages = thread.items.reversed(),
                     readOnly = thread.readOnly,
                 )
+                replyTo = null
                 onSent()
             } catch (e: Exception) {
                 state = state.copy(sending = false, actionError = e.message ?: "Pesan gagal dikirim.")
@@ -450,8 +467,17 @@ fun CoupleScreen(onBack: () -> Unit) {
                         }
                     } else {
                         state.messages.forEach { message ->
+                            val parent = message.replyToId?.let { rid ->
+                                state.messages.firstOrNull { it.id == rid }
+                            }
                             item(key = "chat-${message.id}") {
-                                CoupleChatRow(message = message, myUid = state.me.uid)
+                                if (state.readOnly) {
+                                    CoupleChatRow(message = message, myUid = state.me.uid, parent = parent)
+                                } else {
+                                    SwipeToReply(onReply = { viewModel.setReply(message) }) {
+                                        CoupleChatRow(message = message, myUid = state.me.uid, parent = parent)
+                                    }
+                                }
                             }
                         }
                     }
@@ -469,6 +495,14 @@ fun CoupleScreen(onBack: () -> Unit) {
                                     .padding(12.dp),
                             )
                         } else {
+                            val replying = viewModel.replyTo
+                            if (replying != null) {
+                                CoupleReplyBar(
+                                    message = replying,
+                                    onCancel = { viewModel.clearReply() },
+                                )
+                                Spacer(Modifier.height(6.dp))
+                            }
                             CoupleChatInput(
                                 sending = state.sending,
                                 onSend = { draft, clear -> viewModel.send(couple.partner.uid, draft) { clear() } },
@@ -666,7 +700,7 @@ private fun InviteCard(busy: Boolean, onInvite: (Int) -> Unit) {
 }
 
 @Composable
-private fun CoupleChatRow(message: CoupleMessage, myUid: Int) {
+private fun CoupleChatRow(message: CoupleMessage, myUid: Int, parent: CoupleMessage? = null) {
     val mine = myUid != 0 && message.senderUid == myUid
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -682,6 +716,18 @@ private fun CoupleChatRow(message: CoupleMessage, myUid: Int) {
                 )
                 .padding(horizontal = 12.dp, vertical = 9.dp),
         ) {
+            if (message.replyToId != null) {
+                ReplyQuoteCard(
+                    name = if (parent != null) {
+                        if (parent.senderUid == myUid) "Kamu" else "Pasangan"
+                    } else {
+                        ""
+                    },
+                    snippet = parent?.message?.ifBlank { "Pesan" } ?: "Pesan lama",
+                    tint = Color.White.copy(alpha = 0.85f),
+                )
+                Spacer(Modifier.height(5.dp))
+            }
             Text(
                 text = message.message,
                 style = MaterialTheme.typography.bodyMedium,
@@ -694,6 +740,52 @@ private fun CoupleChatRow(message: CoupleMessage, myUid: Int) {
                 color = Color.White.copy(alpha = 0.6f),
             )
         }
+    }
+}
+
+@Composable
+private fun CoupleReplyBar(message: CoupleMessage, onCancel: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(30.dp)
+                .clip(RoundedCornerShape(50))
+                .background(BrandPurple),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Membalas pesan",
+                color = BrandPink,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = message.message.ifBlank { "Pesan" },
+                color = TextMuted,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            Icons.Filled.Close,
+            contentDescription = "Batal balas",
+            tint = TextMuted,
+            modifier = Modifier
+                .size(20.dp)
+                .clickable { onCancel() },
+        )
     }
 }
 
