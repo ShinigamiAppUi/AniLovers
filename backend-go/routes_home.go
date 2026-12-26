@@ -15,6 +15,43 @@ import (
 // app-config, client-config, notifications, home-banners, timeline posts,
 // comments, stories, highlights, videos, music, close friends, search and
 // search history. Feed and stories/bar live in routes_timeline.go.
+// storyPrivacyOf returns the stored story privacy. Rows from before the column
+// existed fall back to public.
+func storyPrivacyOf(row Row) string {
+	if p := toStr(row["privacy"]); p != "" {
+		return p
+	}
+	return "public"
+}
+
+// storyVisibleTo reports whether viewer may see one story. The owner always sees
+// it, public stories are open, and friends or close friends need friendship.
+func storyVisibleTo(s *Server, viewer int, row Row) bool {
+	owner := toInt(row["user_id"], 0)
+	if viewer != 0 && viewer == owner {
+		return true
+	}
+	privacy := storyPrivacyOf(row)
+	if privacy == "public" {
+		return true
+	}
+	if viewer == 0 {
+		return false
+	}
+	if privacy != "friends" && privacy != "close_friends" {
+		return false
+	}
+	if _, friend := s.queryOne(`SELECT 1 FROM friends WHERE status='accepted'
+		AND ((user_id=? AND friend_id=?) OR (user_id=? AND friend_id=?))`, viewer, owner, owner, viewer); !friend {
+		return false
+	}
+	if privacy == "close_friends" {
+		_, close := s.queryOne("SELECT 1 FROM timeline_close_friends WHERE user_id=? AND friend_id=?", owner, viewer)
+		return close
+	}
+	return true
+}
+
 func registerHome(s *Server) {
 	const appVersion = "1.3.3"
 	const rulesVersion = 1
@@ -335,7 +372,7 @@ func registerHome(s *Server) {
 		}
 	}
 
-	const storyColumns = "id,user_id,kind,media_url,thumb_url,caption,bg,overlays,created_at,expires_at"
+	const storyColumns = "id,user_id,kind,media_url,thumb_url,caption,bg,overlays,privacy,created_at,expires_at"
 
 	// parseOverlays reads the stored overlays JSON and resolves sticker URLs.
 	parseOverlays := func(raw any) []any {
@@ -393,7 +430,7 @@ func registerHome(s *Server) {
 			"width": nil, "height": nil,
 			"duration_ms": 0, "nsfw": false, "bg": nullable(row["bg"]), "overlays": parseOverlays(row["overlays"]),
 			"series_id": nil, "judul": nil, "cover": nil, "episode_id": nil, "episode": nil,
-			"privacy": "public", "created_at": msOf(row["created_at"]),
+			"privacy": storyPrivacyOf(row), "created_at": msOf(row["created_at"]),
 			"published_at": msOf(row["created_at"]), "expires_at": msOf(row["expires_at"]),
 			"expired": expired, "seen": seen, "my_reaction": myReaction,
 			"view_count": toInt(views["n"], 0), "reaction_count": toInt(reactions["n"], 0),
@@ -1449,6 +1486,9 @@ func registerHome(s *Server) {
 		}
 		rows, _ := s.query("SELECT "+storyColumns+" FROM timeline_stories WHERE deleted=0 AND (expires_at IS NULL OR expires_at > ?) AND user_id IN ("+strings.Join(placeholders, ",")+") ORDER BY id ASC", args...)
 		for _, r := range rows {
+			if !storyVisibleTo(s, viewer, r) {
+				continue
+			}
 			item := Row{
 				"story": storyJSON(r, viewer), "author": author(r["user_id"]),
 				"friend": toInt(r["user_id"], 0) != viewer,
@@ -1815,6 +1855,7 @@ func registerHome(s *Server) {
 			fieldRule{Key: "caption", MaxLen: 500},
 			fieldRule{Key: "bg", MaxLen: 50},
 			fieldRule{Key: "overlays", Type: "array", MaxItems: 8},
+			fieldRule{Key: "privacy", MaxLen: 20, Enum: []string{"public", "friends", "close_friends", "private", "only_me"}},
 		)
 		if !valid {
 			return
@@ -1860,8 +1901,12 @@ func registerHome(s *Server) {
 			bgArg = b["bg"]
 		}
 		expires := time.Now().Add(24 * time.Hour).UTC().Format("2006-01-02T15:04:05.000Z")
-		res, _ := s.exec("INSERT INTO timeline_stories (user_id,kind,media_url,thumb_url,caption,bg,overlays,expires_at) VALUES (?,?,?,?,?,?,?,?)",
-			me, kind, mediaArg, thumbArg, text, bgArg, overlaysArg, expires)
+		privacy := toStr(b["privacy"])
+		if privacy == "" {
+			privacy = "public"
+		}
+		res, _ := s.exec("INSERT INTO timeline_stories (user_id,kind,media_url,thumb_url,caption,bg,overlays,privacy,expires_at) VALUES (?,?,?,?,?,?,?,?,?)",
+			me, kind, mediaArg, thumbArg, text, bgArg, overlaysArg, privacy, expires)
 		id, _ := res.LastInsertId()
 		// Mention overlays notify each mentioned user once, except the owner.
 		for _, ov := range normalizedOverlays {
@@ -1886,12 +1931,13 @@ func registerHome(s *Server) {
 	}))
 
 	s.Handle("GET /timeline/stories/{id}", func(w http.ResponseWriter, r *http.Request) {
+		viewer := s.optionalUser(r)
 		row, found := s.queryOne("SELECT "+storyColumns+" FROM timeline_stories WHERE id=? AND deleted=0", toInt(r.PathValue("id"), 0))
-		if !found {
+		if !found || !storyVisibleTo(s, viewer, row) {
 			s.fail(w, http.StatusNotFound, "story not found")
 			return
 		}
-		s.ok(w, Row{"data": storyJSON(row, s.optionalUser(r))})
+		s.ok(w, Row{"data": storyJSON(row, viewer)})
 	})
 
 	s.Handle("DELETE /timeline/stories/{id}", s.authed(func(w http.ResponseWriter, r *http.Request) {
@@ -2395,7 +2441,7 @@ func registerHome(s *Server) {
 		rows, _ := s.query("SELECT * FROM timeline_close_friends WHERE user_id=? ORDER BY id DESC", currentUser(r).ID)
 		items := []Row{}
 		for _, row := range rows {
-			items = append(items, Row{"uid": row["friend_id"], "user": author(row["friend_id"]), "created_at": msOf(row["created_at"])})
+			items = append(items, Row{"id": row["id"], "uid": row["friend_id"], "user": author(row["friend_id"]), "created_at": msOf(row["created_at"])})
 		}
 		s.ok(w, Row{"data": Row{"items": items}})
 	}))

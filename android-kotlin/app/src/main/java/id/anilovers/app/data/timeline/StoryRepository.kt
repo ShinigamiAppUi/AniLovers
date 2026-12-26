@@ -32,13 +32,38 @@ class StoryRepository(
         caption: String? = null,
         bg: String? = null,
         overlays: List<StoryOverlay>? = null,
+        privacy: String = "public",
     ): Story? = api.post(
         "timeline/stories",
-        StoryCreateBody(kind = kind, url = url, caption = caption, bg = bg, overlays = overlays),
+        StoryCreateBody(kind = kind, url = url, caption = caption, bg = bg, overlays = overlays, privacy = privacy),
         StoryCreateBody.serializer(),
         store.currentToken(),
         StoryResponse.serializer(),
     ).data
+
+    /** People allowed to see stories with privacy "close_friends". */
+    suspend fun closeFriends(): List<CloseFriend> = api.get(
+        "timeline/close-friends",
+        store.currentToken(),
+        CloseFriendsResponse.serializer(),
+    ).data.items
+
+    suspend fun addCloseFriend(uid: Int): CloseFriend? = api.post(
+        "timeline/close-friends",
+        CloseFriendBody(friendId = uid),
+        CloseFriendBody.serializer(),
+        store.currentToken(),
+        CloseFriendResponse.serializer(),
+    ).data
+
+    /** The row id comes from GET timeline/close-friends, not the user id. */
+    suspend fun removeCloseFriend(id: Int) {
+        api.delete(
+            "timeline/close-friends/$id",
+            store.currentToken(),
+            CloseFriendDeleteResponse.serializer(),
+        )
+    }
 
     suspend fun seen(ids: List<Int>) {
         if (ids.isEmpty()) return

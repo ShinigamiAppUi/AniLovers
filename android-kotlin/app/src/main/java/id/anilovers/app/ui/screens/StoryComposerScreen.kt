@@ -97,6 +97,14 @@ fun StoryComposerScreen(
     var showStickers by remember { mutableStateOf(false) }
     var posting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var privacy by rememberSaveable { mutableStateOf("public") }
+    var closeCount by remember { mutableStateOf(0) }
+    var showPrivacy by remember { mutableStateOf(false) }
+    var showCloseFriends by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        closeCount = runCatching { graph.storyRepository.closeFriends().size }.getOrDefault(0)
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -116,7 +124,11 @@ fun StoryComposerScreen(
     }
 
     val canPost = (picked != null || caption.isNotBlank() || overlays.isNotEmpty()) && !posting
-    val submit: () -> Unit = {
+    val submit: () -> Unit = submit@{
+        if (privacy == "close_friends" && closeCount == 0) {
+            error = "Tambahkan teman ke daftar teman dekat dulu, atau pilih privasi lain supaya story-mu bisa dilihat."
+            return@submit
+        }
         posting = true
         error = null
         scope.launch {
@@ -135,6 +147,7 @@ fun StoryComposerScreen(
                     caption = caption.trim().ifBlank { null },
                     bg = if (imageUrl == null) "#3A2F6B" else null,
                     overlays = overlays.takeIf { it.isNotEmpty() },
+                    privacy = privacy,
                 )
                 posting = false
                 onPosted()
@@ -175,7 +188,7 @@ fun StoryComposerScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(name = name.ifBlank { "?" }, url = avatar, size = 40.dp)
             Spacer(Modifier.width(10.dp))
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = name.ifBlank { "Kamu" },
                     style = MaterialTheme.typography.titleSmall,
@@ -188,6 +201,10 @@ fun StoryComposerScreen(
                     color = TextMuted,
                 )
             }
+            PillChip(
+                text = privacyLabel(privacy),
+                onClick = { showPrivacy = true },
+            )
         }
 
         Spacer(Modifier.height(12.dp))
@@ -404,6 +421,41 @@ fun StoryComposerScreen(
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+
+    if (showPrivacy) {
+        PrivacyDialog(
+            privacy = privacy,
+            closeCount = closeCount,
+            onDismiss = { showPrivacy = false },
+            onPick = { key ->
+                showPrivacy = false
+                if (key == "close_friends" && closeCount == 0) {
+                    privacy = "friends"
+                    error = "Daftar teman dekat kosong, privasi diubah ke Teman"
+                } else {
+                    privacy = key
+                    error = null
+                }
+            },
+            onManageCloseFriends = {
+                showPrivacy = false
+                showCloseFriends = true
+            },
+        )
+    }
+
+    if (showCloseFriends) {
+        CloseFriendsDialog(onDismiss = {
+            showCloseFriends = false
+            scope.launch {
+                closeCount = runCatching { graph.storyRepository.closeFriends().size }.getOrDefault(closeCount)
+                if (privacy == "close_friends" && closeCount == 0) {
+                    privacy = "friends"
+                    error = "Daftar teman dekat kosong, privasi diubah ke Teman"
+                }
+            }
+        })
     }
 
     if (showStickers) {
@@ -863,6 +915,71 @@ private fun DrawOverlayDialog(onDismiss: () -> Unit, onAdd: (List<StoryStroke>) 
                     })
                 }
             }
+        },
+    )
+}
+
+/** The privacy shown on the composer chip. */
+private fun privacyLabel(key: String): String = when (key) {
+    "friends" -> "Teman"
+    "close_friends" -> "Teman dekat"
+    else -> "Publik"
+}
+
+/** Same choices as the original story composer. */
+@Composable
+private fun PrivacyDialog(
+    privacy: String,
+    closeCount: Int,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+    onManageCloseFriends: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Privasi story") },
+        text = {
+            Column {
+                listOf(
+                    Triple("public", "Publik", "Semua orang, bisa muncul di story disarankan"),
+                    Triple("friends", "Teman", "Hanya teman kamu"),
+                    Triple(
+                        "close_friends",
+                        "Teman dekat",
+                        if (closeCount > 0) "$closeCount orang di daftar teman dekat" else "Hanya orang di daftar teman dekatmu",
+                    ),
+                ).forEach { (key, title, subtitle) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(key) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = subtitle,
+                                color = TextMuted,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (privacy == key) {
+                            Text(
+                                text = "Dipilih",
+                                color = BrandPurple,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+                TextButton(onClick = onManageCloseFriends) {
+                    Text("Atur daftar teman dekat")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Tutup") }
         },
     )
 }

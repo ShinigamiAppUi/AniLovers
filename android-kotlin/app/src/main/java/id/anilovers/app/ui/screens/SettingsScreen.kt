@@ -50,7 +50,11 @@ private val SettingsCard = androidx.compose.ui.graphics.Color.White.copy(alpha =
 
 /** App settings: profile shortcut, privacy, and notification switches. */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenEditProfile: () -> Unit = {}) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onOpenEditProfile: () -> Unit = {},
+    onOpenCloseFriends: () -> Unit = {},
+) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
@@ -141,6 +145,26 @@ fun SettingsScreen(onBack: () -> Unit, onOpenEditProfile: () -> Unit = {}) {
                         Text("Nama, foto, bio, dan sosial media.", color = TextMuted, fontSize = 11.5.sp)
                     }
                     androidx.compose.material3.TextButton(onClick = onOpenEditProfile) { Text("Ubah") }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(SettingsCard)
+                        .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Teman dekat", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(
+                            text = "Story dengan privasi \"Teman dekat\" hanya terlihat oleh orang di daftar ini.",
+                            color = TextMuted,
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                    androidx.compose.material3.TextButton(onClick = onOpenCloseFriends) { Text("Atur") }
                 }
 
                 Text("Privasi", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)

@@ -315,7 +315,7 @@ func registerTimelineFeed(s *Server) {
 
 	// ---- stories ----
 
-	storyColumns := "id,user_id,kind,media_url,thumb_url,caption,bg,created_at,expires_at"
+	storyColumns := "id,user_id,kind,media_url,thumb_url,caption,bg,privacy,created_at,expires_at"
 	liveStories := "deleted=0 AND (expires_at IS NULL OR expires_at > ?)"
 
 	// StoryBar: me, config, users [{ author, count, unseen, latest_at, thumb, friend, close }]
@@ -334,6 +334,9 @@ func registerTimelineFeed(s *Server) {
 		}
 		users := []Row{}
 		for _, row := range rows {
+			if !storyVisibleTo(s, viewer, row) {
+				continue
+			}
 			var entry Row
 			for _, u := range users {
 				if a, ok := u["author"].(Row); ok && toInt(a["uid"], 0) == toInt(row["user_id"], 0) {

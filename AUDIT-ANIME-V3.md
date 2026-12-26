@@ -3102,6 +3102,34 @@ Catatan build rilis:
   belum ditandatangani karena repo belum punya keystore rilis; tanda tangani
   dengan keystore Play sebelum unggah.
 
+### Pembaruan 26 Desember 2026: teman dekat dan privasi story
+
+Sumber kontrak: `story_composer_page.dart` (sheet privasi dengan tiga pilihan
+`publik`/`Teman`/`Teman dekat`, tombol "Atur daftar teman dekat", pesan
+"Daftar teman dekat kosong, privasi diubah ke Teman") dan `settings_page.dart`
+(baris "Teman dekat").
+
+Backend `backend-go/`:
+
+| Berkas | Perubahan |
+|---|---|
+| `schema.sql`, `main.go` | Kolom `timeline_stories.privacy` (bawaan `public`) dan `ensureColumn` untuk basis data lama. |
+| `routes_home.go` | `POST timeline/stories` menerima `privacy` (`public`, `friends`, `close_friends`, `private`, `only_me`); `storyJSON` mengembalikan nilai tersimpan; `storyVisibleTo` menyaring story pada feed, bar, dan `GET timeline/stories/{id}`; `GET timeline/close-friends` kini mengirim `id` baris agar aplikasi bisa menghapus. |
+| `routes_timeline.go` | `GET timeline/stories/bar` menyaring story yang tidak boleh dilihat pemirsa. |
+| `story_privacy_test.go` (baru) | Uji: enum privasi, story teman dekat hanya untuk daftar, teman biasa tidak bisa membuka, tamu tidak melihat, hapus dari daftar menyembunyikan lagi. |
+
+Aplikasi `android-kotlin/`:
+
+| Berkas | Perubahan |
+|---|---|
+| `data/timeline/StoryModels.kt` | `StoryCreateBody.privacy`, `Story.privacy`/`isCloseFriends`, model `CloseFriend` dan balasannya. |
+| `data/timeline/StoryRepository.kt` | `create(privacy=...)`, `closeFriends()`, `addCloseFriend(uid)`, `removeCloseFriend(id)`. |
+| `ui/screens/StoryComposerScreen.kt` | Chip privasi (Publik/Teman/Teman dekat), dialog privasi dengan tiga pilihan dan "Atur daftar teman dekat", blokir kirim bila daftar kosong, hitungan orang di daftar. |
+| `ui/screens/CloseFriendsScreen.kt` (baru) | `CloseFriendsViewModel` (teman + daftar dekat, tambah/hapus, pesan "Daftar teman dekat dikosongkan"), layar penuh, dan dialog untuk composer. |
+| `ui/screens/SettingsScreen.kt`, `ui/main/MainShell.kt` | Kartu "Teman dekat" dan rute `teman-dekat`. |
+
+Yang belum: UI belum dicoba di perangkat. Story `only_me`/`private` dari pengguna lain tersaring, tetapi aplikasi belum menampilkan label privasi di story milik sendiri selain chip composer.
+
 ### Audit ulang 26 Desember 2026: angka endpoint, layar, dan kategori koleksi
 
 Angka dihitung ulang dari kode, bukan dari dokumen lama.
@@ -3149,7 +3177,7 @@ Belum ada: pencarian di dalam koleksi.
 | Fitur | Bukti |
 |---|---|
 | Daftar teman pengguna lain | `GET users/{uid}/friends` dipanggil `UserFriendsScreen` dari angka Teman di profil publik |
-| Teman dekat dan privasi story | `timeline/close-friends` tidak dipanggil; composer story tanpa pilihan privasi |
+| Teman dekat dan privasi story | Selesai 26 Desember 2026: `timeline/close-friends` dipakai `StoryRepository`, chip privasi di `StoryComposerScreen`, halaman `CloseFriendsScreen` dari Pengaturan, dan backend menyimpan serta menyaring `privacy` story (`storyVisibleTo`) |
 | Riwayat nonton penuh | Selesai 26 Desember 2026: `HistoryScreen` memuat semua halaman, pilih, hapus satu (`DELETE histories/{id}`), dan hapus semua (`DELETE histories`) |
 | DM CS | `cs/inbox`, `cs/users/{id}/thread` tidak dipakai |
 | Cast ke TV | Asli punya `cast_sheet.dart`; Kotlin tidak ada |
@@ -3161,6 +3189,6 @@ Belum ada: pencarian di dalam koleksi.
 
 1. P0: bukti aplikasi jalan di perangkat (login Google, Tripay/QRIS, Play Billing,
    FCM, voice LiveKit, unduh lalu putar offline).
-2. P1: teman dekat + privasi story, DM CS, setelan lengkap.
+2. P1: DM CS, setelan lengkap (teman dekat + privasi story selesai 26 Desember 2026).
 3. P2: DM CS, setelan lengkap, aturan Timeline, layar akun diblokir.
 4. P3: Cast ke TV, overlay panggilan mini, mini bar voice, iklan banner, cari di koleksi.

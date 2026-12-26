@@ -100,6 +100,7 @@ func openDB(path string) (*sql.DB, error) {
 	ensureColumn(db, "comments", "deleted", "ALTER TABLE comments ADD COLUMN deleted INTEGER DEFAULT 0")
 	ensureColumn(db, "comments", "sticker_id", "ALTER TABLE comments ADD COLUMN sticker_id INTEGER")
 	ensureColumn(db, "timeline_stories", "overlays", "ALTER TABLE timeline_stories ADD COLUMN overlays TEXT")
+	ensureColumn(db, "timeline_stories", "privacy", "ALTER TABLE timeline_stories ADD COLUMN privacy TEXT DEFAULT 'public'")
 	ensureColumn(db, "timeline_story_responses", "overlay_index", "ALTER TABLE timeline_story_responses ADD COLUMN overlay_index INTEGER DEFAULT -1")
 	ensureColumn(db, "timeline_story_responses", "choice", "ALTER TABLE timeline_story_responses ADD COLUMN choice INTEGER DEFAULT -1")
 	ensureColumn(db, "timeline_story_responses", "correct", "ALTER TABLE timeline_story_responses ADD COLUMN correct INTEGER DEFAULT 0")

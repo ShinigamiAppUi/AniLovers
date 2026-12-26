@@ -191,6 +191,7 @@ CREATE TABLE timeline_stories (
   caption TEXT,
   bg TEXT,
   overlays TEXT,
+  privacy TEXT DEFAULT 'public',
   deleted INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now')),
   expires_at TEXT

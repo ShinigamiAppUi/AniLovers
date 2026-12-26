@@ -68,11 +68,14 @@ data class Story(
     @SerialName("can_delete") val canDelete: Boolean = false,
     val video: Boolean = false,
     val overlays: List<StoryOverlay> = emptyList(),
+    val privacy: String = "public",
 ) {
     /** A story without media shows its caption on a colored background. */
     val isText: Boolean get() = kind == "text" || url.isNullOrBlank()
 
     val imageUrl: String? get() = url?.takeIf { it.isNotBlank() } ?: thumbUrl?.takeIf { it.isNotBlank() }
+
+    val isCloseFriends: Boolean get() = privacy == "close_friends"
 }
 
 @Serializable
@@ -140,6 +143,45 @@ data class StoryCreateBody(
     val caption: String? = null,
     val bg: String? = null,
     val overlays: List<StoryOverlay>? = null,
+    /** public, friends, or close_friends. */
+    val privacy: String = "public",
+)
+
+/** One row of GET timeline/close-friends. */
+@Serializable
+data class CloseFriend(
+    val id: Int = 0,
+    val uid: Int = 0,
+    val user: TimelineAuthor = TimelineAuthor(),
+    @SerialName("created_at") val createdAt: Long = 0,
+)
+
+@Serializable
+data class CloseFriendsData(
+    val items: List<CloseFriend> = emptyList(),
+)
+
+@Serializable
+data class CloseFriendsResponse(
+    val ok: Boolean = false,
+    val data: CloseFriendsData = CloseFriendsData(),
+)
+
+@Serializable
+data class CloseFriendBody(
+    @SerialName("friend_id") val friendId: Int,
+)
+
+@Serializable
+data class CloseFriendResponse(
+    val ok: Boolean = false,
+    val data: CloseFriend? = null,
+)
+
+@Serializable
+data class CloseFriendDeleteResponse(
+    val ok: Boolean = false,
+    val success: Boolean = false,
 )
 
 @Serializable

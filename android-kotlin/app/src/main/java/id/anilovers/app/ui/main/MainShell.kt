@@ -63,6 +63,7 @@ import id.anilovers.app.ui.screens.GiveawayScreen
 import id.anilovers.app.ui.screens.AvatarFrameScreen
 import id.anilovers.app.ui.screens.CommentStyleScreen
 import id.anilovers.app.ui.screens.EditProfileScreen
+import id.anilovers.app.ui.screens.CloseFriendsScreen
 import id.anilovers.app.ui.screens.SettingsScreen
 import id.anilovers.app.ui.screens.ThemePreferenceScreen
 import id.anilovers.app.ui.screens.CategoryScreen
@@ -414,7 +415,12 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 SettingsScreen(
                     onBack = { route = "" },
                     onOpenEditProfile = { route = "edit-profil" },
+                    onOpenCloseFriends = { route = "teman-dekat" },
                 )
+                return@GradientBackground
+            }
+            "teman-dekat" -> {
+                CloseFriendsScreen(onBack = { route = "pengaturan" })
                 return@GradientBackground
             }
             "border-avatar" -> {

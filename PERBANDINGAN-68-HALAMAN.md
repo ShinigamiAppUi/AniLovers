@@ -75,7 +75,7 @@ memang menyatu ke layar Kotlin.
 | 59 | `timeline/timeline_post_page.dart` | `TimelinePostScreen` | Ada | Komentar, reaksi, hapus komentar. |
 | 57 | `timeline/saved_posts_page.dart` | `TimelineScreen` (`initialSaved`) | Digabung | Dibuka dari Profil lewat rute `tersimpan`. |
 | 56 | `timeline/blocked_users_page.dart` | `BlockedUsersScreen` | Ada | |
-| 54 | `story/story_composer_page.dart` | `StoryComposerScreen` | Digabung | Ada polling, kuis, lagu, sebut teman, rekam video. **Sub-alur hilang**: pilihan privasi Publik/Teman/Teman dekat dan pengaturan daftar teman dekat. |
+| 54 | `story/story_composer_page.dart` | `StoryComposerScreen` | Digabung | Ada polling, kuis, lagu, sebut teman, rekam video, serta privasi Publik/Teman/Teman dekat dengan pengaturan daftar teman dekat. Selesai 26 Desember 2026. |
 | 55 | `story/story_viewer_page.dart` | `StoryViewerScreen` | Ada | Balasan dan daftar penonton. |
 | 53 | `story/story_archive_page.dart` | `StoryArchiveScreen` | Ada | |
 
@@ -125,7 +125,7 @@ memang menyatu ke layar Kotlin.
 
 | No | Halaman Flutter | Layar Kotlin | Status | Catatan |
 |---|---|---|---|---|
-| 51 | `settings/settings_page.dart` | `SettingsScreen` | Digabung | **Sub-alur hilang**: Teman dekat, tautan "Akun yang diblokir", setelan panggilan (mulai otomatis, nada & getar, hapus bisukan/volume, riwayat panggilan), hemat data video, putar otomatis video Timeline, kualitas default, kebijakan privasi, hubungi CS, beri rating. |
+| 51 | `settings/settings_page.dart` | `SettingsScreen` | Digabung | Teman dekat sudah ada (selesai 26 Desember 2026). **Sub-alur hilang**: tautan "Akun yang diblokir", setelan panggilan (mulai otomatis, nada & getar, hapus bisukan/volume, riwayat panggilan), hemat data video, putar otomatis video Timeline, kualitas default, kebijakan privasi, hubungi CS, beri rating. |
 | 33 | `home/screen_support/chat/bubble_catalog_page.dart` | `ThemePreferenceScreen` | Ada | Katalog tema chat: gratis, klaim, beli, aktif. |
 | 41 | `login_page.dart` | `LoginScreen` | Ada | Password, Google, tamu. |
 | 45 | `payment/vip_page.dart` | `VipScreen` | Ada | |
@@ -158,7 +158,7 @@ Empat hal ini tidak hanya "digabung": fiturnya tidak ada sama sekali.
 |---|---|---|
 | DM CS dengan pengguna | Tidak ada padanan `CsDmViewPage` | Percakapan pribadi antara CS dan pengguna tidak bisa dibuka dari aplikasi pengguna. |
 | Daftar teman pengguna lain | `StatCell("Teman", ...)` bisa diketuk dan membuka `UserFriendsScreen` | Selesai 26 Desember 2026. Paginasi `meta.has_more`, baris membuka profil teman. |
-| Teman dekat dan privasi story | Tidak ada padanan pilihan privasi di `StoryComposerScreen`; route `timeline/close-friends` tidak dipanggil | Story tidak bisa dibatasi ke teman dekat. |
+| Teman dekat dan privasi story | Selesai 26 Desember 2026: chip privasi di `StoryComposerScreen`, `CloseFriendsScreen`, dan `timeline/close-friends` dipakai. Backend menyimpan dan menyaring `privacy` story. | |
 | Riwayat nonton penuh | Selesai 26 Desember 2026: `HistoryScreen` memuat semua entri dan memakai `DELETE histories/{id}` serta `DELETE histories`. | |
 
 Tambahan yang menyusut menjadi bagian layar lain, dan sebagian isinya
@@ -166,10 +166,10 @@ hilang:
 
 | Halaman | Yang hilang |
 |---|---|
-| `settings_page` | Teman dekat, setelan panggilan, hemat data video, putar otomatis Timeline, kualitas default, kebijakan privasi, rating Play Store, tautan blokir. |
+| `settings_page` | Setelan panggilan, hemat data video, putar otomatis Timeline, kualitas default, kebijakan privasi, rating Play Store, tautan blokir. (Teman dekat selesai 26 Desember 2026.) |
 | `home_screen_third` | Cari di koleksi. |
 | `home_screen_fourth` | Halaman riwayat penuh, pilih/hapus riwayat, refresh. |
-| `story_composer_page` | Pilihan privasi Publik/Teman/Teman dekat, atur daftar teman dekat. |
+| `story_composer_page` | — (privasi dan daftar teman dekat selesai 26 Desember 2026). |
 | `cs_page` | Membuka tiket, balasan, detail pengguna. |
 
 ## Yang tidak bisa dinilai dari dokumen ini
