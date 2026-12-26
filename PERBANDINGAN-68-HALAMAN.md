@@ -8,6 +8,10 @@ Status ditentukan dari isi kode: pencarian nama layar, rute navigasi
 (`MainShell.kt`), dan kata kunci di dalam layar. Aplikasi Kotlin belum
 pernah dijalankan di perangkat, jadi kecocokan tampilan belum diuji.
 
+Audit ulang 26 Desember 2026: kategori koleksi (buat, ubah nama, hapus,
+pindah pin) sudah ada di `KoleksiScreen`. Angka terbaru ada di
+`AUDIT-ANIME-V3.md` bagian "Audit ulang 26 Desember 2026".
+
 ## Arti status
 
 | Status | Arti |
@@ -52,7 +56,7 @@ memang menyatu ke layar Kotlin.
 | 12 | `home/home_page.dart` | `MainShell` | Ada | 5 tab + tombol obrolan melayang. |
 | 13 | `home/homescreen/home_screen_first.dart` | `BerandaScreen` | Ada | Profil, chip menu, banner, story. |
 | 14 | `home/homescreen/home_screen_second.dart` | `RekomendasiScreen` | Digabung | Jadwal harian jadi tab "Jadwal". |
-| 15 | `home/homescreen/home_screen_third.dart` | `KoleksiScreen` | Digabung | Bookmark + kategori. **Sub-alur hilang**: buat/rename/hapus kategori, pindah pin ke kategori, cari di koleksi. |
+| 15 | `home/homescreen/home_screen_third.dart` | `KoleksiScreen` | Digabung | Bookmark + kategori. Buat, ubah nama, hapus kategori, dan pindah pin ke kategori sudah ada. **Masih hilang**: cari di koleksi. |
 | 16 | `home/homescreen/home_screen_fourth.dart` | `BerandaScreen` (bagian Riwayat) | Digabung | **Sub-alur hilang**: halaman riwayat nonton penuh, pilih/hapus riwayat, tombol refresh. |
 | 17 | `home/homescreen/home_screen_fifth.dart` | `ProfilScreen` | Digabung | Kartu VIP, email tersamar, menu profil. |
 | 18 | `home/homescreen/koleksi_tab.dart` | `KoleksiScreen` | Digabung | |
@@ -154,7 +158,8 @@ Empat hal ini tidak hanya "digabung": fiturnya tidak ada sama sekali.
 |---|---|---|
 | DM CS dengan pengguna | Tidak ada padanan `CsDmViewPage` | Percakapan pribadi antara CS dan pengguna tidak bisa dibuka dari aplikasi pengguna. |
 | Daftar teman pengguna lain | `PublicProfileScreen` hanya menampilkan `StatCell("Teman", profile.totalFriends)`; tidak ada navigasi | Angka teman tidak bisa diketuk untuk melihat daftarnya. |
-| Kategori koleksi | `KoleksiScreen` menampilkan teks "Buat kategori untuk mengelompokkan series favoritmu", tetapi tidak ada aksi buat/rename/hapus; `PinRepository` tidak punya method kategori | Folder koleksi tidak bisa dibuat; hanya Tersimpan dan Download. |
+| Teman dekat dan privasi story | Tidak ada padanan pilihan privasi di `StoryComposerScreen`; route `timeline/close-friends` tidak dipanggil | Story tidak bisa dibatasi ke teman dekat. |
+| Riwayat nonton penuh | `HistoryRepository` hanya punya `recent(20)`; tidak ada hapus atau pilih riwayat | Riwayat tidak bisa dibersihkan dari aplikasi. |
 
 Tambahan yang menyusut menjadi bagian layar lain, dan sebagian isinya
 hilang:
@@ -162,7 +167,7 @@ hilang:
 | Halaman | Yang hilang |
 |---|---|
 | `settings_page` | Teman dekat, setelan panggilan, hemat data video, putar otomatis Timeline, kualitas default, kebijakan privasi, rating Play Store, tautan blokir. |
-| `home_screen_third` | Buat/rename/hapus kategori bookmark, pindah pin, cari di koleksi. |
+| `home_screen_third` | Cari di koleksi. |
 | `home_screen_fourth` | Halaman riwayat penuh, pilih/hapus riwayat, refresh. |
 | `story_composer_page` | Pilihan privasi Publik/Teman/Teman dekat, atur daftar teman dekat. |
 | `cs_page` | Membuka tiket, balasan, detail pengguna. |
@@ -179,9 +184,9 @@ lokal, lalu dibandingkan layar demi layar.
 ## Urutan perbaikan yang disarankan
 
 1. Balas tiket CS (`cs_ticket_chat_page`): fitur yang paling terasa hilang.
-2. Kategori koleksi: tombol buat/rename/hapus sudah dijanjikan di teks layar.
-3. Daftar teman pengguna lain: cukup satu layar, memakai `friends` yang sudah ada.
-4. Privasi story (Teman dekat) beserta daftar temannya.
-5. Setelan panggilan, hemat data, kualitas default, putar otomatis di `SettingsScreen`.
-6. Halaman riwayat nonton penuh.
-7. Detail pengguna tiket CS (hanya berguna bila ada panel CS di aplikasi).
+2. Daftar teman pengguna lain: cukup satu layar, memakai `friends` yang sudah ada.
+3. Privasi story (Teman dekat) beserta daftar temannya.
+4. Setelan panggilan, hemat data, kualitas default, putar otomatis di `SettingsScreen`.
+5. Halaman riwayat nonton penuh.
+6. Detail pengguna tiket CS (hanya berguna bila ada panel CS di aplikasi).
+7. Cari di koleksi (kategori sudah selesai).

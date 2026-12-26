@@ -3101,3 +3101,66 @@ Catatan build rilis:
   `app/build/outputs/apk/release/app-release-unsigned.apk` (277 MB). APK itu
   belum ditandatangani karena repo belum punya keystore rilis; tanda tangani
   dengan keystore Play sebelum unggah.
+
+### Audit ulang 26 Desember 2026: angka endpoint, layar, dan kategori koleksi
+
+Angka dihitung ulang dari kode, bukan dari dokumen lama.
+
+| Ukuran | Angka per 26 Desember 2026 |
+|---|---|
+| Route backend (`s.Handle(...)` di `backend-go/*.go`) | 335 |
+| Path yang dipanggil aplikasi (`api.get/post/put/patch/delete` di `data/**`) | 177 |
+| Path aplikasi yang tidak punya route backend | 0 (setelah dispatcher `families/{a}/{b}`, `calls/{id}/`, `voice/channels/{id}/`, dan penanganan `timeline/stories/...` ikut dihitung) |
+| Route backend yang tidak dipanggil aplikasi | 133 (sebagian wajar: `payments/webhook/tripay`, `health`, `app-config`) |
+| Berkas `.kt` di `android-kotlin/` | 163 |
+| Berkas layar di `ui/screens/` | 60 (54 di antaranya `*Screen.kt`) |
+| Composable layar yang terpasang di navigasi | 55 dari 55 (49 di `MainShell`/`AppNav`, 6 di dalam layar lain) |
+| Pemetaan 68 halaman Flutter | 44 Ada, 21 Digabung, 2 Belum ada, 1 Bukan layar |
+
+Sisa dua halaman yang belum ada: `debug_page.dart` (panel debug, wajar
+tidak dibawa) dan `user_friends_page.dart` (daftar teman pengguna lain).
+
+#### Kategori koleksi (selesai 26 Desember 2026)
+
+Sebelumnya `KoleksiScreen` hanya menampilkan teks "Buat kategori untuk
+mengelompokkan series favoritmu" tanpa aksi, dan `PinRepository` hanya punya
+`list/pin/unpin`.
+
+Sekarang:
+
+- `data/pins/PinModels.kt`: `PinItem.categoryId`, `PinCategory`, `PinCategoryBody`,
+  `PinMoveBody`.
+- `data/pins/PinRepository.kt`: `categories()`, `createCategory(name)`,
+  `renameCategory(id, name)`, `deleteCategory(id)`, `movePin(pinId, categoryId)`.
+- Endpoint yang dipakai: `GET/POST pin-categories`, `PUT/DELETE pin-categories/{id}`,
+  `PUT pins/{id}` dengan `category_id`. Semua sudah ada di `routes_library.go`.
+- `ui/screens/KoleksiScreen.kt`: chip ketiga "Kategori" (dengan jumlah folder),
+  daftar folder dengan jumlah series, dialog buat dan ubah nama, dialog hapus
+  (pin kembali ke Tanpa kategori), tombol "Pindah" di setiap pin, dan tampilan
+  isi folder dengan tombol pindah, ubah nama, dan hapus.
+- `GET /pins` belum punya filter kategori, jadi isi folder disaring di aplikasi
+  dari daftar pin yang sudah dimuat. `category_id` 0 dipakai untuk
+  mengeluarkan pin dari folder.
+
+Belum ada: pencarian di dalam koleksi.
+
+#### Sisa celah setelah audit ulang
+
+| Fitur | Bukti |
+|---|---|
+| Daftar teman pengguna lain | `GET users/{uid}/friends` ada di backend, tidak dipanggil aplikasi |
+| Teman dekat dan privasi story | `timeline/close-friends` tidak dipanggil; composer story tanpa pilihan privasi |
+| Riwayat nonton penuh | `HistoryRepository` hanya `recent(20)`; tidak ada hapus atau pilih |
+| DM CS | `cs/inbox`, `cs/users/{id}/thread` tidak dipakai |
+| Cast ke TV | Asli punya `cast_sheet.dart`; Kotlin tidak ada |
+| Overlay panggilan mini dan mini bar voice | Asli punya `call_minimized`, `call_overlay`, `voice_mini_bar`; Kotlin tidak ada |
+| Aturan Timeline | `timeline/rules/accept` tidak dipakai |
+| Setelan panggilan, hemat data, autoplay, kualitas default | `SettingsScreen` hanya 4 sakelar dan 2 opsi DM |
+
+#### Prioritas terbaru
+
+1. P0: bukti aplikasi jalan di perangkat (login Google, Tripay/QRIS, Play Billing,
+   FCM, voice LiveKit, unduh lalu putar offline).
+2. P1: daftar teman pengguna lain, teman dekat + privasi story, halaman riwayat nonton.
+3. P2: DM CS, setelan lengkap, aturan Timeline, layar akun diblokir.
+4. P3: Cast ke TV, overlay panggilan mini, mini bar voice, iklan banner, cari di koleksi.
