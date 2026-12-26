@@ -55,6 +55,13 @@ class PlayerPrefsStore(context: Context) {
             prefs.edit().putString(KEY_RENDER_QUALITY, next).apply()
         }
 
+    /** True after the user opened the autostart/battery screen from Settings. */
+    var callBgHintDone: Boolean
+        get() = prefs.getBoolean(KEY_CALL_BG_HINT, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_CALL_BG_HINT, value).apply()
+        }
+
     /** Playback speed, 1.0 is normal. */
     var speed: Float
         get() = prefs.getFloat(KEY_SPEED, 1f).takeIf { it in SPEEDS } ?: 1f
@@ -70,6 +77,7 @@ class PlayerPrefsStore(context: Context) {
         const val KEY_RESOLUTION = "player_resolution_v1"
         const val KEY_RENDER_QUALITY = "player_render_quality_v1"
         const val KEY_SPEED = "player_speed_v1"
+        const val KEY_CALL_BG_HINT = "call_bg_hint_v1"
 
         const val RENDER_AUTO = "auto"
 

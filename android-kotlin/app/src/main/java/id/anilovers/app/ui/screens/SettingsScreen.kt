@@ -1,5 +1,10 @@
 package id.anilovers.app.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,9 +54,42 @@ import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
 import kotlinx.coroutines.launch
 
+/**
+ * Hint for the autostart row, like CallReadiness.bgHintFor in the original app:
+ * some phone makers hide the setting under a different name.
+ */
+private fun bgHintText(): String {
+    val maker = Build.MANUFACTURER.orEmpty().lowercase()
+    return when {
+        listOf("xiaomi", "redmi", "poco").any { maker.contains(it) } ->
+            "Aktifkan Mulai otomatis untuk AnimeLovers."
+        listOf("oppo", "realme", "oneplus", "vivo", "iqoo").any { maker.contains(it) } ->
+            "Izinkan AnimeLovers berjalan di latar dan mulai otomatis."
+        else -> "Jangan batasi baterai untuk AnimeLovers."
+    }
+}
+
+/**
+ * Opens the screen where the phone lets the app run in the background. Falls back
+ * to the app details page when the battery screen does not exist.
+ */
+private fun openBackgroundSettings(context: Context) {
+    val packageUri = Uri.parse("package:$PACKAGE_NAME")
+    val candidates = listOf(
+        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
+        Intent(Settings.ACTION_SETTINGS),
+    )
+    for (intent in candidates) {
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
+    }
+}
+
 private val SettingsCard = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.055f)
 private val SettingsStroke = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.07f)
 private const val PRIVACY_URL = "https://animekita.org/privacy.html"
+private const val PACKAGE_NAME = "id.anilovers.app"
+private const val PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=$PACKAGE_NAME"
 
 /**
  * App settings: profile shortcut, privacy, notifications, playback, calls and the
@@ -65,6 +103,7 @@ fun SettingsScreen(
     onOpenCloseFriends: () -> Unit = {},
     onOpenCalls: () -> Unit = {},
     onOpenBlocked: () -> Unit = {},
+    onOpenCs: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val context = LocalContext.current
@@ -80,6 +119,7 @@ fun SettingsScreen(
     var quality by remember { mutableStateOf(playerPrefs.quality) }
     var timelineAutoplay by remember { mutableStateOf(playerPrefs.timelineAutoplay) }
     var dataSaver by remember { mutableStateOf(playerPrefs.callDataSaver) }
+    var bgHintDone by remember { mutableStateOf(playerPrefs.callBgHintDone) }
     var qualityDialog by remember { mutableStateOf(false) }
 
     fun save(next: UserSettings) {
@@ -244,6 +284,20 @@ fun SettingsScreen(
                     action = "Buka",
                     onClick = onOpenCalls,
                 )
+                SettingNavRow(
+                    title = "Mulai otomatis",
+                    subtitle = if (bgHintDone) {
+                        "Sudah dibuka. Pastikan AnimeLovers tetap diizinkan supaya panggilan berdering walau aplikasi ditutup."
+                    } else {
+                        "Supaya panggilan tetap berdering walau aplikasi ditutup. " + bgHintText()
+                    },
+                    action = if (bgHintDone) "Buka" else "Atur",
+                    onClick = {
+                        openBackgroundSettings(context)
+                        playerPrefs.callBgHintDone = true
+                        bgHintDone = true
+                    },
+                )
                 SettingSwitchRow(
                     title = "Hemat data video",
                     subtitle = "Kualitas video panggilan lebih rendah supaya kuota lebih hemat.",
@@ -261,6 +315,25 @@ fun SettingsScreen(
                     action = "Buka",
                     onClick = {
                         runCatching { uriHandler.openUri(PRIVACY_URL) }
+                    },
+                )
+                SettingNavRow(
+                    title = "Hubungi Customer Service",
+                    subtitle = "Laporkan masalah akun, pembayaran, atau video.",
+                    action = "Buka",
+                    onClick = onOpenCs,
+                )
+                SettingNavRow(
+                    title = "Beri rating di Play Store",
+                    subtitle = "Dukung AnimeLovers dengan ulasanmu.",
+                    action = "Buka",
+                    onClick = {
+                        val market = Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("market://details?id=$PACKAGE_NAME"),
+                        )
+                        val opened = runCatching { context.startActivity(market) }.isSuccess
+                        if (!opened) runCatching { uriHandler.openUri(PLAY_STORE_URL) }
                     },
                 )
                 message?.let { Text(it, color = BrandPurple, fontSize = 12.sp) }

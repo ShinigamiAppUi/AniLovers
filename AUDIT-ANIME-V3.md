@@ -3205,13 +3205,14 @@ Belum ada: pencarian di dalam koleksi.
 | Overlay panggilan mini dan mini bar voice | Asli punya `call_minimized`, `call_overlay`, `voice_mini_bar`; Kotlin tidak ada |
 | Aturan Timeline | `timeline/rules/accept` tidak dipakai |
 | Setelan panggilan, hemat data, autoplay, kualitas default | Selesai 26 Desember 2026: `SettingsScreen` punya bagian Panggilan, Pemutaran, Tentang, tautan "Akun yang diblokir", kualitas default, autoplay Timeline, dan kebijakan privasi |
+| Mulai otomatis, hubungi CS, rating Play Store | Selesai 26 Desember 2026: baris "Mulai otomatis" membuka setelan baterai/latar dengan petunjuk per merek (`call_bg_hint_v1`), "Hubungi Customer Service" membuka rute `cs`, "Beri rating di Play Store" membuka `market://details?id=id.anilovers.app` dengan cadangan `play.google.com` |
 
 #### Prioritas terbaru
 
 1. P0: bukti aplikasi jalan di perangkat (login Google, Tripay/QRIS, Play Billing,
    FCM, voice LiveKit, unduh lalu putar offline).
 2. P1: setelan lengkap (teman dekat + privasi story, DM CS, dan setelan lengkap selesai 26 Desember 2026).
-3. P2: aturan Timeline, hubungi CS dan rating Play Store dari Pengaturan.
+3. P2: aturan Timeline.
 4. P3: Cast ke TV, overlay panggilan mini, mini bar voice, iklan banner, cari di koleksi.
 
 ### Pembaruan 26 Desember 2026: setelan lengkap
@@ -3234,7 +3235,23 @@ Yang ditambahkan:
 | `ui/screens/TimelineScreen.kt` | Video tunggal di Timeline diputar di tempat. Autoplay menyalakan pemutar tanpa suara; bila dimatikan, video baru diputar setelah tombol putar diketuk. |
 | `core/rtc/RtcSession.kt` | Hemat data video menerbitkan kamera pada 360p (`VideoPreset169.H360`) saat panggilan video. |
 
-Yang belum: UI belum dicoba di perangkat. "Hubungi Customer Service" dan "Beri
-rating di Play Store" dari Pengaturan asli belum ditambahkan sebagai baris
-sendiri; keduanya sudah bisa dicapai dari tab lain (CS dari Beranda, rating dari
-Play Store).
+### Pembaruan 26 Desember 2026: tiga baris setelan terakhir
+
+Sumber kontrak: `_callVoiceSection` (baris "Mulai otomatis", label "Atur"/"Buka",
+`CallNative.openBackgroundSettings`, `CallReadiness.bgHintFor`,
+`setBgHintDone`), `_aboutSection` (baris "Hubungi Customer Service" membuka
+`CsPage`, baris "Beri rating di Play Store" membuka
+`market://details?id=com.aniverseid.animelovers` dengan cadangan
+`https://play.google.com/store/apps/details?id=...`).
+
+Yang ditambahkan:
+
+| Berkas | Isi |
+|---|---|
+| `core/store/PlayerPrefsStore.kt` | `callBgHintDone` dengan kunci `call_bg_hint_v1`, sama seperti aslinya. |
+| `ui/screens/SettingsScreen.kt` | Baris **Mulai otomatis** di bagian Panggilan (petunjuk per merek: Xiaomi/Redmi/Poco, Oppo/Realme/OnePlus/Vivo/iQOO, lainnya; membuka `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` lalu `ACTION_APPLICATION_DETAILS_SETTINGS` bila gagal), **Hubungi Customer Service**, dan **Beri rating di Play Store** di bagian Tentang. |
+| `ui/main/MainShell.kt` | `SettingsScreen` menerima `onOpenCs` (rute `cs`). |
+
+Catatan: paket Kotlin adalah `id.anilovers.app`, jadi tautan rating memakai id itu,
+bukan `com.aniverseid.animelovers` milik aplikasi Flutter. UI belum dicoba di
+perangkat.

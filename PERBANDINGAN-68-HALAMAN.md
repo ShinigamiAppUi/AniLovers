@@ -186,7 +186,7 @@ lokal, lalu dibandingkan layar demi layar.
 1. Balas tiket CS (`cs_ticket_chat_page`): fitur yang paling terasa hilang.
 2. Daftar teman pengguna lain: cukup satu layar, memakai `friends` yang sudah ada.
 3. Privasi story (Teman dekat) beserta daftar temannya.
-4. Hubungi CS dan beri rating dari `SettingsScreen` (setelan lengkap selesai 26 Desember 2026).
+4. ~~Hubungi CS dan beri rating dari `SettingsScreen`~~ (selesai 26 Desember 2026, termasuk baris "Mulai otomatis").
 5. Halaman riwayat nonton penuh.
 6. Detail pengguna tiket CS (hanya berguna bila ada panel CS di aplikasi).
 7. Cari di koleksi (kategori sudah selesai).
