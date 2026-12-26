@@ -74,7 +74,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -653,14 +656,13 @@ internal fun VideoPlayer(
     resolutions: Map<String, String> = emptyMap(),
     fullscreen: Boolean = false,
     startMuted: Boolean = false,
-    onToggleFullscreen: () -> Unit = {},
+    /** Null when this player has no fullscreen host, for example Timeline posts. */
+    onToggleFullscreen: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val prefs = remember {
-        context.applicationContext.getSharedPreferences("player_prefs", Context.MODE_PRIVATE)
-    }
+    val prefs = remember { PlayerPrefsStore(context) }
     val mpv = remember { MPV(context, context.filesDir.path, context.cacheDir.path) }
     var surface by remember { mutableStateOf<Surface?>(null) }
     var initialized by remember { mutableStateOf(false) }
@@ -669,18 +671,16 @@ internal fun VideoPlayer(
     var skipIntro by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     // The default quality from Settings fills in when a stream offers no saved choice.
     val defaultQuality = remember { PlayerPrefsStore(context).quality }
-    var selectedResolution by rememberSaveable {
-        mutableStateOf(prefs.getString("player_resolution_v1", "").orEmpty())
-    }
+    var selectedResolution by rememberSaveable { mutableStateOf(prefs.resolution) }
     var muted by remember { mutableStateOf(startMuted) }
-    var renderQuality by rememberSaveable {
-        mutableStateOf(prefs.getString("player_render_quality_v1", "auto") ?: "auto")
-    }
-    var speed by rememberSaveable { mutableStateOf(prefs.getFloat("player_speed_v1", 1f)) }
+    var renderQuality by rememberSaveable { mutableStateOf(prefs.renderQuality) }
+    var speed by rememberSaveable { mutableStateOf(prefs.speed) }
     var paused by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var panelOpen by remember { mutableStateOf(false) }
     var loadedUrl by remember { mutableStateOf<String?>(null) }
+    // Shared with the surface callbacks, so they stop touching MPV after dispose.
+    var released by remember { mutableStateOf(false) }
 
     val resolutionOptions = remember(resolutions) {
         resolutions.entries.filter { it.value.isNotBlank() }.sortedByDescending { it.key }
@@ -701,6 +701,7 @@ internal fun VideoPlayer(
 
     // Initialize MPV once.
     DisposableEffect(mpv) {
+        released = false
         mpv.nativeCreate(context)
         mpv.setOptionString("config", "yes")
         mpv.setOptionString("config-dir", context.filesDir.path)
@@ -717,9 +718,29 @@ internal fun VideoPlayer(
         mpv.nativeInit()
         initialized = true
         onDispose {
+            // Stop the surface callbacks before the handle goes away, so a late
+            // surfaceDestroyed() cannot touch a destroyed player.
+            released = true
+            initialized = false
+            runCatching { mpv.command("stop") }
             runCatching { mpv.detachSurface() }
             runCatching { mpv.nativeDestroy() }
         }
+    }
+
+    // Pause while the app is in the background, so a Timeline video does not keep
+    // decoding behind the chat or the home screen.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, initialized) {
+        if (!initialized) return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && !released) {
+                runCatching { mpv.setPropertyString("pause", "yes") }
+                paused = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // Observe playback progress.
@@ -801,6 +822,7 @@ internal fun VideoPlayer(
                 SurfaceView(ctx).apply {
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
+                            if (released) return
                             surface = holder.surface
                         }
 
@@ -810,7 +832,7 @@ internal fun VideoPlayer(
                             width: Int,
                             height: Int,
                         ) {
-                            if (initialized) {
+                            if (initialized && !released) {
                                 runCatching {
                                     mpv.setPropertyString("android-surface-size", "${width}x$height")
                                 }
@@ -819,7 +841,7 @@ internal fun VideoPlayer(
 
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
                             surface = null
-                            if (initialized) runCatching { mpv.detachSurface() }
+                            if (initialized && !released) runCatching { mpv.detachSurface() }
                         }
                     })
                 }
@@ -852,17 +874,20 @@ internal fun VideoPlayer(
         }
 
         if (controlsVisible) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp),
-            ) {
-                PlayerChip(
-                    icon = if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                    contentDescription = if (fullscreen) "Keluar layar penuh" else "Layar penuh",
+            val toggleFullscreen = onToggleFullscreen
+            if (toggleFullscreen != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp),
                 ) {
-                    onToggleFullscreen()
-                    controlsVisible = true
+                    PlayerChip(
+                        icon = if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                        contentDescription = if (fullscreen) "Keluar layar penuh" else "Layar penuh",
+                    ) {
+                        toggleFullscreen()
+                        controlsVisible = true
+                    }
                 }
             }
 
@@ -925,7 +950,7 @@ internal fun VideoPlayer(
                                     selected = selectedResolution.isBlank(),
                                 ) {
                                     selectedResolution = ""
-                                    prefs.edit().putString("player_resolution_v1", "").apply()
+                                    prefs.resolution = ""
                                 }
                                 resolutionOptions.forEach { (label, _) ->
                                     PanelOption(
@@ -933,7 +958,7 @@ internal fun VideoPlayer(
                                         selected = selectedResolution == label,
                                     ) {
                                         selectedResolution = label
-                                        prefs.edit().putString("player_resolution_v1", label).apply()
+                                        prefs.resolution = label
                                     }
                                 }
                             }
@@ -944,16 +969,10 @@ internal fun VideoPlayer(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            val qualities = listOf(
-                                "auto" to "Otomatis",
-                                "high" to "Tinggi",
-                                "medium" to "Sedang",
-                                "low" to "Rendah",
-                            )
-                            qualities.forEach { (key, label) ->
-                                PanelOption(label = label, selected = renderQuality == key) {
+                            PlayerPrefsStore.RENDER_QUALITIES.forEach { key ->
+                                PanelOption(label = renderLabel(key), selected = renderQuality == key) {
                                     renderQuality = key
-                                    prefs.edit().putString("player_render_quality_v1", key).apply()
+                                    prefs.renderQuality = key
                                 }
                             }
                         }
@@ -963,11 +982,10 @@ internal fun VideoPlayer(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
-                            speeds.forEach { value ->
+                            PlayerPrefsStore.SPEEDS.forEach { value ->
                                 PanelOption(label = speedLabel(value), selected = speed == value) {
                                     speed = value
-                                    prefs.edit().putFloat("player_speed_v1", value).apply()
+                                    prefs.speed = value
                                 }
                             }
                         }
@@ -1079,6 +1097,13 @@ private fun PanelOption(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun speedLabel(speed: Float): String {
     val text = if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()
     return "${text}x"
+}
+
+private fun renderLabel(key: String): String = when (key) {
+    "high" -> "Tinggi"
+    "medium" -> "Sedang"
+    "low" -> "Rendah"
+    else -> "Otomatis"
 }
 
 private fun applyRenderQuality(mpv: MPV, quality: String) {

@@ -64,18 +64,24 @@ class RtcSession(context: Context, private val scope: CoroutineScope) {
         }
         // Hemat data video publishes the camera at 360p instead of 720p.
         val dataSaver = PlayerPrefsStore(appContext).callDataSaver
-        val created = LiveKit.create(
-            appContext = appContext,
-            options = RoomOptions(
-                adaptiveStream = true,
-                dynacast = true,
-                videoTrackCaptureDefaults = if (dataSaver) {
-                    LocalVideoTrackOptions(captureParams = VideoPreset169.H360.capture)
-                } else {
-                    null
-                },
-            ),
-        )
+        val created = try {
+            LiveKit.create(
+                appContext = appContext,
+                options = RoomOptions(
+                    adaptiveStream = true,
+                    dynacast = true,
+                    videoTrackCaptureDefaults = if (dataSaver) {
+                        LocalVideoTrackOptions(captureParams = VideoPreset169.H360.capture)
+                    } else {
+                        null
+                    },
+                ),
+            )
+        } catch (e: Exception) {
+            status = RtcStatus.FAILED
+            error = e.message?.takeIf { it.isNotBlank() } ?: "Gagal menyiapkan media panggilan."
+            return
+        }
         room = created
         status = RtcStatus.CONNECTING
         error = null
@@ -164,11 +170,15 @@ class RtcSession(context: Context, private val scope: CoroutineScope) {
     }
 
     fun updateSpeaker(on: Boolean) {
+        if (closed) return
         val handler = room?.audioSwitchHandler ?: return
-        val pick = handler.availableAudioDevices.firstOrNull {
-            if (on) it is AudioDevice.Speakerphone else it is AudioDevice.Earpiece
-        } ?: return
-        runCatching { handler.selectDevice(pick) }.onSuccess { speakerOn = on }
+        runCatching {
+            val pick = handler.availableAudioDevices.firstOrNull {
+                if (on) it is AudioDevice.Speakerphone else it is AudioDevice.Earpiece
+            } ?: return@runCatching
+            handler.selectDevice(pick)
+            speakerOn = on
+        }
     }
 
     private fun sync() {

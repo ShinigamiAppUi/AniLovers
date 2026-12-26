@@ -56,6 +56,7 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1816,6 +1817,11 @@ fun TimelinePostCard(
     }
 }
 
+/** The Timeline video that currently holds the one free playback slot. */
+private object TimelinePlayback {
+    var activeUrl by mutableStateOf<String?>(null)
+}
+
 /** Media grid for a post: one large item, or rows of two thumbnails. */
 @Composable
 private fun TimelineMediaGrid(media: List<TimelineMedia>) {
@@ -1825,7 +1831,28 @@ private fun TimelineMediaGrid(media: List<TimelineMedia>) {
         val context = LocalContext.current
         // The Timeline autoplay switch from Settings decides the first frame.
         val autoplay = remember { PlayerPrefsStore(context).timelineAutoplay }
-        var playing by remember(item.url) { mutableStateOf(item.video && autoplay) }
+        var playing by remember(item.url) { mutableStateOf(false) }
+        // Only one Timeline video plays at a time, so the feed does not keep
+        // several MPV players and decoders alive at once.
+        LaunchedEffect(TimelinePlayback.activeUrl, autoplay, item.url, item.video) {
+            if (!item.video || !autoplay) {
+                if (playing && TimelinePlayback.activeUrl != item.url) playing = false
+                return@LaunchedEffect
+            }
+            val active = TimelinePlayback.activeUrl
+            if (active == null || active == item.url) {
+                TimelinePlayback.activeUrl = item.url
+                playing = true
+            } else if (playing) {
+                playing = false
+            }
+        }
+        // Give the slot back when the post scrolls away or the screen closes.
+        DisposableEffect(item.url) {
+            onDispose {
+                if (TimelinePlayback.activeUrl == item.url) TimelinePlayback.activeUrl = null
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1854,7 +1881,10 @@ private fun TimelineMediaGrid(media: List<TimelineMedia>) {
                         .size(46.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.55f))
-                        .clickable { playing = true },
+                        .clickable {
+                            TimelinePlayback.activeUrl = item.url
+                            playing = true
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = "Video", tint = Color.White)
