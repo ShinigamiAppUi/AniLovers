@@ -3285,3 +3285,23 @@ dan story tidak tampil sama sekali; layar pengganti hanya memuat tombol "Baca
 aturan". Bila `GET timeline/config` gagal, feed tetap dibuka supaya pengguna tidak
 terkunci saat offline. Bagikan dari detail postingan juga memakai gerbang ini,
 karena membagikan berarti membuat postingan baru. UI belum dicoba di perangkat.
+
+### Pembaruan 26 Desember 2026: penampil media Timeline
+
+Sumber kontrak: `widgets/timeline/timeline_media_viewer.dart` — layar penuh hitam
+yang dibuka dari grid media (`post_media_grid.dart`), `PageView.builder` untuk
+semua media satu postingan, `InteractiveViewer` (`minScale` 1, `maxScale` 4) per
+gambar, ketuk dua kali menzoom ke 2.5x lalu kembali, dan geser antar halaman
+dimatikan selama gambar masih dizoom. Di atas layar ada tombol tutup bulat dan
+penanda `n / total` yang hanya tampil bila media lebih dari satu.
+
+Yang ditambahkan:
+
+| Berkas | Isi |
+|---|---|
+| `ui/components/TimelineMediaViewer.kt` (baru) | `TimelineMediaViewer(media, initialIndex, onDismiss)`: `Dialog` layar penuh, `HorizontalPager` dengan geser antar media, `ZoomableMediaImage` (cubit 1x–4x, ketuk dua kali 2.5x, geser gambar saat dizoom, geser halaman dimatikan saat `zoomed`), video diputar lewat `VideoPlayer`, tombol tutup dan penanda `n / total` seperti aslinya. |
+| `ui/screens/TimelineScreen.kt` | Setiap kotak di `TimelineMediaGrid` bisa diketuk untuk membuka penampil pada media itu; dipakai juga oleh detail postingan karena keduanya memakai `TimelinePostCard`. |
+
+Catatan: tombol putar kecil pada video tetap memutar video di dalam feed seperti
+sebelumnya; ketukan lain pada media membuka penampil penuh. UI belum dicoba di
+perangkat.

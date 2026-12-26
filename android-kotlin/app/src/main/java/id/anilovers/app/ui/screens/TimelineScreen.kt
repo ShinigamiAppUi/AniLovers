@@ -116,6 +116,7 @@ import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.PillChip
 import id.anilovers.app.ui.components.StickerPickerDialog
 import id.anilovers.app.ui.components.StoryRow
+import id.anilovers.app.ui.components.TimelineMediaViewer
 import id.anilovers.app.ui.components.TimelineRulesGate
 import id.anilovers.app.ui.components.TimelineRulesSheet
 import id.anilovers.app.ui.components.absoluteUrl
@@ -1919,6 +1920,8 @@ private object TimelinePlayback {
 @Composable
 private fun TimelineMediaGrid(media: List<TimelineMedia>) {
     val shown = media.take(COMPOSER_MAX_MEDIA)
+    // The open item of the full-screen viewer, or null when it is closed.
+    var viewerIndex by remember(shown) { mutableStateOf<Int?>(null) }
     if (shown.size == 1) {
         val item = shown[0]
         val context = LocalContext.current
@@ -1949,7 +1952,8 @@ private fun TimelineMediaGrid(media: List<TimelineMedia>) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp),
+                .height(220.dp)
+                .clickable { viewerIndex = 0 },
         ) {
             if (item.video && playing) {
                 VideoPlayer(
@@ -1984,6 +1988,9 @@ private fun TimelineMediaGrid(media: List<TimelineMedia>) {
                 }
             }
         }
+        viewerIndex?.let { index ->
+            TimelineMediaViewer(shown, index) { viewerIndex = null }
+        }
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1993,7 +2000,8 @@ private fun TimelineMediaGrid(media: List<TimelineMedia>) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(120.dp),
+                            .height(120.dp)
+                            .clickable { viewerIndex = shown.indexOf(item) },
                     ) {
                         CoverBox(
                             title = "Media",
@@ -2019,6 +2027,9 @@ private fun TimelineMediaGrid(media: List<TimelineMedia>) {
                 }
             }
         }
+    }
+    viewerIndex?.let { index ->
+        TimelineMediaViewer(shown, index) { viewerIndex = null }
     }
 }
 
