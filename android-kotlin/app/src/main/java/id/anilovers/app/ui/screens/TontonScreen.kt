@@ -86,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import id.anilovers.app.core.net.ApiException
+import id.anilovers.app.core.telemetry.Telemetry
 import java.util.UUID
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -166,8 +167,20 @@ class TontonViewModel(
             try {
                 val access = graph.watchAdsRepository.access(episodeId)
                 state = state.copy(access = access)
+                if (access != null) {
+                    Telemetry.event(
+                        if (access.allowed) "episode_open" else "episode_locked",
+                        mapOf(
+                            "series_id" to seriesId,
+                            "episode_id" to episodeId,
+                            "vip" to access.vip,
+                            "balance" to access.balance,
+                        ),
+                    )
+                }
             } catch (e: Exception) {
                 state = state.copy(notice = "Status tiket tidak bisa dimuat.")
+                Telemetry.recordError(e, "watch/access", mapOf("episode_id" to episodeId))
             }
         }
     }
@@ -181,11 +194,24 @@ class TontonViewModel(
             try {
                 val access = graph.watchAdsRepository.unlock(episodeId)
                 state = state.copy(access = access, gateBusy = false)
+                Telemetry.event(
+                    "ticket_unlock",
+                    mapOf("episode_id" to episodeId, "balance" to (access?.balance ?: 0)),
+                )
             } catch (e: ApiException) {
                 state = state.copy(gateBusy = false, notice = e.message ?: "Tiket tidak cukup.")
+                // 402 = not enough tickets, which is a normal answer, not a fault.
+                if (e.status != 402) {
+                    Telemetry.recordError(
+                        e,
+                        "watch/unlock",
+                        mapOf("episode_id" to episodeId, "status" to e.status),
+                    )
+                }
                 loadAccess(episodeId)
             } catch (e: Exception) {
                 state = state.copy(gateBusy = false, notice = "Gagal membuka episode.")
+                Telemetry.recordError(e, "watch/unlock", mapOf("episode_id" to episodeId))
             }
         }
     }
@@ -202,10 +228,19 @@ class TontonViewModel(
                     gateBusy = false,
                     notice = "+${access?.rewardTickets ?: 1} tiket. Buka episode sekarang.",
                 )
+                Telemetry.event(
+                    "ticket_earn",
+                    mapOf(
+                        "tickets" to (access?.rewardTickets ?: 1),
+                        "balance" to (access?.balance ?: 0),
+                    ),
+                )
             } catch (e: ApiException) {
                 state = state.copy(gateBusy = false, notice = e.message ?: "Hadiah iklan gagal.")
+                Telemetry.recordError(e, "watch/tickets/earn", mapOf("status" to e.status))
             } catch (e: Exception) {
                 state = state.copy(gateBusy = false, notice = "Hadiah iklan gagal.")
+                Telemetry.recordError(e, "watch/tickets/earn")
             }
         }
     }

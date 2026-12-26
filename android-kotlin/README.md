@@ -46,6 +46,44 @@ dan membuka aplikasi saat diketuk; izin notifikasi diminta di Android 13+.
 Backend membutuhkan service account Firebase lewat `FCM_SERVICE_ACCOUNT_FILE`
 atau `FCM_SERVICE_ACCOUNT_JSON`.
 
+## Laporan crash dan analitik
+
+Aplikasi memakai Firebase Crashlytics dan Firebase Analytics lewat
+`core/telemetry/Telemetry.kt`. Keduanya hanya aktif bila
+`android-kotlin/app/google-services.json` ada. Tanpa file itu semua panggilan
+telemetri tidak melakukan apa-apa, dan build tetap jalan.
+
+1. Buat aplikasi Android di Firebase Console dengan package
+   `id.anilovers.app`.
+2. Unduh `google-services.json` dan taruh di `android-kotlin/app/`.
+   Bentuk filenya bisa dilihat di `google-services.json.example`.
+   File asli tidak masuk git.
+3. Build seperti biasa. Plugin `com.google.gms.google-services` hanya dipasang
+   saat file itu ada.
+
+Yang dicatat:
+
+- **Crash dan error non-fatal** di Firebase Crashlytics: error jaringan
+  (`IOException` di `ApiClient`, termasuk unggahan), balasan server 5xx,
+  kegagalan tiket (`watch/access`, `watch/unlock`, `watch/tickets/earn`),
+  kegagalan verifikasi Google Play (`payment/iap/verify`), dan kegagalan
+  invoice QRIS (`payment/qris`). Tiket kurang (HTTP 402) bukan error.
+- **Event inti** di Firebase Analytics: `login` (password, google, guest) dan
+  `sign_up`, `episode_open`, `episode_locked`, `ticket_unlock`, `ticket_earn`,
+  `ad_loaded`, `ad_load_failed`, `ad_show_failed`, `ad_rewarded`,
+  `purchase_start`, dan `purchase_completed` (QRIS atau Google Play). Setiap
+  error non-fatal juga mengirim event `app_error`.
+- **UID** diset setelah login dan dihapus saat keluar, supaya crash bisa
+  dihubungkan ke akun.
+
+Event `purchase_completed` untuk QRIS dikirim saat status invoice berubah
+menjadi `PAID` waktu aplikasi memeriksa status. Kalau pembayaran selesai saat
+aplikasi tertutup, event itu tidak terkirim; VIP tetap aktif di server.
+
+Saat R8/minify dinyalakan nanti, tambahkan plugin
+`com.google.firebase.firebase-crashlytics-gradle` dan nyalakan
+`mappingFileUploadEnabled` agar laporan crash bisa dibaca.
+
 ## Login Google dan Google Play Billing
 
 Tombol "Masuk dengan Google" memakai Credential Manager
@@ -194,9 +232,8 @@ perlu handshake enkripsi.
 
 ## Urutan kerja berikutnya
 
-1. Laporan crash dan analitik.
-2. HTTPS rilis untuk backend dan callback Tripay.
+1. HTTPS rilis untuk backend dan callback Tripay.
 
 (Login Google, Google Play Billing, sambungan media LiveKit, gift LIVE di Voice
-Room, push FCM, UTM Play Install Referrer, pemutar lanskap, serta iklan dan
-tiket tonton sudah ada.)
+Room, push FCM, UTM Play Install Referrer, laporan crash dan analitik, pemutar
+lanskap, serta iklan dan tiket tonton sudah ada.)

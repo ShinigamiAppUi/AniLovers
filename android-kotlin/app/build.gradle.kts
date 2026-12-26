@@ -6,6 +6,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// Firebase Analytics and Crashlytics read app/google-services.json. The build
+// stays usable without it (telemetry is then a no-op), which is why the plugin
+// is applied only when the file is present.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "id.anilovers.app"
     // Compose 1.13 and Coil 3.7 need the 37.1 APIs, so compile against 37.2.
@@ -111,6 +118,9 @@ dependencies {
 
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging-ktx")
+    // Crash reports and basic product analytics (core/telemetry/Telemetry.kt).
+    implementation("com.google.firebase:firebase-crashlytics-ktx")
+    implementation("com.google.firebase:firebase-analytics-ktx")
 
     // Google Sign-In through Credential Manager (id token for POST auth/login).
     implementation("androidx.credentials:credentials:1.5.0")

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import id.anilovers.app.core.net.ApiClient
 import id.anilovers.app.core.store.TokenStore
+import id.anilovers.app.core.telemetry.Telemetry
 import id.anilovers.app.ads.RewardedAdManager
 import id.anilovers.app.data.ads.WatchAdsRepository
 import id.anilovers.app.data.auth.AuthRepository
@@ -98,6 +99,7 @@ class AniLoversApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Telemetry.init(this)
         graph = AppGraph(this)
         id.anilovers.app.push.FcmService.ensurePushChannel(this)
     }

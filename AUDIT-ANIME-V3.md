@@ -3007,3 +3007,41 @@ harian menolak klaim berikutnya.
 Yang belum: iklan hanya bentuk berhadiah (belum banner/interstitial), dan UI
 belum dicoba di perangkat atau emulator. Iklan sungguhan butuh akun AdMob dan
 `-PadmobRewardedUnitId=`.
+
+### Pembaruan 26 Desember 2026: laporan crash dan analitik (Firebase)
+
+Sumber kontrak: aplikasi asli memakai `services/crash_reporter.dart` dengan
+Firebase Crashlytics (`recordError`, `recordFlutterError`, `log`,
+`setCustomKey`, `setCrashlyticsCollectionEnabled`). Kotlin belum punya
+Crashlytics, Analytics, atau pelaporan crash sama sekali; FCM sudah ada tetapi
+hanya itu.
+
+Perubahan aplikasi `android-kotlin/`:
+
+| Berkas | Perubahan |
+|---|---|
+| `core/telemetry/Telemetry.kt` (baru) | Pembungkus Firebase Analytics dan Crashlytics. Bila `google-services.json` tidak ada, semua panggilan menjadi no-op dan build tetap jalan. Menyimpan UID, mengirim event, mencatat error non-fatal beserta `where`, tipe, pesan, dan kunci tambahan. |
+| `app/build.gradle.kts`, `build.gradle.kts` | Dependensi `firebase-crashlytics-ktx` dan `firebase-analytics-ktx` (BOM 33.7.0). Plugin `com.google.gms.google-services` 4.6.0 hanya dipasang bila `app/google-services.json` ada. |
+| `AniLoversApp.kt` | `Telemetry.init(this)` sebelum `AppGraph`. |
+| `core/net/ApiClient.kt` | `IOException` pada kiriman biasa dan unggahan dicatat sebagai `network`/`network/upload` dengan metode dan path. Balasan 5xx dicatat sebagai `http`/`http/upload` dengan status. Error tetap dilempar ulang, jadi perilaku pemanggil tidak berubah. |
+| `data/auth/AuthRepository.kt` | Event `login` (`password`, `google`, `guest`) dan `sign_up`; UID diset setelah sesi tersimpan dan dihapus saat keluar. |
+| `ads/RewardedAdManager.kt` | Event `ad_loaded`, `ad_load_failed`, `ad_show_failed`, `ad_rewarded`. |
+| `ui/screens/TontonScreen.kt` | Event `episode_open`/`episode_locked` (seri, episode, VIP, saldo tiket), `ticket_unlock`, `ticket_earn`. Error `watch/access`, `watch/unlock`, `watch/tickets/earn` dicatat non-fatal; HTTP 402 (tiket kurang) tidak dicatat sebagai error. |
+| `data/billing/BillingManager.kt` | Event `purchase_completed` (Google Play) dengan produk dan jumlah hari; error `payment/iap/verify` dicatat dengan kode status. |
+| `ui/screens/VipScreen.kt` | Event `purchase_start` (QRIS dan Google Play), `purchase_completed` saat invoice QRIS berubah menjadi `PAID` selama aplikasi terbuka; error `payment/qris` dicatat. |
+
+Berkas pendukung: `app/google-services.json.example` (bentuk file Firebase) dan
+`.gitignore` (file asli tidak masuk git). Dokumentasi ada di
+`android-kotlin/README.md`.
+
+Catatan:
+
+- Tanpa `google-services.json`, Analytics dan Crashlytics tidak mengirim apa pun.
+  Event tetap dipanggil, tetapi tidak ada tujuan. Ini disengaja agar build debug
+  dan CI tidak butuh kredensial Firebase.
+- Plugin Gradle Crashlytics (untuk mengunggah mapping) belum dipasang karena
+  rilis belum memakai R8. Tambahkan saat minify dinyalakan.
+- `purchase_completed` QRIS hanya terkirim bila aplikasi masih terbuka saat
+  webhook Tripay menandai lunas. VIP tetap aktif di server walau event tidak
+  terkirim.
+- UI dan pengiriman event belum dicoba di perangkat; build debug sudah dicoba.

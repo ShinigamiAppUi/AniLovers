@@ -9,6 +9,7 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import id.anilovers.app.BuildConfig
+import id.anilovers.app.core.telemetry.Telemetry
 
 /**
  * One preloaded rewarded ad. The ad unit comes from BuildConfig; the default
@@ -32,11 +33,16 @@ class RewardedAdManager(private val context: Context) {
                 override fun onAdLoaded(loaded: RewardedAd) {
                     loading = false
                     ad = loaded
+                    Telemetry.event("ad_loaded")
                 }
 
                 override fun onAdFailedToLoad(error: LoadAdError) {
                     loading = false
                     ad = null
+                    Telemetry.event(
+                        "ad_load_failed",
+                        mapOf("code" to error.code, "message" to error.message),
+                    )
                 }
             },
         )
@@ -50,6 +56,7 @@ class RewardedAdManager(private val context: Context) {
         val current = ad
         if (current == null) {
             preload()
+            Telemetry.event("ad_show_failed", mapOf("reason" to "not_ready"))
             onFailed("Iklan belum siap. Coba lagi sebentar.")
             return
         }
@@ -62,12 +69,17 @@ class RewardedAdManager(private val context: Context) {
 
             override fun onAdFailedToShowFullScreenContent(error: AdError) {
                 preload()
+                Telemetry.event(
+                    "ad_show_failed",
+                    mapOf("code" to error.code, "message" to error.message),
+                )
                 if (!earned) onFailed("Iklan gagal ditampilkan.")
             }
         }
         current.show(activity) {
             if (!earned) {
                 earned = true
+                Telemetry.event("ad_rewarded")
                 onReward()
             }
         }

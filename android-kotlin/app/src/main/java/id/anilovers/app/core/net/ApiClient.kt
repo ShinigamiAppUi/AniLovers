@@ -1,6 +1,7 @@
 package id.anilovers.app.core.net
 
 import id.anilovers.app.core.store.TokenStore
+import id.anilovers.app.core.telemetry.Telemetry
 import id.anilovers.app.data.auth.AuthResponse
 import id.anilovers.app.data.auth.RefreshRequest
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** An error returned by the backend, or a transport error. */
@@ -112,17 +114,30 @@ class ApiClient(private val baseUrl: String, private val tokenStore: TokenStore?
             .post(body)
         if (!resolvedToken.isNullOrBlank()) builder.header("Authorization", "Bearer $resolvedToken")
 
-        http.newCall(builder.build()).execute().use { response ->
-            val text = response.body.string()
-            if (response.code == 401 && !path.contains("auth/refresh") && !path.contains("auth/login")) {
+        val response = try {
+            http.newCall(builder.build()).execute()
+        } catch (e: IOException) {
+            Telemetry.recordError(e, "network/upload", mapOf("path" to path))
+            throw e
+        }
+        response.use {
+            val text = it.body.string()
+            if (it.code == 401 && !path.contains("auth/refresh") && !path.contains("auth/login")) {
                 if (tryRefresh()) {
                     return@withContext upload(path, partName, bytes, filename, mime, null, serializer)
                 }
             }
-            if (!response.isSuccessful) {
+            if (it.code >= 500) {
+                Telemetry.recordError(
+                    ApiException(it.code, errorMessage(text) ?: "Server error"),
+                    "http/upload",
+                    mapOf("path" to path, "status" to it.code),
+                )
+            }
+            if (!it.isSuccessful) {
                 throw ApiException(
-                    response.code,
-                    errorMessage(text) ?: "Permintaan gagal (${response.code}).",
+                    it.code,
+                    errorMessage(text) ?: "Permintaan gagal (${it.code}).",
                 )
             }
             json.decodeFromString(serializer, text)
@@ -153,17 +168,30 @@ class ApiClient(private val baseUrl: String, private val tokenStore: TokenStore?
             else -> builder.post(requireNotNull(body))
         }
 
-        http.newCall(builder.build()).execute().use { response ->
-            val text = response.body.string()
-            if (response.code == 401 && !retried && !path.contains("auth/refresh") && !path.contains("auth/login")) {
+        val response = try {
+            http.newCall(builder.build()).execute()
+        } catch (e: IOException) {
+            Telemetry.recordError(e, "network", mapOf("method" to method, "path" to path))
+            throw e
+        }
+        response.use {
+            val text = it.body.string()
+            if (it.code == 401 && !retried && !path.contains("auth/refresh") && !path.contains("auth/login")) {
                 if (tryRefresh()) {
                     return@withContext send(method, path, payload, token, serializer, true)
                 }
             }
-            if (!response.isSuccessful) {
+            if (it.code >= 500) {
+                Telemetry.recordError(
+                    ApiException(it.code, errorMessage(text) ?: "Server error"),
+                    "http",
+                    mapOf("method" to method, "path" to path, "status" to it.code),
+                )
+            }
+            if (!it.isSuccessful) {
                 throw ApiException(
-                    response.code,
-                    errorMessage(text) ?: "Permintaan gagal (${response.code}).",
+                    it.code,
+                    errorMessage(text) ?: "Permintaan gagal (${it.code}).",
                 )
             }
             json.decodeFromString(serializer, text)

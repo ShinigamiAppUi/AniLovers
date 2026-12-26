@@ -3,6 +3,7 @@ package id.anilovers.app.data.auth
 import id.anilovers.app.core.net.ApiClient
 import id.anilovers.app.core.net.ApiException
 import id.anilovers.app.core.store.TokenStore
+import id.anilovers.app.core.telemetry.Telemetry
 
 class AuthRepository(
     private val api: ApiClient,
@@ -20,6 +21,7 @@ class AuthRepository(
             throw ApiException(401, response.error ?: "Login gagal.")
         }
         store.saveSession(response.token, response.refreshToken, response.user.id, response.user.name)
+        onSignedIn(response.user, "password")
         return response.user
     }
 
@@ -35,6 +37,7 @@ class AuthRepository(
             throw ApiException(401, response.error ?: "Login Google gagal.")
         }
         store.saveSession(response.token, response.refreshToken, response.user.id, response.user.name)
+        onSignedIn(response.user, "google")
         return response.user
     }
 
@@ -48,6 +51,7 @@ class AuthRepository(
             throw ApiException(401, response.error ?: "Tidak bisa masuk sebagai tamu.")
         }
         store.saveSession(response.token, response.refreshToken, response.user.id, response.user.name)
+        onSignedIn(response.user, "guest")
         return response.user
     }
 
@@ -62,7 +66,14 @@ class AuthRepository(
             throw ApiException(400, response.error ?: "Pendaftaran gagal.")
         }
         store.saveSession(response.token, response.refreshToken, response.user.id, response.user.name)
+        Telemetry.setUser(response.user.id)
+        Telemetry.event("sign_up", mapOf("method" to "password"))
         return response.user
+    }
+
+    private fun onSignedIn(user: AuthUser, method: String) {
+        Telemetry.setUser(user.id)
+        Telemetry.event("login", mapOf("method" to method))
     }
 
     /** Reads the logged-in profile. Null when there is no token. */
@@ -122,6 +133,7 @@ class AuthRepository(
                 // ignore network errors on logout
             }
         }
+        Telemetry.clearUser()
         store.clear()
     }
 }

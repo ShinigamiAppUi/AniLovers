@@ -60,6 +60,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.core.telemetry.Telemetry
 import id.anilovers.app.data.billing.BillingOutcome
 import id.anilovers.app.data.discover.VipInvoice
 import id.anilovers.app.data.discover.VipProduct
@@ -160,8 +161,10 @@ class VipViewModel(private val graph: AppGraph) : ViewModel() {
             try {
                 val invoice = graph.discoverRepository.requestInvoice(sku)
                 state = state.copy(paying = false, invoice = invoice)
+                Telemetry.event("purchase_start", mapOf("method" to "qris", "sku" to sku))
             } catch (e: Exception) {
                 state = state.copy(paying = false, paymentError = vipPaymentError(e))
+                Telemetry.recordError(e, "payment/qris", mapOf("sku" to sku))
             }
         }
     }
@@ -178,6 +181,10 @@ class VipViewModel(private val graph: AppGraph) : ViewModel() {
             return
         }
         state = state.copy(paying = true, methodSheet = false, iapMessage = null, paymentError = null)
+        Telemetry.event(
+            "purchase_start",
+            mapOf("method" to "google_play", "sku" to product.sku, "product" to product.playId),
+        )
         viewModelScope.launch {
             when (val outcome = graph.billingManager.purchase(activity, product.playId)) {
                 is BillingOutcome.Credited -> state = state.copy(
@@ -207,7 +214,14 @@ class VipViewModel(private val graph: AppGraph) : ViewModel() {
         viewModelScope.launch {
             try {
                 val fresh = graph.discoverRepository.invoice(id) ?: return@launch
+                val wasPaid = vipInvoicePaid(state.invoice)
                 if (state.invoice?.id == id) state = state.copy(invoice = fresh)
+                if (!wasPaid && vipInvoicePaid(fresh)) {
+                    Telemetry.event(
+                        "purchase_completed",
+                        mapOf("method" to "qris", "sku" to state.selectedSku, "invoice" to id),
+                    )
+                }
             } catch (_: Exception) {
                 // Polling again on the next tick.
             }
@@ -245,6 +259,9 @@ private fun vipPaymentError(e: Throwable?): String {
         else -> e?.message.orEmpty().ifBlank { "Pembayaran gagal." }
     }
 }
+
+private fun vipInvoicePaid(invoice: VipInvoice?): Boolean =
+    invoice?.status?.trim()?.equals("PAID", ignoreCase = true) == true
 
 private fun vipInvoicePending(invoice: VipInvoice): Boolean {
     val status = invoice.status.trim().lowercase()

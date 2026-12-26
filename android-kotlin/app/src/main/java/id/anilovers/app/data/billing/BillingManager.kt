@@ -17,6 +17,7 @@ import com.android.billingclient.api.consumePurchase
 import id.anilovers.app.core.net.ApiClient
 import id.anilovers.app.core.net.ApiException
 import id.anilovers.app.core.store.TokenStore
+import id.anilovers.app.core.telemetry.Telemetry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -252,11 +253,20 @@ class BillingManager(
                         ConsumeParams.newBuilder().setPurchaseToken(purchase.purchaseToken).build(),
                     )
                 }
+                Telemetry.event(
+                    "purchase_completed",
+                    mapOf("method" to "google_play", "product" to productId, "days" to data.days),
+                )
                 BillingOutcome.Credited(data.days, data.vipUntil)
             } else {
                 BillingOutcome.Pending("Pembayaran diterima, VIP akan aktif otomatis dalam beberapa menit.")
             }
         } catch (e: ApiException) {
+            Telemetry.recordError(
+                e,
+                "payment/iap/verify",
+                mapOf("product" to productId, "status" to e.status),
+            )
             when (e.message) {
                 "IAP_TOKEN_USED" -> BillingOutcome.Failed("Pembelian ini sudah dipakai akun lain.")
                 "IAP_ACCOUNT_MISMATCH" -> BillingOutcome.Failed("Pembelian ini milik akun Google lain.")
@@ -266,6 +276,7 @@ class BillingManager(
                 else -> BillingOutcome.Pending("Pembayaranmu masih kami cek.")
             }
         } catch (e: Exception) {
+            Telemetry.recordError(e, "payment/iap/verify", mapOf("product" to productId))
             BillingOutcome.Pending("Tenang, pembelianmu sudah tersimpan. Kalau VIP belum aktif dalam beberapa menit, hubungi Customer Service.")
         }
     }
