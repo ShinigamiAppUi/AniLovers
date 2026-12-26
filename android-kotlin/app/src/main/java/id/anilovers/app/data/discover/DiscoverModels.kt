@@ -265,6 +265,13 @@ data class PublicChat(
     val roles: List<String> = emptyList(),
     @SerialName("series_id") val seriesId: Int? = null,
     val giveaway: GiveawayInfo? = null,
+    val media: String? = null,
+    @SerialName("media_nsfw") val mediaNsfw: Boolean = false,
+    @SerialName("voice_url") val voiceUrl: String? = null,
+    @SerialName("voice_ms") val voiceMs: Int = 0,
+    @SerialName("voice_wave") val voiceWave: String? = null,
+    @SerialName("video_note") val videoNote: String? = null,
+    @SerialName("video_note_thumb") val videoNoteThumb: String? = null,
     @SerialName("theme_preferences") val themePreferences: ChatThemePreferences? = null,
 )
 
@@ -279,6 +286,11 @@ data class SendPublicChatRequest(
     val chat: String = "",
     @SerialName("sticker_id") val stickerId: Int? = null,
     val channel: String = "1",
+    val media: String? = null,
+    @SerialName("voice_url") val voiceUrl: String? = null,
+    @SerialName("voice_ms") val voiceMs: Int = 0,
+    @SerialName("voice_wave") val voiceWave: String? = null,
+    @SerialName("video_note_id") val videoNoteId: Int? = null,
 )
 
 @Serializable

@@ -36,6 +36,12 @@ data class DmMessage(
     @SerialName("sticker_id") val stickerId: Int? = null,
     @SerialName("sticker_url") val stickerUrl: String? = null,
     val media: String? = null,
+    @SerialName("voice_url") val voiceUrl: String? = null,
+    @SerialName("voice_ms") val voiceMs: Int = 0,
+    @SerialName("voice_wave") val voiceWave: String? = null,
+    @SerialName("video_note_id") val videoNoteId: Int? = null,
+    @SerialName("video_note") val videoNote: String? = null,
+    @SerialName("video_note_thumb") val videoNoteThumb: String? = null,
     @SerialName("created_at") val createdAt: Long = 0,
     @SerialName("theme_preferences") val themePreferences: ChatThemePreferences? = null,
 )
@@ -51,6 +57,11 @@ data class SendMessageRequest(
     @SerialName("receiver_uid") val receiverUid: Int,
     val message: String = "",
     @SerialName("sticker_id") val stickerId: Int? = null,
+    val media: String? = null,
+    @SerialName("voice_url") val voiceUrl: String? = null,
+    @SerialName("voice_ms") val voiceMs: Int = 0,
+    @SerialName("voice_wave") val voiceWave: String? = null,
+    @SerialName("video_note_id") val videoNoteId: Int? = null,
 )
 
 @Serializable

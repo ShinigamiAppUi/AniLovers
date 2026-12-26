@@ -2,11 +2,14 @@ package id.anilovers.app.data.messages
 
 import id.anilovers.app.core.net.ApiClient
 import id.anilovers.app.core.store.TokenStore
+import id.anilovers.app.data.media.ChatMediaUploads
 
 class MessageRepository(
     private val api: ApiClient,
     private val store: TokenStore,
 ) {
+    private val chatMedia = ChatMediaUploads(api, store)
+
     /** box is "inbox" (Umum) or "requests" (Permintaan). */
     suspend fun threads(box: String): List<MessageThread> {
         val response = api.get(
@@ -26,13 +29,57 @@ class MessageRepository(
         return response.data
     }
 
-    suspend fun send(peerId: Int, text: String, stickerId: Int? = null) {
+    suspend fun send(
+        peerId: Int,
+        text: String,
+        stickerId: Int? = null,
+        media: String? = null,
+        voiceUrl: String? = null,
+        voiceMs: Int = 0,
+        voiceWave: String? = null,
+        videoNoteId: Int? = null,
+    ) {
         api.post(
             "messages",
-            SendMessageRequest(receiverUid = peerId, message = text, stickerId = stickerId),
+            SendMessageRequest(
+                receiverUid = peerId,
+                message = text,
+                stickerId = stickerId,
+                media = media,
+                voiceUrl = voiceUrl,
+                voiceMs = voiceMs,
+                voiceWave = voiceWave,
+                videoNoteId = videoNoteId,
+            ),
             SendMessageRequest.serializer(),
             store.currentToken(),
             SendMessageResponse.serializer(),
         )
+    }
+
+    /** Uploads and sends one photo in a DM. */
+    suspend fun sendImage(peerId: Int, bytes: ByteArray, filename: String, mime: String) {
+        val url = chatMedia.image(bytes, filename, mime, "dm")
+        send(peerId, "", media = url)
+    }
+
+    /** Uploads and sends one voice note in a DM. */
+    suspend fun sendVoice(peerId: Int, bytes: ByteArray, durationMs: Int, waveJson: String) {
+        val url = chatMedia.audio(bytes, "voice.m4a", "audio/mp4", "dm")
+        send(peerId, "", voiceUrl = url, voiceMs = durationMs, voiceWave = waveJson)
+    }
+
+    /** Uploads the thumbnail, then the video, and sends one video note in a DM. */
+    suspend fun sendVideoNote(
+        peerId: Int,
+        bytes: ByteArray,
+        thumbBytes: ByteArray,
+        durationMs: Int,
+        width: Int,
+        height: Int,
+    ) {
+        val thumbUrl = chatMedia.image(thumbBytes, "thumb.jpg", "image/jpeg", "video_note")
+        val id = chatMedia.videoNote(bytes, "note.mp4", thumbUrl, durationMs, width, height)
+        send(peerId, "", videoNoteId = id)
     }
 }

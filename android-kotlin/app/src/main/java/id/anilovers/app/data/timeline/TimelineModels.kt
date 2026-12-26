@@ -141,6 +141,9 @@ data class TimelineVideoCreateBody(
     val name: String = "video.mp4",
     val purpose: String = "timeline",
     @SerialName("duration_ms") val durationMs: Int = 0,
+    val thumb: String? = null,
+    val w: Int = 0,
+    val h: Int = 0,
 )
 
 @Serializable

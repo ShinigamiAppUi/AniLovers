@@ -124,6 +124,7 @@ func registerChat(s *Server) {
 			"voice_ms":        toInt(row["voice_ms"], 0),
 			"voice_wave":      voiceWave,
 			"video_note":      videoNote,
+			"video_note_thumb": nullable(row["video_note_thumb"]),
 			"tag":             nullable(row["tag"]),
 			"series_id":       nullable(row["series_id"]),
 			"episode_id":      nullable(row["episode_id"]),
@@ -246,6 +247,18 @@ func registerChat(s *Server) {
 			s.fail(w, http.StatusBadRequest, "message or media is required")
 			return
 		}
+		// A video note is a ready timeline video uploaded with purpose=note.
+		// Store its URL and thumbnail on the chat row so the reply needs no join.
+		var videoNoteURL, videoNoteThumb any
+		if videoNoteID != nil {
+			vn, found := s.queryOne("SELECT * FROM timeline_videos WHERE id=? AND deleted=0", toInt(videoNoteID, 0))
+			if !found || toInt(vn["user_id"], 0) != me || toStr(vn["status"]) != "ready" || toStr(vn["url"]) == "" {
+				s.fail(w, http.StatusBadRequest, "video note not found")
+				return
+			}
+			videoNoteURL = nullable(vn["url"])
+			videoNoteThumb = nullable(vn["thumb"])
+		}
 		argOrNil := func(v any) any {
 			if v == nil {
 				return nil
@@ -257,10 +270,11 @@ func registerChat(s *Server) {
 		episodeID := toInt(b["episode_id"], 0)
 		res, _ := s.exec(`INSERT INTO public_chats
 			(user_id,channel,body,sticker_id,media,media_nsfw,voice_url,voice_ms,voice_wave,video_note_id,
-			 parent_id,series_id,episode_id,tag,created_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			 video_note_url,video_note_thumb,parent_id,series_id,episode_id,tag,created_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			me, channelOf(b["channel"]), argOrNil(body), argOrNil(zeroNil(stickerID)), media, boolInt(truthy(b["media_nsfw"])),
 			voiceURL, toInt(b["voice_ms"], 0), nullable(b["voice_wave"]), videoNoteID,
+			videoNoteURL, videoNoteThumb,
 			argOrNil(zeroNil(parentID)), argOrNil(zeroNil(seriesID)), argOrNil(zeroNil(episodeID)),
 			nullable(b["tag"]), nowIso())
 		id, _ := res.LastInsertId()
@@ -357,6 +371,13 @@ func registerChat(s *Server) {
 		if truthy(row["view_once_url"]) {
 			viewOnce = Row{"opened": truthy(row["view_once_opened_at"]), "opened_at": msOf(row["view_once_opened_at"])}
 		}
+		// The video note URL lives in timeline_videos; the message keeps only its id.
+		var videoNote any
+		if !deleted && truthy(row["video_note_id"]) {
+			if vn, ok := s.queryOne("SELECT url FROM timeline_videos WHERE id=? AND deleted=0", toInt(row["video_note_id"], 0)); ok {
+				videoNote = nullable(vn["url"])
+			}
+		}
 		var replyOut any
 		if reply != nil {
 			replyOut = replyJSON(reply)
@@ -376,6 +397,7 @@ func registerChat(s *Server) {
 			"sticker_id": zeroNil(stickerID), "sticker_url": stickerURL,
 			"voice_ms": toInt(row["voice_ms"], 0), "voice_wave": voiceWave,
 			"video_note_id": nullable(row["video_note_id"]), "video_note_thumb": thumb,
+			"video_note": videoNote,
 			"view_once": viewOnce, "is_read": truthy(row["read_at"]),
 			"created_at":        msOf(row["created_at"]),
 			"sent_by_name":      nameOf(sender),
@@ -433,8 +455,17 @@ func registerChat(s *Server) {
 			lastMedia := any(nil)
 			if !deleted {
 				lastMsg = toStr(last["body"])
-				if lastMsg == "" && toInt(last["sticker_id"], 0) > 0 {
-					lastMsg = "Stiker"
+				if lastMsg == "" {
+					switch {
+					case toInt(last["sticker_id"], 0) > 0:
+						lastMsg = "Stiker"
+					case truthy(last["voice_url"]):
+						lastMsg = "Pesan suara"
+					case truthy(last["video_note_id"]):
+						lastMsg = "Video note"
+					case truthy(last["media"]):
+						lastMsg = "Foto"
+					}
 				}
 				lastMedia = nullable(last["media"])
 			}
@@ -532,6 +563,16 @@ func registerChat(s *Server) {
 			s.fail(w, http.StatusBadRequest, "message or media is required")
 			return
 		}
+		// Same video note rule as public chat: must be the sender's ready upload.
+		var videoNoteThumb any
+		if videoNoteID != nil {
+			vn, found := s.queryOne("SELECT * FROM timeline_videos WHERE id=? AND deleted=0", toInt(videoNoteID, 0))
+			if !found || toInt(vn["user_id"], 0) != me || toStr(vn["status"]) != "ready" || toStr(vn["url"]) == "" {
+				s.fail(w, http.StatusBadRequest, "video note not found")
+				return
+			}
+			videoNoteThumb = nullable(vn["thumb"])
+		}
 		argOrNil := func(v any) any {
 			if v == nil {
 				return nil
@@ -546,11 +587,11 @@ func registerChat(s *Server) {
 			}
 		}
 		res, _ := s.exec(`INSERT INTO dm_messages
-			(sender_id,receiver_id,body,sticker_id,media,voice_url,voice_ms,voice_wave,video_note_id,
+			(sender_id,receiver_id,body,sticker_id,media,voice_url,voice_ms,voice_wave,video_note_id,video_note_thumb,
 			 view_once_url,reply_to_id,created_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			me, receiver, argOrNil(body), argOrNil(zeroNil(stickerID)), media, voiceURL, toInt(b["voice_ms"], 0),
-			nullable(b["voice_wave"]), videoNoteID, viewOnceURL, argOrNil(zeroNil(replyToID)), nowIso())
+			nullable(b["voice_wave"]), videoNoteID, videoNoteThumb, viewOnceURL, argOrNil(zeroNil(replyToID)), nowIso())
 		id, _ := res.LastInsertId()
 		friends := areFriends(me, receiver)
 		if friends {

@@ -2,6 +2,7 @@ package id.anilovers.app.data.discover
 
 import id.anilovers.app.core.net.ApiClient
 import id.anilovers.app.core.store.TokenStore
+import id.anilovers.app.data.media.ChatMediaUploads
 import id.anilovers.app.data.series.SeriesItem
 import id.anilovers.app.data.series.SeriesListResponse
 
@@ -10,6 +11,7 @@ class DiscoverRepository(
     private val api: ApiClient,
     private val store: TokenStore,
 ) {
+    private val chatMedia = ChatMediaUploads(api, store)
     /** Most watched series of the week, with the viewer counts. */
     suspend fun trending(): List<SeriesItem> {
         val response = api.get("series/trending", store.currentToken(), SeriesListResponse.serializer())
@@ -147,14 +149,63 @@ class DiscoverRepository(
             PublicChatListResponse.serializer(),
         ).data.reversed()
 
-    suspend fun sendPublicChat(channel: Int, text: String, stickerId: Int? = null): PublicChat? {
+    suspend fun sendPublicChat(
+        channel: Int,
+        text: String,
+        stickerId: Int? = null,
+        media: String? = null,
+        voiceUrl: String? = null,
+        voiceMs: Int = 0,
+        voiceWave: String? = null,
+        videoNoteId: Int? = null,
+    ): PublicChat? {
         val response = api.post(
             "public-chats",
-            SendPublicChatRequest(chat = text, stickerId = stickerId, channel = channel.toString()),
+            SendPublicChatRequest(
+                chat = text,
+                stickerId = stickerId,
+                channel = channel.toString(),
+                media = media,
+                voiceUrl = voiceUrl,
+                voiceMs = voiceMs,
+                voiceWave = voiceWave,
+                videoNoteId = videoNoteId,
+            ),
             SendPublicChatRequest.serializer(),
             store.currentToken(),
             SendPublicChatResponse.serializer(),
         )
         return response.data
+    }
+
+    /** Uploads and sends one photo in the public chat. */
+    suspend fun sendPublicChatImage(channel: Int, bytes: ByteArray, filename: String, mime: String): PublicChat? {
+        val url = chatMedia.image(bytes, filename, mime, "chat")
+        return sendPublicChat(channel, "", media = url)
+    }
+
+    /** Uploads and sends one voice note in the public chat. */
+    suspend fun sendPublicChatVoice(
+        channel: Int,
+        bytes: ByteArray,
+        durationMs: Int,
+        waveJson: String,
+    ): PublicChat? {
+        val url = chatMedia.audio(bytes, "voice.m4a", "audio/mp4", "chat")
+        return sendPublicChat(channel, "", voiceUrl = url, voiceMs = durationMs, voiceWave = waveJson)
+    }
+
+    /** Uploads the thumbnail, then the video, and sends one video note in the public chat. */
+    suspend fun sendPublicChatVideoNote(
+        channel: Int,
+        bytes: ByteArray,
+        thumbBytes: ByteArray,
+        durationMs: Int,
+        width: Int,
+        height: Int,
+    ): PublicChat? {
+        val thumbUrl = chatMedia.image(thumbBytes, "thumb.jpg", "image/jpeg", "video_note")
+        val id = chatMedia.videoNote(bytes, "note.mp4", thumbUrl, durationMs, width, height)
+        return sendPublicChat(channel, "", videoNoteId = id)
     }
 }

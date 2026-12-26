@@ -2810,3 +2810,124 @@ Perubahan aplikasi Kotlin (`android-kotlin/`):
 Yang belum: login Google dan pembayaran Play belum bisa diuji tanpa client ID,
 produk di Play Console, dan perangkat dengan Play Store; UI (tombol Google,
 lembar metode, dialog status) belum dicoba di perangkat atau emulator.
+
+### Audit ulang 25 Desember 2026: seberapa mirip sekarang
+
+Audit ini hanya membaca kode dan menghitung isi repo. Tidak ada build, tidak ada
+APK baru, dan backend tidak dijalankan (`go` tidak ada di lingkungan ini). Jadi
+semua di bawah ini adalah hasil inspeksi statis, bukan hasil uji di perangkat.
+
+**Ukuran repo sekarang:**
+
+| Bagian | Jumlah |
+|---|---|
+| Route backend `backend-go/` | 332 pendaftaran `Handle(...)` (audit sebelumnya mencatat 296) |
+| Berkas tes backend | 24 berkas `*_test.go` |
+| Aplikasi Kotlin | 154 berkas `.kt`, 59 di antaranya layar, sekitar 50.000 baris |
+| Aplikasi asli (pseudo-assembly) | 353 berkas di `flutter-app/src`, 68 berkas halaman, 90 berkas service |
+
+**Yang sudah sangat mirip:**
+
+- Endpoint: 123 path aplikasi dari `api_config.dart` dibandingkan dengan route
+  backend. Tidak ada satu grup pun yang tidak punya padanan di `backend-go/`.
+  Grup yang dulu tercatat "belum ada" sekarang ada semua: `webapps` (3 route),
+  `utm`, `profile-music` (4), `profile-cover` (4), `theme-preferences` (4),
+  `avatar-frames` (5), `vip-gifts` (3).
+- Layar: hampir semua halaman asli punya layar Kotlin (beranda, rekomendasi,
+  jadwal, nobar, tonton, unduhan offline, timeline, story, pencarian, notifikasi,
+  teman, pesan, obrolan publik, koin, giveaway, level, rekap, top donatur,
+  leaderboard kontributor, family, pasangan, CS, voice, panggilan, web app).
+- Protokol: aplikasi Kotlin memakai JSON biasa tanpa `X-Enc-Ver`, jadi backend
+  tidak butuh sesi terenkripsi. Ini beda dari aplikasi asli, tetapi disengaja.
+- Fitur server yang sudah nyata, bukan stub: LiveKit untuk voice dan panggilan,
+  FCM HTTP v1, Tripay QRIS + webhook, login Google, Google Play Billing,
+  Play Install Referrer, unggah video Timeline bertahap.
+
+**Yang masih berbeda dari aplikasi asli:**
+
+| Temuan | Bukti di repo |
+|---|---|
+| Chat dan DM belum bisa kirim gambar, pesan suara, atau video note | tidak ada `voice_url`/`voiceUrl` di `data/messages` dan `PesanScreen.kt`; unggahan media hanya dipakai timeline dan story; `PublicChatScreen.kt` hanya teks dan stiker |
+| Tidak ada iklan dan tidak ada tiket tonton | tidak ada dependensi AdMob; `ads/events` tidak dipanggil; `TontonScreen.kt` tidak punya gerbang tiket/iklan. Aslinya punya `adManager.dart`, `ad_events.dart`, `watch_ticket_counter.dart`, `ticket_math.dart`, `WatchService.iklanEpisode` |
+| Tidak ada pelindung tangkapan layar saat memutar video | tidak ada `FLAG_SECURE` di kode; aslinya `screen_secure.dart` |
+| Tidak ada mini player musik lintas layar dan cache feed | tidak ada `mini_player_overlay` setara; hanya `ProfileMusicBar.kt` per layar; `feed_cache`, `watch_prefetch`, `anime_index_store` tidak ada padanan |
+| Tidak ada laporan crash dan analitik | tanpa Crashlytics, Analytics, atau `crash_reporter`; `tiktok_events` dan `ad_events` juga tidak ada |
+| Tidak ada Cast/Chromecast | `cast_service.dart` tidak punya padanan Kotlin |
+| Dokumentasi tertinggal | bagian 5 di atas masih bilang panggilan, giveaway, moderasi, edit profil, avatar frame "belum ada"; `android-kotlin/README.md` masih menaruh Leaderboard sebagai "urutan kerja berikutnya" padahal sudah ada; jumlah route di dokumen 296, kenyataan 332 |
+| Data katalog tipis | pengambilan Animein diblokir Cloudflare, jadi hanya data seed/sample |
+| Rilis butuh HTTPS | `network_security_config.xml` rilis menolak cleartext, sedangkan backend menyajikan HTTP polos. Perlu reverse proxy TLS dan callback Tripay publik |
+
+**Urutan prioritas (tertinggi ke terendah):**
+
+1. **Buktikan aplikasi jalan.** Build APK debug, jalankan backend, lalu coba di
+   emulator atau HP. Sampai ini dilakukan, tidak ada satu pun klaim "sama seperti
+   aslinya" yang terbukti, termasuk layar yang sudah ditulis.
+2. **Media di chat dan DM: gambar, pesan suara, video note.** Ini fitur inti
+   obrolan yang paling sering dipakai di aplikasi asli. Backend sudah menerima
+   `voice_url`, `media`, dan `video_note_id`, jadi sisi aplikasi yang kurang.
+3. **Iklan dan tiket tonton untuk pengguna gratis.** Ini yang membedakan alur
+   pengguna biasa dari VIP di aplikasi asli, dan sumber pendapatan utama.
+4. **Kunci tangkapan layar di pemutar video.** Kecil, tetapi menyangkut hak
+   siar dan mudah ditambahkan.
+5. **Laporan crash dan analitik.** Tanpa ini, bug di perangkat tidak terlihat.
+6. **Mini player musik lintas layar dan cache feed.** Menyangkut kenyamanan dan
+   kecepatan, bukan fitur baru.
+7. **Cast/Chromecast.** Paling jarang dipakai, boleh paling akhir.
+8. **Rapikan dokumentasi dan isi data katalog.** Supaya audit berikutnya tidak
+   salah baca dan aplikasi tidak terlihat kosong.
+
+### Pembaruan 25 Desember 2026: foto, pesan suara, dan video note di chat
+
+Sumber kontrak: `flutter-app/src/services/message_service.dart`,
+`chat_service.dart`, `video_note_service.dart`,
+`widgets/chat/image_send_preview.dart`, `voice_recording_strip.dart`,
+`video_note_record_overlay.dart`, dan `pages/home/screen_support/5/dm_page.dart`.
+
+Kontrak aplikasi asli yang dipakai:
+
+- Foto: `POST upload/image?purpose=dm` (DM) atau `?purpose=chat` (obrolan
+  publik), multipart bagian `image`, lalu isi `media` di `POST messages` atau
+  `POST public-chats`.
+- Pesan suara: `POST upload/audio?purpose=dm|chat`, multipart bagian `audio`,
+  lalu `voice_url`, `voice_ms`, `voice_wave`. Rekaman AAC `.m4a`, maksimal
+  2 menit.
+- Video note: rekaman pendek (asli: maks 60 detik), diunggah lewat
+  `POST timeline/videos` dengan `purpose=note` dan potongan lewat
+  `POST timeline/videos/{id}/chunk?offset=`, lalu id-nya dikirim sebagai
+  `video_note_id`.
+
+Perubahan backend `backend-go/routes_chat.go` (tanpa route baru):
+
+| Perubahan | Keterangan |
+|---|---|
+| `POST /public-chats` | `video_note_id` sekarang dicari di `timeline_videos`; URL dan thumbnail disalin ke baris chat. Id milik pengguna lain, belum `ready`, atau tidak ada dibalas `400 video note not found`. |
+| `POST /messages` | Aturan yang sama; thumbnail disimpan di `dm_messages.video_note_thumb`. |
+| `dmJSON` | Balasan DM sekarang membawa `video_note` (URL) selain `video_note_id` dan `video_note_thumb`. |
+| `chatJSON` | Menambah `video_note_thumb`. |
+| `GET /messages` | Pesan terakhir tanpa teks tidak lagi kosong: `Stiker`, `Pesan suara`, `Video note`, atau `Foto`. |
+
+Tes baru `chat_media_test.go` (`TestChatMediaAndVideoNote`) menguji foto, pesan
+suara, dan video note di obrolan publik dan DM, penolakan id asing, dan teks
+pengganti di daftar percakapan. `go vet ./...` dan `go test ./...` lolos
+(22 detik) pada 25 Desember 2026.
+
+Perubahan aplikasi Kotlin:
+
+- `data/media/ChatMediaUploads.kt` (baru): unggah gambar, audio, dan video note
+  bertahap (1 MB per potongan) yang dipakai DM dan obrolan publik.
+- `data/media/ChatMediaFiles.kt` (baru): memperkecil foto jadi JPEG (sisi
+  maksimal 1600 px) dan mengambil satu bingkai video sebagai thumbnail.
+- `ui/components/ChatMedia.kt` (baru): pemutar pesan suara (MediaPlayer),
+  perekam pesan suara (MediaRecorder, AAC, maks 2 menit, gelombang 0-100),
+  gelembung foto dengan tampilan layar penuh, dan gelembung video note bulat
+  dengan pemutar `VideoView`.
+- `ui/components/VideoNoteRecorder.kt` (baru): dialog rekam video note dengan
+  CameraX (kamera depan, maks 60 detik, minimal 0,8 detik).
+- Tombol lampiran (Foto, Pesan suara, Video note) ditambahkan di composer DM
+  (`PesanScreen.kt`) dan obrolan publik (`PublicChatScreen.kt`), termasuk izin
+  mikrofon dan kamera.
+- Dependensi baru: CameraX 1.4.2 dan `lifecycle-runtime-compose`.
+
+Yang belum: `image_send_preview` asli punya pilihan "Sekali lihat" (view once)
+dan label GIF; aplikasi Kotlin belum punya keduanya. UI belum dicoba di
+perangkat atau emulator.

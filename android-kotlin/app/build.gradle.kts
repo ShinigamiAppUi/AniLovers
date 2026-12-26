@@ -76,6 +76,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.navigation:navigation-compose:2.10.2")
 
     implementation("androidx.datastore:datastore-preferences:1.3.0")
@@ -91,6 +92,13 @@ dependencies {
 
     // Player for the watch screen (stream links from the backend): MPV (libmpv), not Media3.
     implementation("io.github.abdallahmehiz:mpv-android-lib:0.2.2")
+
+    // Camera preview and recording for chat video notes.
+    implementation("androidx.camera:camera-core:1.4.2")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-video:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
 
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging-ktx")

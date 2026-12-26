@@ -1,5 +1,12 @@
 package id.anilovers.app.ui.screens
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,20 +30,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,6 +71,7 @@ import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.customize.ActiveChatTheme
+import id.anilovers.app.data.media.ChatMediaFiles
 import id.anilovers.app.data.messages.DmMessage
 import id.anilovers.app.data.messages.MessageThread
 import id.anilovers.app.ui.components.Avatar
@@ -68,11 +81,20 @@ import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
+import id.anilovers.app.ui.components.ChatImageBubble
 import id.anilovers.app.ui.components.StickerPickerDialog
+import id.anilovers.app.ui.components.VideoNoteBubble
+import id.anilovers.app.ui.components.VideoNoteClip
+import id.anilovers.app.ui.components.VideoNoteRecorderDialog
+import id.anilovers.app.ui.components.VoiceClip
+import id.anilovers.app.ui.components.VoiceNoteBubble
+import id.anilovers.app.ui.components.VoiceNoteRecorder
 import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.components.formatRelative
 import id.anilovers.app.ui.theme.TextMuted
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -360,6 +382,63 @@ class ChatViewModel(private val graph: AppGraph, private val peerId: Int) : View
         }
     }
 
+    fun sendImage(context: Context, uri: Uri) {
+        if (state.sending) return
+        state = state.copy(sending = true, error = null)
+        viewModelScope.launch {
+            try {
+                val payload = ChatMediaFiles.image(context, uri)
+                graph.messageRepository.sendImage(peerId, payload.bytes, payload.filename, payload.mime)
+                state = state.copy(sending = false)
+                load()
+            } catch (e: Exception) {
+                state = state.copy(sending = false, error = e.message ?: "Gagal mengunggah gambar.")
+            }
+        }
+    }
+
+    fun sendVoice(clip: VoiceClip) {
+        if (state.sending) return
+        state = state.copy(sending = true, error = null)
+        viewModelScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) { clip.file.readBytes() }
+                graph.messageRepository.sendVoice(peerId, bytes, clip.durationMs, clip.waveJson)
+                withContext(Dispatchers.IO) { clip.file.delete() }
+                state = state.copy(sending = false)
+                load()
+            } catch (e: Exception) {
+                withContext(Dispatchers.IO) { clip.file.delete() }
+                state = state.copy(sending = false, error = e.message ?: "Pesan suara gagal terkirim. Coba lagi.")
+            }
+        }
+    }
+
+    fun sendVideoNote(context: Context, clip: VideoNoteClip) {
+        if (state.sending) return
+        state = state.copy(sending = true, error = null)
+        viewModelScope.launch {
+            try {
+                val thumb = ChatMediaFiles.videoThumb(clip.file)
+                val bytes = withContext(Dispatchers.IO) { clip.file.readBytes() }
+                graph.messageRepository.sendVideoNote(
+                    peerId = peerId,
+                    bytes = bytes,
+                    thumbBytes = thumb.bytes,
+                    durationMs = clip.durationMs,
+                    width = thumb.width,
+                    height = thumb.height,
+                )
+                withContext(Dispatchers.IO) { clip.file.delete() }
+                state = state.copy(sending = false)
+                load()
+            } catch (e: Exception) {
+                withContext(Dispatchers.IO) { clip.file.delete() }
+                state = state.copy(sending = false, error = e.message ?: "Video note gagal terkirim. Coba lagi.")
+            }
+        }
+    }
+
     companion object {
         fun factory(graph: AppGraph, peerId: Int) = viewModelFactory {
             initializer { ChatViewModel(graph, peerId) }
@@ -378,6 +457,26 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
     val listState = rememberLazyListState()
     var draft by rememberSaveable { mutableStateOf("") }
     var showStickers by remember { mutableStateOf(false) }
+    var showAttach by remember { mutableStateOf(false) }
+    var showVideoNote by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val recorder = remember { VoiceNoteRecorder(context) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.sendImage(context, uri) else notice = null
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            if (!recorder.start(scope)) notice = "Mikrofon tidak bisa dipakai. Coba lagi."
+        } else {
+            notice = "Izin mikrofon ditolak. Pesan suara butuh izin itu."
+        }
+    }
+    val videoPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val ok = result[Manifest.permission.CAMERA] == true && result[Manifest.permission.RECORD_AUDIO] == true
+        if (ok) showVideoNote = true else notice = "Izin kamera dan mikrofon dibutuhkan untuk video note."
+    }
     val myId = state.myUid
     val peerMessage = state.messages.firstOrNull { it.senderUid != 0 && it.senderUid != myId }
 
@@ -465,6 +564,10 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                             if (themed) {
                                 ChatParticleOverlay(themeKey, Modifier.matchParentSize(), paused = listState.isScrollInProgress)
                             }
+                            val photo = absoluteUrl(message.media)
+                            val voice = absoluteUrl(message.voiceUrl)
+                            val noteThumb = absoluteUrl(message.videoNoteThumb)
+                            val noteVideo = absoluteUrl(message.videoNote)
                             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
                                 if (sticker != null) {
                                     AsyncImage(
@@ -474,13 +577,27 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                                         modifier = Modifier.size(120.dp),
                                     )
                                 }
+                                if (photo != null) {
+                                    ChatImageBubble(photo)
+                                }
+                                if (noteVideo != null || noteThumb != null) {
+                                    VideoNoteBubble(thumbUrl = noteThumb, videoUrl = noteVideo)
+                                }
+                                if (voice != null) {
+                                    VoiceNoteBubble(
+                                        url = voice,
+                                        durationMs = message.voiceMs,
+                                        waveJson = message.voiceWave,
+                                        tint = if (themed) textColor else Color.White,
+                                    )
+                                }
                                 if (message.message.isNotBlank()) {
                                     Text(
                                         text = message.message,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = textColor,
                                     )
-                                } else if (sticker == null) {
+                                } else if (sticker == null && photo == null && voice == null && noteVideo == null && noteThumb == null) {
                                     Text(
                                         text = "Media",
                                         style = MaterialTheme.typography.bodyMedium,
@@ -504,6 +621,41 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
             }
         }
 
+        if (notice != null) {
+            Text(
+                text = notice!!,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        if (recorder.recording) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFE5484D)),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Merekam, maks 2 menit · ${recorder.elapsedMs / 1000} detik",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { recorder.cancel() }) { Text("Batal") }
+                TextButton(onClick = {
+                    val clip = recorder.stop()
+                    if (clip != null) viewModel.sendVoice(clip) else notice = "Rekaman terlalu singkat."
+                }) { Text("Kirim") }
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -511,8 +663,14 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
+                onClick = { showAttach = true },
+                enabled = !state.sending && !recorder.recording,
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "Lampirkan", tint = Color.White.copy(alpha = 0.8f))
+            }
+            IconButton(
                 onClick = { showStickers = true },
-                enabled = !state.sending,
+                enabled = !state.sending && !recorder.recording,
             ) {
                 Icon(Icons.Filled.EmojiEmotions, contentDescription = "Pilih stiker", tint = Color(0xFFFFC7E8))
             }
@@ -539,6 +697,52 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
             onPick = { sticker ->
                 showStickers = false
                 viewModel.sendSticker(sticker.id)
+            },
+        )
+    }
+
+    if (showAttach) {
+        AlertDialog(
+            onDismissRequest = { showAttach = false },
+            title = { Text("Kirim lampiran") },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        showAttach = false
+                        imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) { Text("Foto") }
+                    TextButton(onClick = {
+                        showAttach = false
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            if (!recorder.start(scope)) notice = "Mikrofon tidak bisa dipakai. Coba lagi."
+                        } else {
+                            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }) { Text("Pesan suara") }
+                    TextButton(onClick = {
+                        showAttach = false
+                        val camera = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                        val mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (camera && mic) {
+                            showVideoNote = true
+                        } else {
+                            videoPermission.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+                        }
+                    }) { Text("Video note") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAttach = false }) { Text("Tutup") }
+            },
+        )
+    }
+
+    if (showVideoNote) {
+        VideoNoteRecorderDialog(
+            onDismiss = { showVideoNote = false },
+            onRecorded = { clip ->
+                showVideoNote = false
+                viewModel.sendVideoNote(context, clip)
             },
         )
     }
