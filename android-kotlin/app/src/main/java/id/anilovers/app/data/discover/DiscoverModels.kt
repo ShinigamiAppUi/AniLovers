@@ -276,6 +276,9 @@ data class PublicChat(
     val level: Int = 0,
     val rank: String? = null,
     val roles: List<String> = emptyList(),
+    @SerialName("reply_to_id") val replyToId: Int? = null,
+    @SerialName("reply_to_name") val replyToName: String? = null,
+    @SerialName("reply_to_text") val replyToText: String? = null,
     @SerialName("series_id") val seriesId: Int? = null,
     val giveaway: GiveawayInfo? = null,
     val media: String? = null,
@@ -304,6 +307,7 @@ data class SendPublicChatRequest(
     @SerialName("voice_ms") val voiceMs: Int = 0,
     @SerialName("voice_wave") val voiceWave: String? = null,
     @SerialName("video_note_id") val videoNoteId: Int? = null,
+    @SerialName("parent_id") val parentId: Int? = null,
 )
 
 @Serializable

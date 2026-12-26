@@ -3367,3 +3367,13 @@ suara, dan video note. UI belum dicoba di perangkat.
 - `CoupleViewModel` menyimpan `replyTo` di luar `CoupleUiState` (state dibuat ulang oleh `load()`/`loadNow()`), dengan `setReply` dan `clearReply`; balasan dikosongkan setelah kirim berhasil.
 - `CoupleScreen.kt`: `CoupleChatRow` menerima `parent` dan menampilkan `ReplyQuoteCard` di atas teks; baris pesan dibungkus `SwipeToReply` (tidak aktif saat mode baca saja); bilah `CoupleReplyBar` ("Membalas pesan" + cuplikan + tombol batal) tampil di atas kolom ketik.
 - Kompilasi `assembleDebug` berhasil. Geser-balas dan kutipan belum dicoba di perangkat.
+
+## Pembaruan 26 Desember 2026: Balas chat publik dengan kutipan
+
+- Aplikasi asli: `flutter-app/src/services/chat_service.dart` mengirim `parent_id` saat `addPublicChatV2`, dan `pages/home/global_chat_page.dart` membaca `reply_to_name` serta `reply_to_text` untuk kutipan.
+- Backend asli (`backend-anime/src/routes/chat.js`) dan backend Go (`routes_chat.go`) sama: `POST /public-chats` menerima `parent_id`; `GET /public-chats` mengirim `reply_to_id` (dari `parent_id`), `reply_to_name`, dan `reply_to_text`.
+- Android sebelumnya: `PublicChat` dan `SendPublicChatRequest` tidak punya kolom balasan, jadi kutipan dari server dibuang.
+- Android sekarang: `PublicChat.replyToId`/`replyToName`/`replyToText`, `SendPublicChatRequest.parentId`, dan parameter `parentId` di `DiscoverRepository.sendPublicChat` beserta pembungkus foto, pesan suara, dan video note.
+- `PublicChatViewModel` menyimpan `replyTo` di luar `PublicChatUiState` dengan `setReply` dan `clearReply`; balasan dikosongkan setelah kirim berhasil.
+- `PublicChatScreen.kt`: gelembung bisa digeser ke kanan (`SwipeToReply`), `ReplyQuoteCard` tampil di atas isi gelembung memakai nama dan teks dari server (jadi tetap benar walau pesan induk sudah keluar dari 50 pesan terakhir), dan bilah `PublicChatReplyBar` ("Membalas …" + cuplikan + tombol batal) tampil di atas kolom ketik.
+- Kompilasi `assembleDebug` berhasil. Geser-balas dan kutipan belum dicoba di perangkat.

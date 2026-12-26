@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.AlertDialog
@@ -79,6 +80,8 @@ import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.GiveawayCard
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.ChatImageBubble
+import id.anilovers.app.ui.components.ReplyQuoteCard
+import id.anilovers.app.ui.components.SwipeToReply
 import id.anilovers.app.ui.components.StickerPickerDialog
 import id.anilovers.app.ui.components.VideoNoteBubble
 import id.anilovers.app.ui.components.VideoNoteClip
@@ -112,6 +115,20 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
     var state by mutableStateOf(PublicChatUiState())
         private set
 
+    /** Message being replied to; kept outside [state] because load() rebuilds it. */
+    var replyTo by mutableStateOf<PublicChat?>(null)
+        private set
+
+    private val replyId: Int? get() = replyTo?.id?.takeIf { it > 0 }
+
+    fun setReply(message: PublicChat) {
+        replyTo = message
+    }
+
+    fun clearReply() {
+        replyTo = null
+    }
+
     init {
         load(1)
     }
@@ -136,7 +153,8 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
         state = state.copy(sending = true, sendError = null)
         viewModelScope.launch {
             try {
-                val sent = graph.discoverRepository.sendPublicChat(channel, body)
+                val sent = graph.discoverRepository.sendPublicChat(channel, body, parentId = replyId)
+                if (sent != null) replyTo = null
                 state = state.copy(
                     sending = false,
                     messages = if (sent != null) state.messages + sent else state.messages,
@@ -154,7 +172,10 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
         state = state.copy(sending = true, sendError = null)
         viewModelScope.launch {
             try {
-                val sent = graph.discoverRepository.sendPublicChat(channel, "", stickerId = stickerId)
+                val sent = graph.discoverRepository.sendPublicChat(
+                    channel, "", stickerId = stickerId, parentId = replyId,
+                )
+                if (sent != null) replyTo = null
                 state = state.copy(
                     sending = false,
                     messages = if (sent != null) state.messages + sent else state.messages,
@@ -168,6 +189,7 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
 
     private fun append(sent: PublicChat?) {
         val channel = state.channel
+        if (sent != null) replyTo = null
         state = state.copy(
             sending = false,
             messages = if (sent != null) state.messages + sent else state.messages,
@@ -182,7 +204,9 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
         viewModelScope.launch {
             try {
                 val payload = ChatMediaFiles.image(context, uri)
-                val sent = graph.discoverRepository.sendPublicChatImage(channel, payload.bytes, payload.filename, payload.mime)
+                val sent = graph.discoverRepository.sendPublicChatImage(
+                    channel, payload.bytes, payload.filename, payload.mime, parentId = replyId,
+                )
                 append(sent)
             } catch (e: Exception) {
                 state = state.copy(sending = false, sendError = moderationWriteError(e, "Gagal mengirim foto."))
@@ -197,7 +221,9 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
         viewModelScope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) { clip.file.readBytes() }
-                val sent = graph.discoverRepository.sendPublicChatVoice(channel, bytes, clip.durationMs, clip.waveJson)
+                val sent = graph.discoverRepository.sendPublicChatVoice(
+                    channel, bytes, clip.durationMs, clip.waveJson, parentId = replyId,
+                )
                 withContext(Dispatchers.IO) { clip.file.delete() }
                 append(sent)
             } catch (e: Exception) {
@@ -222,6 +248,7 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
                     durationMs = clip.durationMs,
                     width = thumb.width,
                     height = thumb.height,
+                    parentId = replyId,
                 )
                 withContext(Dispatchers.IO) { clip.file.delete() }
                 append(sent)
@@ -364,12 +391,14 @@ fun PublicChatScreen(onBack: () -> Unit) {
                             val mine = state.myUid != 0 && message.uid == state.myUid
                             val themeKey = message.themePreferences?.chat?.takeIf { it.isNotBlank() }
                                 ?: if (mine) ActiveChatTheme.key else ""
-                            ChatBubble(
-                                message = message,
-                                mine = mine,
-                                themeKey = themeKey,
-                                paused = listState.isScrollInProgress,
-                            )
+                            SwipeToReply(onReply = { viewModel.setReply(message) }) {
+                                ChatBubble(
+                                    message = message,
+                                    mine = mine,
+                                    themeKey = themeKey,
+                                    paused = listState.isScrollInProgress,
+                                )
+                            }
                         }
                     }
                 }
@@ -424,6 +453,21 @@ fun PublicChatScreen(onBack: () -> Unit) {
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
+        }
+        viewModel.replyTo?.let { target ->
+            PublicChatReplyBar(
+                name = target.nama,
+                snippet = target.pesan.ifBlank {
+                    when {
+                        target.stickerUrl != null -> "Stiker"
+                        target.media != null -> "Foto"
+                        target.voiceUrl != null -> "Pesan suara"
+                        target.videoNote != null -> "Video note"
+                        else -> "Pesan"
+                    }
+                },
+                onCancel = { viewModel.clearReply() },
+            )
         }
         Row(
             modifier = Modifier
@@ -658,6 +702,14 @@ private fun ChatBubble(message: PublicChat, mine: Boolean, themeKey: String, pau
                 }
             }
             Spacer(Modifier.height(3.dp))
+            if ((message.replyToId ?: 0) > 0) {
+                ReplyQuoteCard(
+                    name = message.replyToName?.takeIf { it.isNotBlank() } ?: "Pengguna",
+                    snippet = message.replyToText?.takeIf { it.isNotBlank() } ?: "Pesan lama",
+                    tint = Color.White.copy(alpha = 0.85f),
+                )
+                Spacer(Modifier.height(4.dp))
+            }
             val sticker = absoluteUrl(message.stickerUrl)
             val photo = absoluteUrl(message.media)
             val voice = absoluteUrl(message.voiceUrl)
@@ -744,5 +796,52 @@ private fun ChatBubble(message: PublicChat, mine: Boolean, themeKey: String, pau
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PublicChatReplyBar(name: String, snippet: String, onCancel: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(30.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xFF8B7BFF)),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Membalas ${name.ifBlank { "pengguna" }}",
+                color = Color(0xFF9FB4FF),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = snippet,
+                color = TextMuted,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            Icons.Filled.Close,
+            contentDescription = "Batal balas",
+            tint = TextMuted,
+            modifier = Modifier
+                .size(20.dp)
+                .clickable { onCancel() },
+        )
     }
 }

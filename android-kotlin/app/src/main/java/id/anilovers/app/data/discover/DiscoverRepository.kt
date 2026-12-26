@@ -158,6 +158,7 @@ class DiscoverRepository(
         voiceMs: Int = 0,
         voiceWave: String? = null,
         videoNoteId: Int? = null,
+        parentId: Int? = null,
     ): PublicChat? {
         val response = api.post(
             "public-chats",
@@ -170,6 +171,7 @@ class DiscoverRepository(
                 voiceMs = voiceMs,
                 voiceWave = voiceWave,
                 videoNoteId = videoNoteId,
+                parentId = parentId,
             ),
             SendPublicChatRequest.serializer(),
             store.currentToken(),
@@ -179,9 +181,15 @@ class DiscoverRepository(
     }
 
     /** Uploads and sends one photo in the public chat. */
-    suspend fun sendPublicChatImage(channel: Int, bytes: ByteArray, filename: String, mime: String): PublicChat? {
+    suspend fun sendPublicChatImage(
+        channel: Int,
+        bytes: ByteArray,
+        filename: String,
+        mime: String,
+        parentId: Int? = null,
+    ): PublicChat? {
         val url = chatMedia.image(bytes, filename, mime, "chat")
-        return sendPublicChat(channel, "", media = url)
+        return sendPublicChat(channel, "", media = url, parentId = parentId)
     }
 
     /** Uploads and sends one voice note in the public chat. */
@@ -190,9 +198,12 @@ class DiscoverRepository(
         bytes: ByteArray,
         durationMs: Int,
         waveJson: String,
+        parentId: Int? = null,
     ): PublicChat? {
         val url = chatMedia.audio(bytes, "voice.m4a", "audio/mp4", "chat")
-        return sendPublicChat(channel, "", voiceUrl = url, voiceMs = durationMs, voiceWave = waveJson)
+        return sendPublicChat(
+            channel, "", voiceUrl = url, voiceMs = durationMs, voiceWave = waveJson, parentId = parentId,
+        )
     }
 
     /** Uploads the thumbnail, then the video, and sends one video note in the public chat. */
@@ -203,9 +214,10 @@ class DiscoverRepository(
         durationMs: Int,
         width: Int,
         height: Int,
+        parentId: Int? = null,
     ): PublicChat? {
         val thumbUrl = chatMedia.image(thumbBytes, "thumb.jpg", "image/jpeg", "video_note")
         val id = chatMedia.videoNote(bytes, "note.mp4", thumbUrl, durationMs, width, height)
-        return sendPublicChat(channel, "", videoNoteId = id)
+        return sendPublicChat(channel, "", videoNoteId = id, parentId = parentId)
     }
 }
