@@ -454,6 +454,7 @@ fun KoleksiScreen(
                     CategoryPinsSection(
                         category = openCategory,
                         state = pinsState,
+                        onRetry = viewModel::loadPins,
                         onBack = { openCategoryId = 0 },
                         onRename = { renameTarget = openCategory },
                         onDelete = { deleteTarget = openCategory },
@@ -684,6 +685,7 @@ private fun CategoryRow(
 private fun CategoryPinsSection(
     category: PinCategory,
     state: KoleksiUiState,
+    onRetry: () -> Unit,
     onBack: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -755,7 +757,7 @@ private fun CategoryPinsSection(
 
             state.error != null && state.pins.isEmpty() -> ErrorBox(
                 message = state.error,
-                onRetry = { onBack() },
+                onRetry = onRetry,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -786,7 +788,7 @@ private fun CategoryPinsSection(
                     PinRow(
                         pin = pin,
                         removing = state.removingId == pin.id,
-                        categoryLabel = null,
+                        categoryLabel = category.name,
                         onClick = { onOpenSeries(pin.seriesId) },
                         onRemove = { onRemove(pin) },
                         onMove = { onMove(pin) },
@@ -1128,8 +1130,7 @@ private fun PinRow(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = categoryLabel?.let { "Kategori: $it" }
-                    ?: if (pin.type == 0) "Tanpa kategori" else "Kategori",
+                text = categoryLabel?.let { "Kategori: $it" } ?: "Tanpa kategori",
                 color = TextMuted,
                 fontSize = 10.5.sp,
                 maxLines = 1,
