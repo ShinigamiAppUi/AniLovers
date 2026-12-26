@@ -77,9 +77,36 @@ func TestChatMediaAndVideoNote(t *testing.T) {
 		t.Fatalf("unknown video note must fail: %d %s", rr.Code, rr.Body.String())
 	}
 
+	// A view-once photo hides its URL until the receiver opens it, and only once.
+	rr = doReq(s, "POST", "/messages", `{"receiver_uid":2,"message":"","view_once_url":"https://cdn.test/once.jpg"}`, me)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("send view once: %d %s", rr.Code, rr.Body.String())
+	}
+	var once struct {
+		Data struct {
+			ID int `json:"id"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &once)
+	if once.Data.ID == 0 {
+		t.Fatalf("view once id missing: %s", rr.Body.String())
+	}
+	rr = doReq(s, "GET", "/messages/2?page=1&limit=10", "", me)
+	if strings.Contains(rr.Body.String(), "https://cdn.test/once.jpg") {
+		t.Fatalf("view once photo URL leaked: %s", rr.Body.String())
+	}
+	rr = doReq(s, "POST", fmt.Sprintf("/messages/%d/view-once", once.Data.ID), "", me)
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "https://cdn.test/once.jpg") {
+		t.Fatalf("open view once: %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doReq(s, "POST", fmt.Sprintf("/messages/%d/view-once", once.Data.ID), "", me)
+	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "VIEW_ONCE_OPENED") {
+		t.Fatalf("second open must fail: %d %s", rr.Code, rr.Body.String())
+	}
+
 	// The thread list shows a placeholder instead of an empty last message.
 	rr = doReq(s, "GET", "/messages?box=inbox", "", me)
-	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "Pesan suara") && !strings.Contains(rr.Body.String(), "Video note") {
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "Foto sekali lihat") {
 		t.Fatalf("thread list lacks media placeholder: %d %s", rr.Code, rr.Body.String())
 	}
 }

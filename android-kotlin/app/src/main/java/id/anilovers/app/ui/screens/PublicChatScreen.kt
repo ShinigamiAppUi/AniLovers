@@ -166,7 +166,7 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
         }
     }
 
-    private fun append(sent: PublicChat?, errorText: String) {
+    private fun append(sent: PublicChat?) {
         val channel = state.channel
         state = state.copy(
             sending = false,
@@ -183,7 +183,7 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
             try {
                 val payload = ChatMediaFiles.image(context, uri)
                 val sent = graph.discoverRepository.sendPublicChatImage(channel, payload.bytes, payload.filename, payload.mime)
-                append(sent, "Gagal mengirim foto.")
+                append(sent)
             } catch (e: Exception) {
                 state = state.copy(sending = false, sendError = moderationWriteError(e, "Gagal mengirim foto."))
             }
@@ -199,7 +199,7 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
                 val bytes = withContext(Dispatchers.IO) { clip.file.readBytes() }
                 val sent = graph.discoverRepository.sendPublicChatVoice(channel, bytes, clip.durationMs, clip.waveJson)
                 withContext(Dispatchers.IO) { clip.file.delete() }
-                append(sent, "Gagal mengirim pesan suara.")
+                append(sent)
             } catch (e: Exception) {
                 withContext(Dispatchers.IO) { clip.file.delete() }
                 state = state.copy(sending = false, sendError = moderationWriteError(e, "Gagal mengirim pesan suara."))
@@ -224,7 +224,7 @@ class PublicChatViewModel(private val graph: AppGraph) : ViewModel() {
                     height = thumb.height,
                 )
                 withContext(Dispatchers.IO) { clip.file.delete() }
-                append(sent, "Gagal mengirim video note.")
+                append(sent)
             } catch (e: Exception) {
                 withContext(Dispatchers.IO) { clip.file.delete() }
                 state = state.copy(sending = false, sendError = moderationWriteError(e, "Gagal mengirim video note."))

@@ -463,6 +463,8 @@ func registerChat(s *Server) {
 						lastMsg = "Pesan suara"
 					case truthy(last["video_note_id"]):
 						lastMsg = "Video note"
+					case truthy(last["view_once_url"]):
+						lastMsg = "Foto sekali lihat"
 					case truthy(last["media"]):
 						lastMsg = "Foto"
 					}

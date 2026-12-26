@@ -38,6 +38,7 @@ class MessageRepository(
         voiceMs: Int = 0,
         voiceWave: String? = null,
         videoNoteId: Int? = null,
+        viewOnceUrl: String? = null,
     ) {
         api.post(
             "messages",
@@ -50,6 +51,7 @@ class MessageRepository(
                 voiceMs = voiceMs,
                 voiceWave = voiceWave,
                 videoNoteId = videoNoteId,
+                viewOnceUrl = viewOnceUrl,
             ),
             SendMessageRequest.serializer(),
             store.currentToken(),
@@ -62,6 +64,19 @@ class MessageRepository(
         val url = chatMedia.image(bytes, filename, mime, "dm")
         send(peerId, "", media = url)
     }
+
+    /** Uploads a photo that the receiver can open only once. */
+    suspend fun sendViewOnceImage(peerId: Int, bytes: ByteArray, filename: String, mime: String) {
+        val url = chatMedia.image(bytes, filename, mime, "dm")
+        send(peerId, "", viewOnceUrl = url)
+    }
+
+    /** Reveals the URL of a view-once photo. Fails when it was already opened. */
+    suspend fun openViewOnce(messageId: Int): String? = api.postEmpty(
+        "messages/$messageId/view-once",
+        store.currentToken(),
+        ViewOnceResponse.serializer(),
+    ).data?.url?.takeIf { it.isNotBlank() }
 
     /** Uploads and sends one voice note in a DM. */
     suspend fun sendVoice(peerId: Int, bytes: ByteArray, durationMs: Int, waveJson: String) {

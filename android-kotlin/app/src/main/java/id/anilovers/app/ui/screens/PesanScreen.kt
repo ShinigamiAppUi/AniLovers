@@ -36,11 +36,13 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,6 +64,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -397,6 +400,39 @@ class ChatViewModel(private val graph: AppGraph, private val peerId: Int) : View
         }
     }
 
+    fun sendViewOnceImage(context: Context, uri: Uri) {
+        if (state.sending) return
+        state = state.copy(sending = true, error = null)
+        viewModelScope.launch {
+            try {
+                val payload = ChatMediaFiles.image(context, uri)
+                graph.messageRepository.sendViewOnceImage(peerId, payload.bytes, payload.filename, payload.mime)
+                state = state.copy(sending = false)
+                load()
+            } catch (e: Exception) {
+                state = state.copy(sending = false, error = e.message ?: "Gagal mengunggah gambar.")
+            }
+        }
+    }
+
+    /** Reveals one view-once photo; the backend marks it opened. */
+    fun openViewOnce(messageId: Int, onUrl: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val url = graph.messageRepository.openViewOnce(messageId)
+                if (url != null) {
+                    onUrl(url)
+                    load()
+                } else {
+                    state = state.copy(error = "Foto ini sudah dibuka.")
+                }
+            } catch (e: Exception) {
+                state = state.copy(error = e.message ?: "Foto ini sudah dibuka.")
+                load()
+            }
+        }
+    }
+
     fun sendVoice(clip: VoiceClip) {
         if (state.sending) return
         state = state.copy(sending = true, error = null)
@@ -460,11 +496,18 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
     var showAttach by remember { mutableStateOf(false) }
     var showVideoNote by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var pendingPhoto by remember { mutableStateOf<Uri?>(null) }
+    var pendingViewOnce by remember { mutableStateOf(false) }
+    var pickerViewOnce by remember { mutableStateOf(false) }
+    var openedPhoto by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val recorder = remember { VoiceNoteRecorder(context) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) viewModel.sendImage(context, uri) else notice = null
+        if (uri != null) {
+            pendingViewOnce = pickerViewOnce
+            pendingPhoto = uri
+        }
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -565,6 +608,7 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                                 ChatParticleOverlay(themeKey, Modifier.matchParentSize(), paused = listState.isScrollInProgress)
                             }
                             val photo = absoluteUrl(message.media)
+                            val viewOnce = message.viewOnce
                             val voice = absoluteUrl(message.voiceUrl)
                             val noteThumb = absoluteUrl(message.videoNoteThumb)
                             val noteVideo = absoluteUrl(message.videoNote)
@@ -579,6 +623,13 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                                 }
                                 if (photo != null) {
                                     ChatImageBubble(photo)
+                                }
+                                if (viewOnce != null) {
+                                    ViewOncePhotoBubble(
+                                        opened = viewOnce.opened,
+                                        tint = if (themed) textColor else Color.White,
+                                        onOpen = { viewModel.openViewOnce(message.id) { openedPhoto = it } },
+                                    )
                                 }
                                 if (noteVideo != null || noteThumb != null) {
                                     VideoNoteBubble(thumbUrl = noteThumb, videoUrl = noteVideo)
@@ -597,7 +648,7 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = textColor,
                                     )
-                                } else if (sticker == null && photo == null && voice == null && noteVideo == null && noteThumb == null) {
+                                } else if (sticker == null && photo == null && viewOnce == null && voice == null && noteVideo == null && noteThumb == null) {
                                     Text(
                                         text = "Media",
                                         style = MaterialTheme.typography.bodyMedium,
@@ -709,8 +760,14 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                 Column {
                     TextButton(onClick = {
                         showAttach = false
+                        pickerViewOnce = false
                         imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }) { Text("Foto") }
+                    TextButton(onClick = {
+                        showAttach = false
+                        pickerViewOnce = true
+                        imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) { Text("Foto sekali lihat") }
                     TextButton(onClick = {
                         showAttach = false
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -744,6 +801,103 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                 showVideoNote = false
                 viewModel.sendVideoNote(context, clip)
             },
+        )
+    }
+
+    val preview = pendingPhoto
+    if (preview != null) {
+        AlertDialog(
+            onDismissRequest = { pendingPhoto = null },
+            title = { Text(if (pendingViewOnce) "Kirim foto sekali lihat" else "Kirim foto") },
+            text = {
+                Column {
+                    AsyncImage(
+                        model = preview,
+                        contentDescription = "Pratinjau foto",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(240.dp)
+                            .clip(RoundedCornerShape(14.dp)),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Sekali lihat")
+                            Text(
+                                text = "Penerima hanya bisa membukanya satu kali.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = pendingViewOnce, onCheckedChange = { pendingViewOnce = it })
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingPhoto = null
+                    if (pendingViewOnce) viewModel.sendViewOnceImage(context, preview) else viewModel.sendImage(context, preview)
+                }) { Text("Kirim") }
+            },
+            dismissButton = { TextButton(onClick = { pendingPhoto = null }) { Text("Batal") } },
+        )
+    }
+
+    val shownPhoto = openedPhoto
+    if (shownPhoto != null) {
+        Dialog(onDismissRequest = { openedPhoto = null }) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black),
+            ) {
+                AsyncImage(
+                    model = shownPhoto,
+                    contentDescription = "Foto sekali lihat",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "Tutup",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .clickable { openedPhoto = null }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Placeholder bubble for a photo that can be opened once. */
+@Composable
+private fun ViewOncePhotoBubble(opened: Boolean, tint: Color, onOpen: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .clickable(enabled = !opened, onClick = onOpen)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Filled.Visibility,
+            contentDescription = "Foto sekali lihat",
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = if (opened) "Foto sekali lihat · sudah dibuka" else "Foto sekali lihat · ketuk untuk membuka",
+            color = tint,
+            style = MaterialTheme.typography.bodySmall,
         )
     }
 }

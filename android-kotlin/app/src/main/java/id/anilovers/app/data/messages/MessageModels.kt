@@ -42,8 +42,27 @@ data class DmMessage(
     @SerialName("video_note_id") val videoNoteId: Int? = null,
     @SerialName("video_note") val videoNote: String? = null,
     @SerialName("video_note_thumb") val videoNoteThumb: String? = null,
+    @SerialName("view_once") val viewOnce: DmViewOnce? = null,
     @SerialName("created_at") val createdAt: Long = 0,
     @SerialName("theme_preferences") val themePreferences: ChatThemePreferences? = null,
+)
+
+/** One photo that can be opened a single time, like the Flutter app. */
+@Serializable
+data class DmViewOnce(
+    val opened: Boolean = false,
+    @SerialName("opened_at") val openedAt: Long = 0,
+)
+
+@Serializable
+data class ViewOnceData(
+    val url: String = "",
+)
+
+@Serializable
+data class ViewOnceResponse(
+    val ok: Boolean = false,
+    val data: ViewOnceData? = null,
 )
 
 @Serializable
@@ -62,6 +81,7 @@ data class SendMessageRequest(
     @SerialName("voice_ms") val voiceMs: Int = 0,
     @SerialName("voice_wave") val voiceWave: String? = null,
     @SerialName("video_note_id") val videoNoteId: Int? = null,
+    @SerialName("view_once_url") val viewOnceUrl: String? = null,
 )
 
 @Serializable

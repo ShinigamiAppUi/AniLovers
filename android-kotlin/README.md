@@ -173,7 +173,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Lagu profil | `GET profile-music/{id}`, `PUT/DELETE profile-music`, `GET timeline/music/tracks`, `GET timeline/music/search?q=` (diputar dengan MediaPlayer, autoplay + loop; pemilik punya pil "Tambah lagu profil", menu bottom sheet Ganti/Hapus lagu, dan pemilih musik bottom sheet dengan pencarian "Judul lagu, anime, atau penyanyi", lalu geser untuk memilih potongan lagu (start_ms/dur_ms, durasi 15/30/60/120 detik); pil hanya memutar potongan itu) |
 | Komentar | `GET komentar`, `POST komentar`, `POST komentar/{id}/react` |
 | Pesan / teman | `GET messages`, `GET friends`, `GET search/users` (tambah teman) |
-| Media chat | Foto: `POST upload/image?purpose=dm\|chat` lalu `media` di `POST messages` / `POST public-chats`. Pesan suara: `POST upload/audio?purpose=dm\|chat` lalu `voice_url`, `voice_ms`, `voice_wave` (AAC, maks 2 menit). Video note: CameraX merekam maks 60 detik, thumbnail lewat `upload/image?purpose=video_note`, video lewat `POST timeline/videos` (`purpose=note`) + `POST timeline/videos/{id}/chunk?offset=`, lalu `video_note_id` |
+| Media chat | Foto: `POST upload/image?purpose=dm\|chat` lalu `media` di `POST messages` / `POST public-chats`. Foto sekali lihat di DM: `view_once_url`, lalu `POST messages/{id}/view-once` untuk membuka satu kali. Pesan suara: `POST upload/audio?purpose=dm\|chat` lalu `voice_url`, `voice_ms`, `voice_wave` (AAC, maks 2 menit). Video note: CameraX merekam maks 60 detik, thumbnail lewat `upload/image?purpose=video_note`, video lewat `POST timeline/videos` (`purpose=note`) + `POST timeline/videos/{id}/chunk?offset=`, lalu `video_note_id` |
 | Tema chat | `GET theme-preferences?type=chat`, `GET/PUT/DELETE users/theme-preferences`; gelembung memakai tema pengirim dari `theme_preferences.chat` di DM, obrolan publik, komentar episode/timeline, kartu timeline, dan obrolan voice. Partikel khusus per tema (Natal, Merdeka, Eid, roket, api, gunung, dll.), jeda saat daftar digulir, dan mode hemat gerak (sakelar di layar tema + skala animasi sistem) |
 | Voice / panggilan | `GET voice/rooms`, `GET calls`, `POST calls` |
 | VIP | `GET payment/products`, `POST payment/request`, `GET payment/invoice/{id}`, `POST payment/iap/verify` (Google Play Billing) |
@@ -193,8 +193,8 @@ perlu handshake enkripsi.
 
 ## Urutan kerja berikutnya
 
-1. Pilihan "Sekali lihat" (view once) pada foto DM.
-2. Iklan dan tiket tonton untuk pengguna gratis.
+1. Iklan dan tiket tonton untuk pengguna gratis.
+2. Laporan crash dan analitik.
 
 (Login Google, Google Play Billing, sambungan media LiveKit, gift LIVE di Voice
 Room, push FCM, UTM Play Install Referrer, dan pemutar lanskap sudah ada.)

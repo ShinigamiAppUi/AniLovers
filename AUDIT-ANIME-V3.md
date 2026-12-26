@@ -2931,3 +2931,27 @@ Perubahan aplikasi Kotlin:
 Yang belum: `image_send_preview` asli punya pilihan "Sekali lihat" (view once)
 dan label GIF; aplikasi Kotlin belum punya keduanya. UI belum dicoba di
 perangkat atau emulator.
+
+### Pembaruan 26 Desember 2026: foto sekali lihat di DM
+
+- `POST messages` sudah lama menerima `view_once_url`; sekarang aplikasi Kotlin
+  memakainya. Setelah memilih foto, muncul pratinjau dengan sakelar
+  "Sekali lihat" (sama seperti `image_send_preview.dart`), lalu pesan dikirim
+  dengan `view_once_url`.
+- Gelembung pesan menampilkan "Foto sekali lihat · ketuk untuk membuka".
+  Ketukan memanggil `POST messages/{id}/view-once`; backend menandai
+  `view_once_opened_at` dan membalas `data.url` sekali saja. Ketukan kedua
+  dibalas `409 VIEW_ONCE_OPENED` dan pesan berubah menjadi "sudah dibuka".
+- URL foto tidak pernah ikut di `GET messages/{uid}`; yang dikirim hanya
+  `view_once: {opened, opened_at}`.
+- `GET /messages` kini memakai teks "Foto sekali lihat" untuk pesan terakhir
+  seperti itu.
+- Tes `TestChatMediaAndVideoNote` menambah alur: URL tidak bocor sebelum
+  dibuka, terbuka sekali, lalu ditolak pada percobaan kedua.
+
+Perbaikan kecil di pembaruan ini: `PreviewView` pada dialog video note sekarang
+memakai `Modifier.fillMaxSize()` dan `ScaleType.FILL_CENTER`, jadi gambar kamera
+mengisi kotak pratinjau. Parameter `errorText` yang tidak terpakai di
+`PublicChatScreen.append` sudah dihapus.
+
+Yang belum: UI belum dicoba di perangkat atau emulator.
