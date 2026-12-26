@@ -93,6 +93,8 @@ import id.anilovers.app.ui.components.EmptyState
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.ChatImageBubble
+import id.anilovers.app.ui.components.ReplyQuoteCard
+import id.anilovers.app.ui.components.SwipeToReply
 import id.anilovers.app.ui.components.StickerPickerDialog
 import id.anilovers.app.ui.components.VideoNoteBubble
 import id.anilovers.app.ui.components.VideoNoteClip
@@ -650,7 +652,8 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                                 val quoted = message.replyTo
                                 if (quoted != null) {
                                     ReplyQuoteCard(
-                                        reply = quoted,
+                                        name = quoted.senderName,
+                                        snippet = replySnippet(quoted.message, quoted.media, quoted.videoNoteThumb, quoted.deleted),
                                         tint = if (stickerOnly) TextMuted else textColor,
                                     )
                                     Spacer(Modifier.height(5.dp))
@@ -996,86 +999,3 @@ private fun replySnippet(text: String?, media: String?, videoThumb: String?, del
     else -> "Media"
 }
 
-/** Quote of the replied message, shown at the top of the bubble. */
-@Composable
-private fun ReplyQuoteCard(reply: DmReply, tint: Color) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color.Black.copy(alpha = 0.22f))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .height(26.dp)
-                .clip(RoundedCornerShape(50))
-                .background(tint.copy(alpha = 0.85f)),
-        )
-        Spacer(Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = reply.senderName.ifBlank { "Pengguna" },
-                color = tint,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = replySnippet(reply.message, reply.media, reply.videoNoteThumb, reply.deleted),
-                color = tint.copy(alpha = 0.8f),
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-/**
- * Drag a bubble to the right to reply, like SwipeToReply in the Flutter app:
- * the bubble follows the finger, a reply arrow fades in behind it, and a drag
- * of about 52dp sets the quoted message.
- */
-@Composable
-private fun SwipeToReply(onReply: () -> Unit, content: @Composable () -> Unit) {
-    val maxDrag = with(LocalDensity.current) { 72.dp.toPx() }
-    val trigger = with(LocalDensity.current) { 52.dp.toPx() }
-    var offset by remember { mutableStateOf(0f) }
-    Box(modifier = Modifier.fillMaxWidth()) {
-        if (offset > 0f) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.Reply,
-                contentDescription = "Balas pesan",
-                tint = Color.White.copy(alpha = (offset / trigger).coerceIn(0f, 1f) * 0.6f),
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 10.dp)
-                    .size(20.dp),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer { translationX = offset }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            if (offset >= trigger) onReply()
-                            offset = 0f
-                        },
-                        onDragCancel = { offset = 0f },
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            offset = (offset + dragAmount).coerceIn(0f, maxDrag)
-                        },
-                    )
-                },
-        ) {
-            content()
-        }
-    }
-}

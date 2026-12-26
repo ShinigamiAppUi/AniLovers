@@ -209,8 +209,18 @@ data class VoiceMessage(
     @SerialName("avatar_frame") val avatarFrame: String? = null,
     val uid: Int = 0,
     @SerialName("theme_preferences") val themePreferences: ChatThemePreferences? = null,
+    /** Id of the parent message of a reply. The backend stores it as text or number. */
+    @SerialName("reply_to") val replyTo: JsonElement? = null,
 ) {
     val chatTheme: String get() = themePreferences?.chat.orEmpty()
+
+    val replyToId: Int?
+        get() = when (val r = replyTo) {
+            null -> null
+            is JsonPrimitive -> r.contentOrNull?.toIntOrNull()
+            is JsonObject -> r["id"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+            else -> null
+        }
 }
 
 @Serializable
@@ -225,7 +235,10 @@ data class VoiceChatResponse(
 )
 
 @Serializable
-data class SendVoiceChatRequest(val message: String = "")
+data class SendVoiceChatRequest(
+    val message: String = "",
+    @SerialName("reply_to") val replyTo: String? = null,
+)
 
 @Serializable
 data class VoiceChatSent(val message: VoiceMessage? = null)

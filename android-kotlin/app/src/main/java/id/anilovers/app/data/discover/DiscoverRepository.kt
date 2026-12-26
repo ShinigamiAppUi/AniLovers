@@ -118,10 +118,10 @@ class DiscoverRepository(
             VoiceChatResponse.serializer(),
         ).data.messages
 
-    suspend fun sendVoiceChat(roomId: Int, text: String): VoiceMessage? =
+    suspend fun sendVoiceChat(roomId: Int, text: String, replyToId: Int? = null): VoiceMessage? =
         api.post(
             "voice/channels/$roomId/chat",
-            SendVoiceChatRequest(message = text),
+            SendVoiceChatRequest(message = text, replyTo = replyToId?.takeIf { it > 0 }?.toString()),
             SendVoiceChatRequest.serializer(),
             store.currentToken(),
             SendVoiceChatResponse.serializer(),

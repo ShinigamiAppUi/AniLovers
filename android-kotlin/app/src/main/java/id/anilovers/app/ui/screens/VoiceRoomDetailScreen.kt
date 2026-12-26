@@ -90,7 +90,9 @@ import id.anilovers.app.data.voice.VoiceParticipant
 import id.anilovers.app.data.voice.VoiceParty
 import id.anilovers.app.ui.components.Avatar
 import id.anilovers.app.ui.components.ChatParticleOverlay
+import id.anilovers.app.ui.components.ReplyQuoteCard
 import id.anilovers.app.ui.components.RtcVideo
+import id.anilovers.app.ui.components.SwipeToReply
 import id.anilovers.app.ui.components.chatThemeStyle
 import id.anilovers.app.ui.theme.TextMuted
 import id.anilovers.app.ui.theme.TextPrimary
@@ -270,16 +272,31 @@ class VoiceRoomViewModel(private val graph: AppGraph, private val roomId: Int) :
         rtc?.updateCamera(next)
     }
 
+    /** Message quoted by the next chat line; null when not replying. */
+    var replyTo by mutableStateOf<VoiceMessage?>(null)
+
+    fun setReply(message: VoiceMessage) {
+        replyTo = message
+        state = state.copy(chatOpen = true)
+    }
+
+    fun clearReply() {
+        replyTo = null
+    }
+
     fun send(text: String) {
         val body = text.trim()
         if (body.isBlank() || state.sending) return
         state = state.copy(sending = true)
         viewModelScope.launch {
-            val sent = runCatching { graph.discoverRepository.sendVoiceChat(roomId, body) }.getOrNull()
+            val sent = runCatching {
+                graph.discoverRepository.sendVoiceChat(roomId, body, replyTo?.id)
+            }.getOrNull()
             state = state.copy(
                 sending = false,
                 messages = if (sent != null) state.messages + sent else state.messages,
             )
+            if (sent != null) replyTo = null
         }
     }
 
@@ -704,6 +721,7 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Uni
                         }
                         items(state.messages, key = { it.id }) { message ->
                             val mine = state.myUid != 0 && message.uid == state.myUid
+                            val parent = message.replyToId?.let { rid -> state.messages.firstOrNull { it.id == rid } }
                             val themeKey = message.themePreferences?.chat?.takeIf { it.isNotBlank() }
                                 ?: if (mine) ActiveChatTheme.key else ""
                             val style = chatThemeStyle(themeKey)
@@ -713,6 +731,7 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Uni
                                 bottomStart = style?.radius ?: 12.dp,
                                 bottomEnd = style?.radius ?: 12.dp,
                             )
+                            SwipeToReply(onReply = { viewModel.setReply(message) }) {
                             Row(verticalAlignment = Alignment.Top) {
                                 Avatar(
                                     name = message.name.orEmpty().ifBlank { "?" },
@@ -748,6 +767,14 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Uni
                                         paused = listState.isScrollInProgress,
                                     )
                                     Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                        if (parent != null) {
+                                            ReplyQuoteCard(
+                                                name = parent.name.orEmpty(),
+                                                snippet = parent.message.ifBlank { "Pesan" },
+                                                tint = if (style != null) style.textColor else Color(0xFF9B8CFF),
+                                            )
+                                            Spacer(Modifier.height(5.dp))
+                                        }
                                         Text(
                                             text = message.name.orEmpty().ifBlank { "Tamu" },
                                             color = if (style != null) style.textColor.copy(alpha = 0.85f) else Color(0xFF9B8CFF),
@@ -763,6 +790,50 @@ fun VoiceRoomDetailScreen(roomId: Int, onBack: () -> Unit, onOpenBans: () -> Uni
                                     }
                                 }
                             }
+                            }
+                        }
+                    }
+                    val replying = viewModel.replyTo
+                    if (replying != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .height(30.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xFF9B8CFF)),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Membalas ${replying.name.orEmpty().ifBlank { "pesan" }}",
+                                    color = Color(0xFFC9C0FF),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = replying.message.ifBlank { "Pesan" },
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Batal balas",
+                                tint = TextMuted,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clickable { viewModel.clearReply() },
+                            )
                         }
                     }
                     Row(

@@ -3343,3 +3343,11 @@ Yang ditambahkan:
 
 Catatan: balasan dikirim untuk teks, stiker, foto, foto sekali lihat, pesan
 suara, dan video note. UI belum dicoba di perangkat.
+
+## Pembaruan 26 Desember 2026: Balas pesan chat room suara
+
+- Aplikasi asli: `flutter-app/src/widgets/voice/voice_chat_panel.dart` memakai `_SwipeToReply`, bilah `_replyBar` dengan teks "Membalas ", dan `_replyLine` yang mencari pesan induk di daftar pesan lewat `resolveChatId(reply_to)`. Nilai `reply_to` adalah id pesan induk.
+- Backend Go sudah siap: `POST voice/channels/{id}/chat` menerima `reply_to` (atau `reply`) dan menyimpannya di kolom `voice_chat_messages.reply_to`; `chatJSON` mengirim `reply_to` dan `reply` di setiap pesan.
+- Android sekarang: `VoiceMessage.replyTo` (JsonElement) plus `replyToId`; `SendVoiceChatRequest.replyTo` dan `DiscoverRepository.sendVoiceChat(..., replyToId)`. `VoiceRoomDetailViewModel` menyimpan `replyTo` di luar `VoiceRoomUiState`, dengan `setReply` dan `clearReply`.
+- UI: `SwipeToReply` dan `ReplyQuoteCard` dipindah ke `ui/components/ChatReply.kt` dan dipakai bersama oleh DM serta chat room suara. Gelembung chat room suara bisa digeser ke kanan, kutipan tampil di dalam gelembung, dan bilah "Membalas ..." dengan tombol batal tampil di atas kolom ketik.
+- Kompilasi `assembleDebug` berhasil. Tampilan dan kirim balasan belum dicoba di perangkat.
