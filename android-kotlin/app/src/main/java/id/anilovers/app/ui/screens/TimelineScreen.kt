@@ -112,6 +112,7 @@ import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.PillChip
 import id.anilovers.app.ui.components.StickerPickerDialog
 import id.anilovers.app.ui.components.StoryRow
+import id.anilovers.app.ui.components.TimelineRulesSheet
 import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.components.chatThemeStyle
 import id.anilovers.app.ui.components.formatRelative
@@ -144,6 +145,9 @@ internal val timelineReportReasons = listOf(
     "Informasi palsu",
     "Lainnya",
 )
+
+/** What the user wanted to open when the Timeline rules sheet appeared. */
+private enum class TimelineGate { COMPOSER, STORY_COMPOSER, STORY_VIEW }
 
 data class TimelineUiState(
     val loading: Boolean = true,
@@ -398,6 +402,76 @@ fun TimelineScreen(
     var deletePostId by rememberSaveable { mutableStateOf(0) }
     var reportPostId by rememberSaveable { mutableStateOf(0) }
 
+    // Timeline rules gate, same as timeline_rules_sheet.dart: the account must accept
+    // the rules once before it can post or open a story.
+    val timelineRepo = app.graph.timelineRepository
+    val scope = rememberCoroutineScope()
+    var rulesAccepted by remember { mutableStateOf(true) }
+    var rulesSheet by remember { mutableStateOf(false) }
+    var rulesAccepting by remember { mutableStateOf(false) }
+    var rulesError by remember { mutableStateOf<String?>(null) }
+    var pendingGate by remember { mutableStateOf<TimelineGate?>(null) }
+    var pendingStoryUid by remember { mutableStateOf(0) }
+
+    fun runGate(gate: TimelineGate) {
+        when (gate) {
+            TimelineGate.COMPOSER -> showComposer = true
+            TimelineGate.STORY_COMPOSER -> showStoryComposer = true
+            TimelineGate.STORY_VIEW -> openStoryUid = pendingStoryUid
+        }
+    }
+
+    /** Opens the target now when the rules are accepted, or after the sheet is accepted. */
+    fun gate(gate: TimelineGate, storyUid: Int = 0) {
+        pendingStoryUid = storyUid
+        if (rulesAccepted) {
+            runGate(gate)
+            return
+        }
+        pendingGate = gate
+        rulesSheet = true
+    }
+
+    fun acceptRules() {
+        if (rulesAccepting) return
+        rulesAccepting = true
+        rulesError = null
+        scope.launch {
+            try {
+                timelineRepo.acceptRules()
+                rulesAccepted = true
+                rulesSheet = false
+                val next = pendingGate
+                pendingGate = null
+                if (next != null) runGate(next)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                rulesError = "Persetujuan gagal disimpan. Coba lagi."
+            }
+            rulesAccepting = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (initialSaved) return@LaunchedEffect
+        val config = runCatching { timelineRepo.config() }.getOrNull() ?: return@LaunchedEffect
+        rulesAccepted = config.rulesAccepted
+        if (!config.rulesAccepted) rulesSheet = true
+    }
+
+    if (rulesSheet) {
+        TimelineRulesSheet(
+            accepting = rulesAccepting,
+            error = rulesError,
+            onDismiss = {
+                rulesSheet = false
+                pendingGate = null
+            },
+            onAccept = { acceptRules() },
+        )
+    }
+
     if (openStoryUid > 0) {
         StoryViewerScreen(
             ownerUid = openStoryUid,
@@ -533,14 +607,14 @@ fun TimelineScreen(
                     myName = state.myName,
                     myAvatar = state.myAvatar,
                     users = storyBar.users,
-                    onCreate = { showStoryComposer = true },
-                    onOpen = { user -> openStoryUid = user.author.uid },
+                    onCreate = { gate(TimelineGate.STORY_COMPOSER) },
+                    onOpen = { user -> gate(TimelineGate.STORY_VIEW, user.author.uid) },
                 )
             }
             ComposerCard(
                 name = state.myName,
                 avatar = state.myAvatar,
-                onClick = { showComposer = true },
+                onClick = { gate(TimelineGate.COMPOSER) },
             )
 
             Row(

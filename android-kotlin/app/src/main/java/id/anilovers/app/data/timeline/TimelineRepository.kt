@@ -17,6 +17,20 @@ class TimelineRepository(
         return response.data.items
     }
 
+    /** GET timeline/config: limits, rules version and whether this account accepted the rules. */
+    suspend fun config(): TimelineConfig = api.get(
+        "timeline/config",
+        store.currentToken(),
+        TimelineConfigResponse.serializer(),
+    ).data
+
+    /** POST timeline/rules/accept, like TimelineService.timelineRulesAcceptV2 in the original. */
+    suspend fun acceptRules(): TimelineConfig = api.postEmpty(
+        "timeline/rules/accept",
+        store.currentToken(),
+        TimelineConfigResponse.serializer(),
+    ).data
+
     /** Posts the user saved with POST timeline/posts/{id}/save. */
     suspend fun saved(limit: Int = 20): List<TimelinePost> {
         val response = api.get(

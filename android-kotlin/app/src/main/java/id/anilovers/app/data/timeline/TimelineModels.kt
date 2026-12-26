@@ -180,6 +180,20 @@ data class TimelineReportBody(
     val details: String = "",
 )
 
+/** GET timeline/config and POST timeline/rules/accept. */
+@Serializable
+data class TimelineConfig(
+    val enabled: Boolean = true,
+    @SerialName("rules_version") val rulesVersion: Int = 1,
+    @SerialName("rules_accepted") val rulesAccepted: Boolean = false,
+)
+
+@Serializable
+data class TimelineConfigResponse(
+    val ok: Boolean = false,
+    val data: TimelineConfig = TimelineConfig(),
+)
+
 @Serializable
 data class TimelineDeleteResponse(
     val ok: Boolean = false,

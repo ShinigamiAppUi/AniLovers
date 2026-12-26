@@ -3203,7 +3203,7 @@ Belum ada: pencarian di dalam koleksi.
 | DM CS | Selesai 26 Desember 2026: `SupportInboxScreen`/`SupportInboxChatScreen` memakai `cs/inbox`, `cs/inbox/{id}/reply`, `PUT cs/inbox/{id}/status`, dan `cs/users/{id}/thread` |
 | Cast ke TV | Asli punya `cast_sheet.dart`; Kotlin tidak ada |
 | Overlay panggilan mini dan mini bar voice | Asli punya `call_minimized`, `call_overlay`, `voice_mini_bar`; Kotlin tidak ada |
-| Aturan Timeline | `timeline/rules/accept` tidak dipakai |
+| Aturan Timeline | Selesai 26 Desember 2026: lembar "Aturan Timeline" muncul sebelum posting dan sebelum membuka story, lalu `POST timeline/rules/accept` dipanggil (lihat pembaruan di bawah) |
 | Setelan panggilan, hemat data, autoplay, kualitas default | Selesai 26 Desember 2026: `SettingsScreen` punya bagian Panggilan, Pemutaran, Tentang, tautan "Akun yang diblokir", kualitas default, autoplay Timeline, dan kebijakan privasi |
 | Mulai otomatis, hubungi CS, rating Play Store | Selesai 26 Desember 2026: baris "Mulai otomatis" membuka dialog baterai `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (izinnya ada di manifest) dengan petunjuk per merek (`call_bg_hint_v1`, ditandai hanya bila ada layar yang terbuka), "Hubungi Customer Service" membuka rute `cs`, "Beri rating di Play Store" membuka `market://details?id=id.anilovers.app` dengan cadangan `play.google.com` |
 
@@ -3212,7 +3212,7 @@ Belum ada: pencarian di dalam koleksi.
 1. P0: bukti aplikasi jalan di perangkat (login Google, Tripay/QRIS, Play Billing,
    FCM, voice LiveKit, unduh lalu putar offline).
 2. P1: setelan lengkap (teman dekat + privasi story, DM CS, dan setelan lengkap selesai 26 Desember 2026).
-3. P2: aturan Timeline.
+3. ~~P2: aturan Timeline~~ (selesai 26 Desember 2026).
 4. P3: Cast ke TV, overlay panggilan mini, mini bar voice, iklan banner, cari di koleksi.
 
 ### Pembaruan 26 Desember 2026: setelan lengkap
@@ -3255,3 +3255,28 @@ Yang ditambahkan:
 Catatan: paket Kotlin adalah `id.anilovers.app`, jadi tautan rating memakai id itu,
 bukan `com.aniverseid.animelovers` milik aplikasi Flutter. UI belum dicoba di
 perangkat.
+
+### Pembaruan 26 Desember 2026: aturan Timeline
+
+Sumber kontrak: `widgets/timeline/timeline_rules_sheet.dart` (judul "Aturan
+Timeline", enam aturan, catatan foto/video sensitif, centang "Saya sudah membaca
+dan setuju Aturan Timeline", tombol "Setuju & Posting"), pemanggilnya di
+`pages/timeline/timeline_composer_page.dart`, `pages/story/story_composer_page.dart`,
+`widgets/story/story_bar.dart`, dan `widgets/timeline/post_card.dart`; endpoint
+`GET timeline/config` dan `POST timeline/rules/accept` di `backend-go/routes_home.go`
+(`users.rules_accepted`, `rules_version`).
+
+Yang ditambahkan:
+
+| Berkas | Isi |
+|---|---|
+| `data/timeline/TimelineModels.kt` | `TimelineConfig` (`rules_version`, `rules_accepted`) dan `TimelineConfigResponse`. |
+| `data/timeline/TimelineRepository.kt` | `config()` memanggil `GET timeline/config`; `acceptRules()` memanggil `POST timeline/rules/accept`. |
+| `ui/components/TimelineRulesSheet.kt` (baru) | Lembar bawah dengan enam aturan dan catatan yang sama seperti aslinya, kotak centang, dan tombol "Setuju & Posting" yang baru aktif setelah dicentang. |
+| `ui/screens/TimelineScreen.kt` | Saat Timeline dibuka, `timeline/config` dibaca; bila `rules_accepted` salah, lembar tampil. Tombol buat postingan, buat story, dan buka story menjalankan aksi setelah aturan diterima; persetujuan dikirim ke server lalu aksi tadi langsung dibuka. |
+
+Catatan: endpoint `POST timeline/rules/accept` di backend Go hanya menyimpan
+persetujuan; endpoint pembuatan postingan tidak menolak dengan
+`TIMELINE_RULES_REQUIRED`. Jadi gerbang ini ada di aplikasi, sama seperti aslinya.
+Menutup lembar tanpa menyetujui tidak menghalangi membaca feed, tetapi posting dan
+story tetap ditanya lagi. UI belum dicoba di perangkat.
