@@ -116,6 +116,7 @@ import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.PillChip
 import id.anilovers.app.ui.components.StickerPickerDialog
 import id.anilovers.app.ui.components.StoryRow
+import id.anilovers.app.ui.components.TimelineRulesGate
 import id.anilovers.app.ui.components.TimelineRulesSheet
 import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.components.chatThemeStyle
@@ -152,46 +153,6 @@ internal val timelineReportReasons = listOf(
 
 /** What the user wanted to open when the Timeline rules sheet appeared. */
 private enum class TimelineGate { COMPOSER, STORY_COMPOSER, STORY_VIEW }
-
-/**
- * Shown in place of the Timeline feed until the rules are accepted, so the feed
- * cannot be read first. The sheet itself is opened from here or on entry.
- */
-@Composable
-private fun TimelineRulesGate(loading: Boolean, onOpenRules: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = "Aturan Timeline",
-            color = TextPrimary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = "Setujui Aturan Timeline dulu untuk melihat feed, posting, dan cerita.",
-            color = TextMuted,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(18.dp))
-        if (loading) {
-            CircularProgressIndicator(color = BrandPurple, strokeWidth = 2.dp)
-        } else {
-            Button(
-                onClick = onOpenRules,
-                colors = ButtonDefaults.buttonColors(containerColor = BrandPurple),
-            ) {
-                Text("Baca aturan")
-            }
-        }
-    }
-}
 
 data class TimelineUiState(
     val loading: Boolean = true,

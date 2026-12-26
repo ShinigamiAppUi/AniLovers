@@ -1,9 +1,11 @@
 package id.anilovers.app.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -28,9 +31,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.anilovers.app.ui.theme.BrandPurple
+import id.anilovers.app.ui.theme.TextMuted
+import id.anilovers.app.ui.theme.TextPrimary
 
 /** The six rules, same text and order as timeline_rules_sheet.dart. */
 internal val timelineRules = listOf(
@@ -41,6 +47,46 @@ internal val timelineRules = listOf(
     "Beri peringatan dulu sebelum membahas spoiler. Hargai yang belum menonton.",
     "Unggah hanya foto dan video yang boleh kamu bagikan.",
 )
+
+/**
+ * Shown in place of the Timeline feed until the rules are accepted, so the feed
+ * cannot be read first. The sheet itself is opened from here or on entry.
+ */
+@Composable
+fun TimelineRulesGate(loading: Boolean, onOpenRules: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = "Aturan Timeline",
+            color = TextPrimary,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "Setujui Aturan Timeline dulu untuk melihat feed, posting, dan cerita.",
+            color = TextMuted,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(18.dp))
+        if (loading) {
+            CircularProgressIndicator(color = BrandPurple, strokeWidth = 2.dp)
+        } else {
+            Button(
+                onClick = onOpenRules,
+                colors = ButtonDefaults.buttonColors(containerColor = BrandPurple),
+            ) {
+                Text("Baca aturan")
+            }
+        }
+    }
+}
 
 /**
  * Rules sheet of the original app: six rules, one note and a checkbox, shown

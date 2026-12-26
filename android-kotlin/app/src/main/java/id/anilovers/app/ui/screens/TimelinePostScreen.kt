@@ -30,9 +30,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +64,7 @@ import id.anilovers.app.ui.components.CommentBackgroundBox
 import id.anilovers.app.ui.components.ErrorBox
 import id.anilovers.app.ui.components.LoadingBox
 import id.anilovers.app.ui.components.StickerPickerDialog
+import id.anilovers.app.ui.components.TimelineRulesSheet
 import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.components.formatRelative
 import id.anilovers.app.ui.theme.BrandPink
@@ -360,6 +363,48 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit, onOpenProfile: (Int) -> 
     var reportComment by remember { mutableStateOf<TimelineComment?>(null) }
 
     val post = state.post
+
+    // Share creates a post, so it needs the same Timeline rules gate as the feed.
+    val timelineRepo = app.graph.timelineRepository
+    val scope = rememberCoroutineScope()
+    // false until timeline/config says otherwise, so sharing cannot slip through.
+    var rulesAccepted by remember { mutableStateOf(false) }
+    var rulesSheet by remember { mutableStateOf(false) }
+    var rulesAccepting by remember { mutableStateOf(false) }
+    var rulesError by remember { mutableStateOf<String?>(null) }
+
+    fun acceptRules() {
+        if (rulesAccepting) return
+        rulesAccepting = true
+        rulesError = null
+        scope.launch {
+            try {
+                timelineRepo.acceptRules()
+                rulesAccepted = true
+                rulesSheet = false
+                shareOpen = true
+            } catch (e: Exception) {
+                rulesError = "Persetujuan gagal disimpan. Coba lagi."
+            }
+            rulesAccepting = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val config = runCatching { timelineRepo.config() }.getOrNull()
+        // Cannot check now: do not lock the user out of sharing.
+        rulesAccepted = config?.rulesAccepted ?: true
+    }
+
+    if (rulesSheet) {
+        TimelineRulesSheet(
+            accepting = rulesAccepting,
+            error = rulesError,
+            onDismiss = { rulesSheet = false },
+            onAccept = { acceptRules() },
+        )
+    }
+
     if (shareOpen && post != null) {
         TimelineComposerScreen(
             title = "Bagikan postingan",
@@ -434,7 +479,13 @@ fun TimelinePostScreen(postId: Int, onBack: () -> Unit, onOpenProfile: (Int) -> 
                                 onReact = viewModel::react,
                                 onSave = viewModel::toggleSave,
                                 onVote = { optionId -> viewModel.vote(optionId) },
-                                onShare = { shareOpen = true },
+                                onShare = {
+                                    if (rulesAccepted) {
+                                        shareOpen = true
+                                    } else {
+                                        rulesSheet = true
+                                    }
+                                },
                                 onEdit = { editOpen = true },
                                 onDelete = { deleteOpen = true },
                                 onReport = { reportOpen = true },

@@ -3274,6 +3274,8 @@ Yang ditambahkan:
 | `data/timeline/TimelineRepository.kt` | `config()` memanggil `GET timeline/config`; `acceptRules()` memanggil `POST timeline/rules/accept`. |
 | `ui/components/TimelineRulesSheet.kt` (baru) | Lembar bawah dengan enam aturan dan catatan yang sama seperti aslinya, kotak centang, dan tombol "Setuju & Posting" yang baru aktif setelah dicentang. |
 | `ui/screens/TimelineScreen.kt` | Saat Timeline dibuka, `timeline/config` dibaca; bila `rules_accepted` salah, lembar tampil. Tombol buat postingan, buat story, dan buka story menjalankan aksi setelah aturan diterima; persetujuan dikirim ke server lalu aksi tadi langsung dibuka. |
+| `ui/screens/TimelinePostScreen.kt` | Tombol bagikan di layar detail postingan juga melewati gerbang yang sama: bila aturan belum diterima, lembar tampil dulu dan composer baru terbuka setelah disetujui. |
+| `ui/components/TimelineRulesSheet.kt` | `TimelineRulesGate` dipindah ke sini supaya dipakai bersama oleh feed dan layar detail postingan. |
 
 Catatan: endpoint `POST timeline/rules/accept` di backend Go hanya menyimpan
 persetujuan; endpoint pembuatan postingan tidak menolak dengan
@@ -3281,4 +3283,5 @@ persetujuan; endpoint pembuatan postingan tidak menolak dengan
 Lembar ini menjadi gerbang penuh: selama `rules_accepted` salah, feed, composer,
 dan story tidak tampil sama sekali; layar pengganti hanya memuat tombol "Baca
 aturan". Bila `GET timeline/config` gagal, feed tetap dibuka supaya pengguna tidak
-terkunci saat offline. UI belum dicoba di perangkat.
+terkunci saat offline. Bagikan dari detail postingan juga memakai gerbang ini,
+karena membagikan berarti membuat postingan baru. UI belum dicoba di perangkat.
