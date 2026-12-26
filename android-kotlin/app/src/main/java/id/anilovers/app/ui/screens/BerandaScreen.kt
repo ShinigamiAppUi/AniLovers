@@ -383,6 +383,7 @@ fun BerandaScreen(
     onOpenPublicChat: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
     onOpenLeaderboard: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
     onOpenCategory: (String, String, String?, String?) -> Unit = { _, _, _, _ -> },
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
@@ -420,7 +421,13 @@ fun BerandaScreen(
             item(key = "ticker") { ChatTickerCard(state.chat, onOpenPublicChat) }
         }
         item(key = "stories") { StoryStrip(state.stories) }
-        item(key = "history") { HistorySection(state.history) }
+        item(key = "history") {
+            HistorySection(
+                history = state.history,
+                onOpenHistory = onOpenHistory,
+                onOpenSeries = onOpenSeries,
+            )
+        }
         if (state.leveling.isNotEmpty()) {
             item(key = "leveling") { LevelingBanner(state.leveling) }
         }
@@ -702,10 +709,16 @@ private fun StoryStrip(stories: List<HomeStory>) {
 }
 
 @Composable
-private fun HistorySection(history: List<HistoryDetails>) {
+private fun HistorySection(
+    history: List<HistoryDetails>,
+    onOpenHistory: () -> Unit,
+    onOpenSeries: (Int) -> Unit,
+) {
     Column {
         SectionTitle(
             title = "Riwayat",
+            action = if (history.isNotEmpty()) "Lihat semua" else null,
+            onAction = onOpenHistory,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
         Spacer(Modifier.height(10.dp))
@@ -722,7 +735,7 @@ private fun HistorySection(history: List<HistoryDetails>) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(history) { item ->
-                    HistoryCard(item)
+                    HistoryCard(item, onOpen = { onOpenSeries(item.seriesId) })
                 }
             }
         }
@@ -730,8 +743,12 @@ private fun HistorySection(history: List<HistoryDetails>) {
 }
 
 @Composable
-private fun HistoryCard(item: HistoryDetails) {
-    Column(modifier = Modifier.width(232.dp)) {
+private fun HistoryCard(item: HistoryDetails, onOpen: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(232.dp)
+            .clickable { onOpen() },
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()

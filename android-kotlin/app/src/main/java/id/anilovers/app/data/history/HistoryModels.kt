@@ -29,3 +29,10 @@ data class HistoriesResponse(
     val ok: Boolean = false,
     val data: Map<String, HistoryEntry> = emptyMap(),
 )
+
+/** DELETE histories/{id} and DELETE histories answer `success: true`. */
+@Serializable
+data class HistoryActionResponse(
+    val success: Boolean = false,
+    val ok: Boolean = false,
+)

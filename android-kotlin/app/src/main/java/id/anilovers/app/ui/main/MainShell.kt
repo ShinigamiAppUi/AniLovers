@@ -47,6 +47,7 @@ import id.anilovers.app.ui.components.GradientBackground
 import id.anilovers.app.ui.screens.MovieListScreen
 import id.anilovers.app.ui.screens.AnimeListScreen
 import id.anilovers.app.ui.screens.BerandaScreen
+import id.anilovers.app.ui.screens.HistoryScreen
 import id.anilovers.app.ui.screens.WebAppScreen
 import id.anilovers.app.ui.screens.FollowedSeriesScreen
 import id.anilovers.app.ui.screens.TopDonaturScreen
@@ -276,6 +277,16 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 MovieListScreen(onBack = { route = "" }, onOpenSeries = { detailSeries = it })
                 return@GradientBackground
             }
+            "riwayat" -> {
+                HistoryScreen(
+                    onBack = { route = "" },
+                    onOpenSeries = { seriesId ->
+                        route = ""
+                        detailSeries = seriesId
+                    },
+                )
+                return@GradientBackground
+            }
             "trending" -> {
                 TrendingScreen(onBack = { route = "" }, onOpenSeries = { detailSeries = it })
                 return@GradientBackground
@@ -479,6 +490,7 @@ fun MainShell(onLoggedOut: () -> Unit) {
                         onOpenPublicChat = { route = "obrolan" },
                         onOpenNotifications = { route = "notifikasi" },
                         onOpenLeaderboard = { route = "leaderboard" },
+                        onOpenHistory = { route = "riwayat" },
                         onOpenCategory = { title, subtitle, genre, type ->
                             categoryTitle = title
                             categorySubtitle = subtitle

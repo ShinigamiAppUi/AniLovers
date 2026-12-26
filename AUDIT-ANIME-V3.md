@@ -3150,7 +3150,7 @@ Belum ada: pencarian di dalam koleksi.
 |---|---|
 | Daftar teman pengguna lain | `GET users/{uid}/friends` dipanggil `UserFriendsScreen` dari angka Teman di profil publik |
 | Teman dekat dan privasi story | `timeline/close-friends` tidak dipanggil; composer story tanpa pilihan privasi |
-| Riwayat nonton penuh | `HistoryRepository` hanya `recent(20)`; tidak ada hapus atau pilih |
+| Riwayat nonton penuh | Selesai 26 Desember 2026: `HistoryScreen` memuat semua halaman, pilih, hapus satu (`DELETE histories/{id}`), dan hapus semua (`DELETE histories`) |
 | DM CS | `cs/inbox`, `cs/users/{id}/thread` tidak dipakai |
 | Cast ke TV | Asli punya `cast_sheet.dart`; Kotlin tidak ada |
 | Overlay panggilan mini dan mini bar voice | Asli punya `call_minimized`, `call_overlay`, `voice_mini_bar`; Kotlin tidak ada |
@@ -3161,6 +3161,6 @@ Belum ada: pencarian di dalam koleksi.
 
 1. P0: bukti aplikasi jalan di perangkat (login Google, Tripay/QRIS, Play Billing,
    FCM, voice LiveKit, unduh lalu putar offline).
-2. P1: daftar teman pengguna lain, teman dekat + privasi story, halaman riwayat nonton.
+2. P1: teman dekat + privasi story, DM CS, setelan lengkap.
 3. P2: DM CS, setelan lengkap, aturan Timeline, layar akun diblokir.
 4. P3: Cast ke TV, overlay panggilan mini, mini bar voice, iklan banner, cari di koleksi.

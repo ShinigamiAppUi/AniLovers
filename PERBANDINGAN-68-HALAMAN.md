@@ -57,7 +57,7 @@ memang menyatu ke layar Kotlin.
 | 13 | `home/homescreen/home_screen_first.dart` | `BerandaScreen` | Ada | Profil, chip menu, banner, story. |
 | 14 | `home/homescreen/home_screen_second.dart` | `RekomendasiScreen` | Digabung | Jadwal harian jadi tab "Jadwal". |
 | 15 | `home/homescreen/home_screen_third.dart` | `KoleksiScreen` | Digabung | Bookmark + kategori. Buat, ubah nama, hapus kategori, dan pindah pin ke kategori sudah ada. **Masih hilang**: cari di koleksi. |
-| 16 | `home/homescreen/home_screen_fourth.dart` | `BerandaScreen` (bagian Riwayat) | Digabung | **Sub-alur hilang**: halaman riwayat nonton penuh, pilih/hapus riwayat, tombol refresh. |
+| 16 | `home/homescreen/home_screen_fourth.dart` | `BerandaScreen` (bagian Riwayat) + `HistoryScreen` | Ada | Riwayat nonton penuh dengan pilih, hapus satu, hapus semua, dan muat ulang. Selesai 26 Desember 2026. |
 | 17 | `home/homescreen/home_screen_fifth.dart` | `ProfilScreen` | Digabung | Kartu VIP, email tersamar, menu profil. |
 | 18 | `home/homescreen/koleksi_tab.dart` | `KoleksiScreen` | Digabung | |
 | 10 | `home/animelist_page.dart` | `AnimeListScreen` | Ada | |
@@ -159,7 +159,7 @@ Empat hal ini tidak hanya "digabung": fiturnya tidak ada sama sekali.
 | DM CS dengan pengguna | Tidak ada padanan `CsDmViewPage` | Percakapan pribadi antara CS dan pengguna tidak bisa dibuka dari aplikasi pengguna. |
 | Daftar teman pengguna lain | `StatCell("Teman", ...)` bisa diketuk dan membuka `UserFriendsScreen` | Selesai 26 Desember 2026. Paginasi `meta.has_more`, baris membuka profil teman. |
 | Teman dekat dan privasi story | Tidak ada padanan pilihan privasi di `StoryComposerScreen`; route `timeline/close-friends` tidak dipanggil | Story tidak bisa dibatasi ke teman dekat. |
-| Riwayat nonton penuh | `HistoryRepository` hanya punya `recent(20)`; tidak ada hapus atau pilih riwayat | Riwayat tidak bisa dibersihkan dari aplikasi. |
+| Riwayat nonton penuh | Selesai 26 Desember 2026: `HistoryScreen` memuat semua entri dan memakai `DELETE histories/{id}` serta `DELETE histories`. | |
 
 Tambahan yang menyusut menjadi bagian layar lain, dan sebagian isinya
 hilang:
