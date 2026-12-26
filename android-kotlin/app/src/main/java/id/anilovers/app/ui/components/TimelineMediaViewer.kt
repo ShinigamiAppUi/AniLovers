@@ -99,8 +99,9 @@ fun TimelineMediaViewer(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                    ZoomableMediaImage(
+                    ZoomableImage(
                         url = item.url,
+                        maxZoom = MAX_VIEWER_ZOOM,
                         onZoomChange = { zoomed.value = it },
                     )
                 }
@@ -145,9 +146,20 @@ fun TimelineMediaViewer(
     }
 }
 
-/** One image page: pinch zoom, double tap zoom and drag while zoomed. */
+/**
+ * One zoomable image: pinch between [minZoom] and [maxZoom], double tap to zoom
+ * in or back out, and drag while zoomed. A single tap calls [onTap] when the
+ * image is not zoomed, which the chat viewer uses to close.
+ */
 @Composable
-private fun ZoomableMediaImage(url: String, onZoomChange: (Boolean) -> Unit) {
+fun ZoomableImage(
+    url: String,
+    modifier: Modifier = Modifier,
+    minZoom: Float = 1f,
+    maxZoom: Float = MAX_VIEWER_ZOOM,
+    onZoomChange: (Boolean) -> Unit = {},
+    onTap: (() -> Unit)? = null,
+) {
     val scale = remember { mutableStateOf(1f) }
     val offset = remember { mutableStateOf(Offset.Zero) }
     val box = remember { mutableStateOf(IntSize.Zero) }
@@ -155,6 +167,7 @@ private fun ZoomableMediaImage(url: String, onZoomChange: (Boolean) -> Unit) {
     /** Keeps the image inside the screen for the current zoom factor. */
     fun clamp(next: Float, raw: Offset): Offset {
         val size = box.value
+        if (next <= 1f) return Offset.Zero
         val maxX = (size.width * (next - 1f)) / 2f
         val maxY = (size.height * (next - 1f)) / 2f
         return Offset(
@@ -170,16 +183,19 @@ private fun ZoomableMediaImage(url: String, onZoomChange: (Boolean) -> Unit) {
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .onSizeChanged { box.value = it }
             .pointerInput(Unit) {
                 detectTapGestures(
+                    onTap = {
+                        if (scale.value <= 1.01f) onTap?.invoke()
+                    },
                     onDoubleTap = {
                         if (scale.value > 1.01f) {
                             setZoom(1f)
                         } else {
-                            setZoom(VIEWER_DOUBLE_TAP_ZOOM)
+                            setZoom(VIEWER_DOUBLE_TAP_ZOOM.coerceAtMost(maxZoom))
                         }
                     },
                 )
@@ -194,7 +210,7 @@ private fun ZoomableMediaImage(url: String, onZoomChange: (Boolean) -> Unit) {
                         // Only take the gesture for a pinch or for a zoomed image,
                         // so a plain drag still pages between the media.
                         if (fingers > 1 || scale.value > 1.01f) {
-                            val next = (scale.value * event.calculateZoom()).coerceIn(1f, MAX_VIEWER_ZOOM)
+                            val next = (scale.value * event.calculateZoom()).coerceIn(minZoom, maxZoom)
                             scale.value = next
                             offset.value = clamp(next, offset.value + event.calculatePan())
                             onZoomChange(next > 1.01f)

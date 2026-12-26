@@ -3305,3 +3305,21 @@ Yang ditambahkan:
 Catatan: tombol putar kecil pada video tetap memutar video di dalam feed seperti
 sebelumnya; ketukan lain pada media membuka penampil penuh. UI belum dicoba di
 perangkat.
+
+### Pembaruan 26 Desember 2026: cubit gambar chat
+
+Sumber kontrak: `widgets/chat/chat_media.dart` — `showChatImageViewer` membuka
+dialog (warna latar hitam 0.92) berisi `Center(InteractiveViewer(maxScale: 5))`
+dengan gambar `BoxFit.contain`, tombol tutup bulat di kanan atas, dan ketukan
+menutup dialog. `view_once.dart` memakai penampil yang sama untuk foto sekali
+lihat.
+
+Yang ditambahkan:
+
+| Berkas | Isi |
+|---|---|
+| `ui/components/TimelineMediaViewer.kt` | `ZoomableMediaImage` dijadikan komponen bersama `ZoomableImage(url, minZoom, maxZoom, onZoomChange, onTap)`. Batas offset aman saat skala di bawah 1, dan ketukan tunggal memanggil `onTap` hanya saat gambar tidak dizoom. |
+| `ui/components/ChatMedia.kt` | `ChatImageBubble` membuka dialog layar penuh berlatar hitam 0.92 dengan `ZoomableImage` (cubit 0.8x–5x) dan tombol tutup bulat di kanan atas; ketukan pada gambar saat tidak dizoom menutup dialog. |
+
+Catatan: pemutar Timeline tetap memakai batas 1x–4x seperti aslinya, sedangkan
+chat 0.8x–5x mengikuti `InteractiveViewer` chat. UI belum dicoba di perangkat.

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -257,7 +259,10 @@ fun VoiceNoteBubble(
     }
 }
 
-/** Photo in a chat bubble; tap to open it full screen. */
+/**
+ * Photo in a chat bubble; tap to open it full screen, where it can be pinched
+ * up to 5x like the InteractiveViewer of the original chat viewer.
+ */
 @Composable
 fun ChatImageBubble(url: String) {
     var open by remember { mutableStateOf(false) }
@@ -272,26 +277,33 @@ fun ChatImageBubble(url: String) {
             .clickable { open = true },
     )
     if (open) {
-        Dialog(onDismissRequest = { open = false }) {
+        Dialog(
+            onDismissRequest = { open = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.Black),
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.92f)),
             ) {
-                AsyncImage(
-                    model = url,
-                    contentDescription = "Foto",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth(),
+                // Tap the photo to close it while it is not zoomed, as in the original.
+                ZoomableImage(
+                    url = url,
+                    minZoom = 0.8f,
+                    maxZoom = 5f,
+                    onTap = { open = false },
                 )
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
+                        .statusBarsPadding()
                         .padding(8.dp)
-                        .size(34.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.5f))
+                        .background(Color.Black.copy(alpha = 0.45f))
                         .clickable { open = false },
                     contentAlignment = Alignment.Center,
                 ) {
