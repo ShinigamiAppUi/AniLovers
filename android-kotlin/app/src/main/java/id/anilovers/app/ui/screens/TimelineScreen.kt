@@ -85,6 +85,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.compose.AsyncImage
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.core.store.PlayerPrefsStore
 import id.anilovers.app.data.giveaways.GiveawayConfig
 import id.anilovers.app.data.giveaways.GiveawayCreateRequest
 import id.anilovers.app.data.giveaways.GiveawayInfo
@@ -1821,23 +1822,39 @@ private fun TimelineMediaGrid(media: List<TimelineMedia>) {
     val shown = media.take(COMPOSER_MAX_MEDIA)
     if (shown.size == 1) {
         val item = shown[0]
+        val context = LocalContext.current
+        // The Timeline autoplay switch from Settings decides the first frame.
+        val autoplay = remember { PlayerPrefsStore(context).timelineAutoplay }
+        var playing by remember(item.url) { mutableStateOf(item.video && autoplay) }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(220.dp),
         ) {
-            CoverBox(
-                title = "Media",
-                url = item.thumb ?: item.url,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (item.video) {
+            if (item.video && playing) {
+                VideoPlayer(
+                    url = absoluteUrl(item.url) ?: item.url,
+                    referer = null,
+                    seriesTitle = null,
+                    episodeNumber = 0,
+                    startMuted = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                CoverBox(
+                    title = "Media",
+                    url = item.thumb ?: item.url,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (item.video && !playing) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .size(46.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f)),
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .clickable { playing = true },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = "Video", tint = Color.White)

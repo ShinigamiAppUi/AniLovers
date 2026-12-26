@@ -440,6 +440,8 @@ fun MainShell(onLoggedOut: () -> Unit) {
                     onBack = { route = "" },
                     onOpenEditProfile = { route = "edit-profil" },
                     onOpenCloseFriends = { route = "teman-dekat" },
+                    onOpenCalls = { route = "panggilan" },
+                    onOpenBlocked = { route = "diblokir" },
                 )
                 return@GradientBackground
             }

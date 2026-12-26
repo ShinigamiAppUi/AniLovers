@@ -3204,12 +3204,37 @@ Belum ada: pencarian di dalam koleksi.
 | Cast ke TV | Asli punya `cast_sheet.dart`; Kotlin tidak ada |
 | Overlay panggilan mini dan mini bar voice | Asli punya `call_minimized`, `call_overlay`, `voice_mini_bar`; Kotlin tidak ada |
 | Aturan Timeline | `timeline/rules/accept` tidak dipakai |
-| Setelan panggilan, hemat data, autoplay, kualitas default | `SettingsScreen` hanya 4 sakelar dan 2 opsi DM |
+| Setelan panggilan, hemat data, autoplay, kualitas default | Selesai 26 Desember 2026: `SettingsScreen` punya bagian Panggilan, Pemutaran, Tentang, tautan "Akun yang diblokir", kualitas default, autoplay Timeline, dan kebijakan privasi |
 
 #### Prioritas terbaru
 
 1. P0: bukti aplikasi jalan di perangkat (login Google, Tripay/QRIS, Play Billing,
    FCM, voice LiveKit, unduh lalu putar offline).
-2. P1: setelan lengkap (teman dekat + privasi story dan DM CS selesai 26 Desember 2026).
-3. P2: setelan lengkap, aturan Timeline, layar akun diblokir.
+2. P1: setelan lengkap (teman dekat + privasi story, DM CS, dan setelan lengkap selesai 26 Desember 2026).
+3. P2: aturan Timeline, hubungi CS dan rating Play Store dari Pengaturan.
 4. P3: Cast ke TV, overlay panggilan mini, mini bar voice, iklan banner, cari di koleksi.
+
+### Pembaruan 26 Desember 2026: setelan lengkap
+
+Sumber kontrak: `pages/settings/settings_page.dart` (bagian panggilan dengan
+"Terima panggilan", "Mulai otomatis", "Nada & getar panggilan", "Hemat data
+video"; bagian pemutar dengan "Putar otomatis video di Timeline" dan "Kualitas
+default"; baris "Akun yang diblokir" dan "Kebijakan privasi"), serta
+`services/player_prefs.dart` (`player_quality_v1`, `timeline_video_autoplay_v1`)
+dan `CallService.setDataSaver`.
+
+Yang ditambahkan:
+
+| Berkas | Isi |
+|---|---|
+| `core/store/PlayerPrefsStore.kt` (baru) | Preferensi lokal dengan kunci yang sama seperti aplikasi asli: `player_quality_v1` (auto/360p/480p/720p/1080p), `timeline_video_autoplay_v1`, `call_data_saver_v1`; `pickResolution` memilih kualitas terdekat di bawahnya atau yang terendah. |
+| `ui/screens/SettingsScreen.kt` | Bagian **Pemutaran** (kualitas default lewat dialog pilihan, sakelar putar otomatis Timeline), **Panggilan** (tautan ke setelan panggilan, sakelar hemat data video), **Tentang** (kebijakan privasi membuka `https://animekita.org/privacy.html`), dan baris **Akun yang diblokir**. |
+| `ui/main/MainShell.kt` | `SettingsScreen` menerima `onOpenCalls` (rute `panggilan`) dan `onOpenBlocked` (rute `diblokir`). |
+| `ui/screens/TontonScreen.kt` | Pemutar memakai kualitas default saat episode tidak punya pilihan tersimpan, dan punya tombol bisukan/suara. |
+| `ui/screens/TimelineScreen.kt` | Video tunggal di Timeline diputar di tempat. Autoplay menyalakan pemutar tanpa suara; bila dimatikan, video baru diputar setelah tombol putar diketuk. |
+| `core/rtc/RtcSession.kt` | Hemat data video menerbitkan kamera pada 360p (`VideoPreset169.H360`) saat panggilan video. |
+
+Yang belum: UI belum dicoba di perangkat. "Hubungi Customer Service" dan "Beri
+rating di Play Store" dari Pengaturan asli belum ditambahkan sebagai baris
+sendiri; keduanya sudah bisa dicapai dari tab lain (CS dari Beranda, rating dari
+Play Store).

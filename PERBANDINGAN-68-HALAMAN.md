@@ -125,7 +125,7 @@ memang menyatu ke layar Kotlin.
 
 | No | Halaman Flutter | Layar Kotlin | Status | Catatan |
 |---|---|---|---|---|
-| 51 | `settings/settings_page.dart` | `SettingsScreen` | Digabung | Teman dekat sudah ada (selesai 26 Desember 2026). **Sub-alur hilang**: tautan "Akun yang diblokir", setelan panggilan (mulai otomatis, nada & getar, hapus bisukan/volume, riwayat panggilan), hemat data video, putar otomatis video Timeline, kualitas default, kebijakan privasi, hubungi CS, beri rating. |
+| 51 | `settings/settings_page.dart` | `SettingsScreen` | Digabung | Teman dekat, tautan "Akun yang diblokir", setelan panggilan (lewat `CallsScreen`), hemat data video, putar otomatis video Timeline, kualitas default, dan kebijakan privasi selesai 26 Desember 2026. **Sub-alur hilang**: mulai otomatis, hapus bisukan/volume peserta, hubungi CS, beri rating. |
 | 33 | `home/screen_support/chat/bubble_catalog_page.dart` | `ThemePreferenceScreen` | Ada | Katalog tema chat: gratis, klaim, beli, aktif. |
 | 41 | `login_page.dart` | `LoginScreen` | Ada | Password, Google, tamu. |
 | 45 | `payment/vip_page.dart` | `VipScreen` | Ada | |
@@ -166,7 +166,7 @@ hilang:
 
 | Halaman | Yang hilang |
 |---|---|
-| `settings_page` | Setelan panggilan, hemat data video, putar otomatis Timeline, kualitas default, kebijakan privasi, rating Play Store, tautan blokir. (Teman dekat selesai 26 Desember 2026.) |
+| `settings_page` | Rating Play Store, hubungi CS, mulai otomatis, hapus bisukan/volume peserta. (Teman dekat, tautan blokir, hemat data video, putar otomatis Timeline, kualitas default, dan kebijakan privasi selesai 26 Desember 2026.) |
 | `home_screen_third` | Cari di koleksi. |
 | `home_screen_fourth` | Halaman riwayat penuh, pilih/hapus riwayat, refresh. |
 | `story_composer_page` | — (privasi dan daftar teman dekat selesai 26 Desember 2026). |
@@ -186,7 +186,7 @@ lokal, lalu dibandingkan layar demi layar.
 1. Balas tiket CS (`cs_ticket_chat_page`): fitur yang paling terasa hilang.
 2. Daftar teman pengguna lain: cukup satu layar, memakai `friends` yang sudah ada.
 3. Privasi story (Teman dekat) beserta daftar temannya.
-4. Setelan panggilan, hemat data, kualitas default, putar otomatis di `SettingsScreen`.
+4. Hubungi CS dan beri rating dari `SettingsScreen` (setelan lengkap selesai 26 Desember 2026).
 5. Halaman riwayat nonton penuh.
 6. Detail pengguna tiket CS (hanya berguna bila ada panel CS di aplikasi).
 7. Cari di koleksi (kategori sudah selesai).

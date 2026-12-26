@@ -10,8 +10,11 @@ import io.livekit.android.RoomOptions
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.events.collect
 import io.livekit.android.room.Room
+import io.livekit.android.room.track.LocalVideoTrackOptions
 import io.livekit.android.room.track.Track
+import io.livekit.android.room.track.VideoPreset169
 import io.livekit.android.room.track.VideoTrack
+import id.anilovers.app.core.store.PlayerPrefsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,9 +62,19 @@ class RtcSession(context: Context, private val scope: CoroutineScope) {
             error = "Server media belum diatur."
             return
         }
+        // Hemat data video publishes the camera at 360p instead of 720p.
+        val dataSaver = PlayerPrefsStore(appContext).callDataSaver
         val created = LiveKit.create(
             appContext = appContext,
-            options = RoomOptions(adaptiveStream = true, dynacast = true),
+            options = RoomOptions(
+                adaptiveStream = true,
+                dynacast = true,
+                videoTrackCaptureDefaults = if (dataSaver) {
+                    LocalVideoTrackOptions(captureParams = VideoPreset169.H360.capture)
+                } else {
+                    null
+                },
+            ),
         )
         room = created
         status = RtcStatus.CONNECTING

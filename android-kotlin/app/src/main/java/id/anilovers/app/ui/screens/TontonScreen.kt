@@ -41,6 +41,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -86,6 +88,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import id.anilovers.app.core.net.ApiException
+import id.anilovers.app.core.store.PlayerPrefsStore
 import id.anilovers.app.core.telemetry.Telemetry
 import java.util.UUID
 import okhttp3.OkHttpClient
@@ -649,6 +652,7 @@ internal fun VideoPlayer(
     episodeNumber: Int,
     resolutions: Map<String, String> = emptyMap(),
     fullscreen: Boolean = false,
+    startMuted: Boolean = false,
     onToggleFullscreen: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -663,9 +667,12 @@ internal fun VideoPlayer(
     var timePos by remember { mutableStateOf<Double?>(null) }
     var duration by remember { mutableStateOf<Double?>(null) }
     var skipIntro by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    // The default quality from Settings fills in when a stream offers no saved choice.
+    val defaultQuality = remember { PlayerPrefsStore(context).quality }
     var selectedResolution by rememberSaveable {
         mutableStateOf(prefs.getString("player_resolution_v1", "").orEmpty())
     }
+    var muted by remember { mutableStateOf(startMuted) }
     var renderQuality by rememberSaveable {
         mutableStateOf(prefs.getString("player_render_quality_v1", "auto") ?: "auto")
     }
@@ -680,10 +687,15 @@ internal fun VideoPlayer(
     }
     val activeUrl = resolutions[selectedResolution]?.takeIf { it.isNotBlank() } ?: url
 
-    // Drop a saved resolution when it is not offered by this stream.
+    // Drop a saved resolution when it is not offered by this stream, then use the
+    // default quality from Settings when it fits this stream.
     LaunchedEffect(url, resolutions) {
         if (selectedResolution.isNotEmpty() && selectedResolution !in resolutions) {
             selectedResolution = ""
+        }
+        if (selectedResolution.isEmpty() && defaultQuality != "auto") {
+            PlayerPrefsStore.pickResolution(defaultQuality, resolutions.keys)
+                ?.let { selectedResolution = it }
         }
     }
 
@@ -729,6 +741,12 @@ internal fun VideoPlayer(
     LaunchedEffect(initialized, speed) {
         if (!initialized) return@LaunchedEffect
         runCatching { mpv.setPropertyDouble("speed", speed.toDouble()) }
+    }
+
+    // Mute or unmute, including the autoplay start in the Timeline.
+    LaunchedEffect(initialized, muted) {
+        if (!initialized) return@LaunchedEffect
+        runCatching { mpv.setPropertyString("mute", if (muted) "yes" else "no") }
     }
 
     // Apply video render quality.
@@ -875,6 +893,12 @@ internal fun VideoPlayer(
                     contentDescription = "Kecepatan putar",
                 ) {
                     panelOpen = !panelOpen
+                }
+                PlayerChip(
+                    icon = if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                    contentDescription = if (muted) "Nyalakan suara" else "Bisukan",
+                ) {
+                    muted = !muted
                 }
             }
 

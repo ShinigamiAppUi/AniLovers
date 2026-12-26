@@ -15,9 +15,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,10 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.anilovers.app.AniLoversApp
+import id.anilovers.app.core.store.PlayerPrefsStore
 import id.anilovers.app.data.customize.SettingsUpdateRequest
 import id.anilovers.app.data.customize.UserSettings
 import id.anilovers.app.data.customize.customizeError
@@ -47,21 +50,37 @@ import id.anilovers.app.ui.theme.TextPrimary
 import kotlinx.coroutines.launch
 
 private val SettingsCard = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.055f)
+private val SettingsStroke = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.07f)
+private const val PRIVACY_URL = "https://animekita.org/privacy.html"
 
-/** App settings: profile shortcut, privacy, and notification switches. */
+/**
+ * App settings: profile shortcut, privacy, notifications, playback, calls and the
+ * blocked account list. Account level switches save to the backend; playback and
+ * call data saver stay on this phone, like the original app.
+ */
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenEditProfile: () -> Unit = {},
     onOpenCloseFriends: () -> Unit = {},
+    onOpenCalls: () -> Unit = {},
+    onOpenBlocked: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var settings by remember { mutableStateOf(UserSettings()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+
+    val playerPrefs = remember { PlayerPrefsStore(context) }
+    var quality by remember { mutableStateOf(playerPrefs.quality) }
+    var timelineAutoplay by remember { mutableStateOf(playerPrefs.timelineAutoplay) }
+    var dataSaver by remember { mutableStateOf(playerPrefs.callDataSaver) }
+    var qualityDialog by remember { mutableStateOf(false) }
 
     fun save(next: UserSettings) {
         if (busy) return
@@ -131,41 +150,18 @@ fun SettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SettingsCard)
-                        .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Edit profil", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text("Nama, foto, bio, dan sosial media.", color = TextMuted, fontSize = 11.5.sp)
-                    }
-                    androidx.compose.material3.TextButton(onClick = onOpenEditProfile) { Text("Ubah") }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SettingsCard)
-                        .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Teman dekat", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text(
-                            text = "Story dengan privasi \"Teman dekat\" hanya terlihat oleh orang di daftar ini.",
-                            color = TextMuted,
-                            fontSize = 11.5.sp,
-                        )
-                    }
-                    androidx.compose.material3.TextButton(onClick = onOpenCloseFriends) { Text("Atur") }
-                }
+                SettingNavRow(
+                    title = "Edit profil",
+                    subtitle = "Nama, foto, bio, dan sosial media.",
+                    action = "Ubah",
+                    onClick = onOpenEditProfile,
+                )
+                SettingNavRow(
+                    title = "Teman dekat",
+                    subtitle = "Story dengan privasi \"Teman dekat\" hanya terlihat oleh orang di daftar ini.",
+                    action = "Atur",
+                    onClick = onOpenCloseFriends,
+                )
 
                 Text("Privasi", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 Column(
@@ -173,7 +169,7 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(SettingsCard)
-                        .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+                        .border(1.dp, SettingsStroke, RoundedCornerShape(16.dp))
                         .padding(14.dp),
                 ) {
                     Text("Siapa yang bisa mengirim pesan", color = TextPrimary, fontSize = 14.sp)
@@ -209,6 +205,12 @@ fun SettingsScreen(
                     checked = settings.showWatching,
                     onCheckedChange = { save(settings.copy(showWatching = it)) },
                 )
+                SettingNavRow(
+                    title = "Akun yang diblokir",
+                    subtitle = "Akun yang tidak bisa melihat dan berinteraksi denganmu di Timeline.",
+                    action = "Lihat",
+                    onClick = onOpenBlocked,
+                )
 
                 Text("Notifikasi", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 SettingSwitchRow(
@@ -217,10 +219,97 @@ fun SettingsScreen(
                     checked = settings.push,
                     onCheckedChange = { save(settings.copy(push = it)) },
                 )
+
+                Text("Pemutaran", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                SettingNavRow(
+                    title = "Kualitas default",
+                    subtitle = "Bila kualitas ini tidak ada di episode, dipilih kualitas terdekat di bawahnya (atau yang terendah bila tidak ada).",
+                    action = PlayerPrefsStore.qualityLabel(quality),
+                    onClick = { qualityDialog = true },
+                )
+                SettingSwitchRow(
+                    title = "Putar otomatis video di Timeline",
+                    subtitle = if (timelineAutoplay) "Video diputar tanpa suara saat terlihat di layar. Ketuk ikon speaker untuk menyalakan suara." else "Video baru diputar setelah diketuk. Lebih hemat kuota.",
+                    checked = timelineAutoplay,
+                    onCheckedChange = {
+                        timelineAutoplay = it
+                        playerPrefs.timelineAutoplay = it
+                    },
+                )
+
+                Text("Panggilan", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                SettingNavRow(
+                    title = "Setelan panggilan",
+                    subtitle = "Terima panggilan, siapa yang boleh menelepon, getaran, dan riwayat panggilan.",
+                    action = "Buka",
+                    onClick = onOpenCalls,
+                )
+                SettingSwitchRow(
+                    title = "Hemat data video",
+                    subtitle = "Kualitas video panggilan lebih rendah supaya kuota lebih hemat.",
+                    checked = dataSaver,
+                    onCheckedChange = {
+                        dataSaver = it
+                        playerPrefs.callDataSaver = it
+                    },
+                )
+
+                Text("Tentang", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                SettingNavRow(
+                    title = "Kebijakan privasi",
+                    subtitle = "Cara kami mengumpulkan dan memakai datamu.",
+                    action = "Buka",
+                    onClick = {
+                        runCatching { uriHandler.openUri(PRIVACY_URL) }
+                    },
+                )
                 message?.let { Text(it, color = BrandPurple, fontSize = 12.sp) }
                 error?.let { Text(it, color = Danger, fontSize = 12.sp) }
             }
         }
+    }
+
+    if (qualityDialog) {
+        AlertDialog(
+            onDismissRequest = { qualityDialog = false },
+            title = { Text("Kualitas default") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Bila tidak tersedia, dipilih kualitas terdekat yang ada.",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlayerPrefsStore.QUALITIES.take(3).forEach { key ->
+                            PillChip(
+                                text = PlayerPrefsStore.qualityLabel(key),
+                                selected = quality == key,
+                                onClick = {
+                                    quality = key
+                                    playerPrefs.quality = key
+                                },
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlayerPrefsStore.QUALITIES.drop(3).forEach { key ->
+                            PillChip(
+                                text = PlayerPrefsStore.qualityLabel(key),
+                                selected = quality == key,
+                                onClick = {
+                                    quality = key
+                                    playerPrefs.quality = key
+                                },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { qualityDialog = false }) { Text("Selesai") }
+            },
+        )
     }
 }
 
@@ -236,7 +325,7 @@ private fun SettingSwitchRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(SettingsCard)
-            .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+            .border(1.dp, SettingsStroke, RoundedCornerShape(16.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -246,5 +335,30 @@ private fun SettingSwitchRow(
         }
         Spacer(Modifier.width(10.dp))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingNavRow(
+    title: String,
+    subtitle: String,
+    action: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(SettingsCard)
+            .border(1.dp, SettingsStroke, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(subtitle, color = TextMuted, fontSize = 11.5.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        TextButton(onClick = onClick) { Text(action) }
     }
 }
