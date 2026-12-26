@@ -2855,7 +2855,7 @@ semua di bawah ini adalah hasil inspeksi statis, bukan hasil uji di perangkat.
 | Tidak ada Cast/Chromecast | `cast_service.dart` tidak punya padanan Kotlin |
 | Dokumentasi tertinggal | bagian 5 di atas masih bilang panggilan, giveaway, moderasi, edit profil, avatar frame "belum ada"; `android-kotlin/README.md` masih menaruh Leaderboard sebagai "urutan kerja berikutnya" padahal sudah ada; jumlah route di dokumen 296, kenyataan 332 |
 | Data katalog tipis | pengambilan Animein diblokir Cloudflare, jadi hanya data seed/sample |
-| Rilis butuh HTTPS | `network_security_config.xml` rilis menolak cleartext, sedangkan backend menyajikan HTTP polos. Perlu reverse proxy TLS dan callback Tripay publik |
+| Rilis butuh HTTPS | dulu `network_security_config.xml` rilis menolak cleartext, sedangkan backend menyajikan HTTP polos. Sekarang backend punya TLS langsung, HSTS, dan pengalihan HTTP; rilis memakai URL HTTPS. Lihat pembaruan 26 Desember 2026 |
 
 **Urutan prioritas (tertinggi ke terendah):**
 
@@ -3045,3 +3045,59 @@ Catatan:
   webhook Tripay menandai lunas. VIP tetap aktif di server walau event tidak
   terkirim.
 - UI dan pengiriman event belum dicoba di perangkat; build debug sudah dicoba.
+
+### Pembaruan 26 Desember 2026: HTTPS rilis dan callback Tripay
+
+Sisa audit sebelumnya: rilis Android menolak cleartext, tetapi backend hanya
+menyajikan HTTP polos, dan callback Tripay harus bisa dipanggil dari internet.
+
+Perubahan backend `backend-go/`:
+
+| Berkas | Perubahan |
+|---|---|
+| `main.go` | `withSecurityHeaders` menambah `Strict-Transport-Security` (HSTS, 1 tahun, `includeSubDomains`) pada balasan HTTPS dan `X-Content-Type-Options: nosniff`. `withHTTPS` mengalihkan semua permintaan HTTP ke HTTPS dengan 308 bila `REQUIRE_HTTPS=true`; header `X-Forwarded-Proto` dari reverse proxy dihormati. `TLS_REDIRECT_PORT` opsional menjalankan server HTTP kecil yang mengalihkan ke port TLS. |
+| `main.go` | `insecureDeploySetting` menghentikan proses saat `TRIPAY_MODE=production` tetapi `PAYMENT_CALLBACK_URL` atau `PUBLIC_BASE_URL` memakai HTTP. Host localhost tetap boleh untuk uji sandbox. |
+| `payment_gateway.go` | `httpsCallbackURL` memeriksa skema callback; `gatewayConfig` menyimpan `production`. |
+| `https_test.go` (baru) | Uji URL callback HTTPS/localhost, penolakan setelan produksi yang tidak aman, pengalihan 308, permintaan TLS langsung, dan HSTS hanya pada HTTPS. |
+
+Perubahan aplikasi `android-kotlin/`:
+
+| Berkas | Perubahan |
+|---|---|
+| `app/build.gradle.kts` | `API_BASE_URL` sekarang per tipe build: debug tetap `http://10.0.2.2:3002/api/v1/`, rilis `https://api.animeverse.id/api/v1/`. Build rilis gagal bila `-PapiBaseUrl=` bukan HTTPS. |
+
+Cara pakai:
+
+```bash
+# Backend dengan TLS langsung (sertifikat dari Let's Encrypt atau CA lain).
+TLS_CERT_FILE=/etc/letsencrypt/live/api.example.id/fullchain.pem \
+TLS_KEY_FILE=/etc/letsencrypt/live/api.example.id/privkey.pem \
+TLS_REDIRECT_PORT=8080 \
+REQUIRE_HTTPS=true \
+PUBLIC_BASE_URL=https://api.example.id \
+TRIPAY_MODE=production \
+go run .
+```
+
+- Reverse proxy (nginx, Caddy, Cloudflare) juga boleh memegang sertifikat. Saat
+  itu atur `REQUIRE_HTTPS=true` dan pastikan proxy mengirim
+  `X-Forwarded-Proto: https`. Tanpa header itu, permintaan dianggap HTTP dan
+  dialihkan.
+- Callback Tripay didaftarkan lewat `PAYMENT_CALLBACK_URL` atau
+  `PUBLIC_BASE_URL + /payments/webhook/tripay`. URL itu harus HTTPS dan bisa
+  dibuka dari internet; tanda tangan HMAC tetap diperiksa.
+- APK rilis: `./gradlew :app:assembleRelease`. Ganti host bila perlu dengan
+  `-PapiBaseUrl=https://host-lain/api/v1/`.
+
+Belum diuji di server nyata: sertifikat, DNS, dan callback Tripay asli. Yang
+sudah dicoba hanya `go test ./...` dan build Android.
+
+Catatan build rilis:
+
+- `lintVitalRelease` dulu gagal di `MainActivity` karena dependensi media masih
+  membawa Fragment lama (`InvalidFragmentVersionForActivityResult`). Versi
+  Fragment sekarang dipatok ke `1.9.2` lewat `androidx.fragment:fragment-ktx`.
+- `assembleRelease` sekarang lolos dan menghasilkan
+  `app/build/outputs/apk/release/app-release-unsigned.apk` (277 MB). APK itu
+  belum ditandatangani karena repo belum punya keystore rilis; tanda tangani
+  dengan keystore Play sebelum unggah.

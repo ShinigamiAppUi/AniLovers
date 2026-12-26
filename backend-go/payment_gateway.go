@@ -36,6 +36,10 @@ import (
 //	TRIPAY_API_BASE (optional, full base URL; default sandbox or production)
 //	TRIPAY_QRIS_CHANNEL (optional, default "QRIS")
 //	PAYMENT_CALLBACK_URL (optional, default PUBLIC_BASE_URL + /payments/webhook/tripay)
+//
+// In production the callback URL and PUBLIC_BASE_URL must use HTTPS, because
+// Tripay only calls HTTPS callback URLs and the Android release build refuses
+// plain HTTP. Plain HTTP stays allowed for localhost (sandbox tests).
 
 var (
 	errGatewayNotConfigured = errors.New("PAYMENT_GATEWAY_NOT_CONFIGURED")
@@ -49,6 +53,7 @@ type gatewayConfig struct {
 	merchantCode string
 	channel      string
 	callbackURL  string
+	production   bool
 }
 
 func gatewayConfigFromEnv() gatewayConfig {
@@ -78,7 +83,41 @@ func gatewayConfigFromEnv() gatewayConfig {
 		merchantCode: strings.TrimSpace(os.Getenv("TRIPAY_MERCHANT_CODE")),
 		channel:      channel,
 		callbackURL:  callback,
+		production:   mode == "production",
 	}
+}
+
+// httpsCallbackURL reports whether cb is an absolute HTTPS URL. Plain HTTP is
+// accepted only for localhost, so sandbox tests can reach a local server.
+func httpsCallbackURL(cb string) bool {
+	u, err := url.Parse(cb)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		return true
+	case "http":
+		host := strings.ToLower(u.Hostname())
+		return host == "localhost" || host == "127.0.0.1" || host == "::1"
+	}
+	return false
+}
+
+// insecureDeploySetting returns a fatal message when a production deployment
+// would use plain HTTP. The empty string means the settings are safe.
+func insecureDeploySetting() string {
+	cfg := gatewayConfigFromEnv()
+	if !cfg.production {
+		return ""
+	}
+	if cfg.callbackURL != "" && !httpsCallbackURL(cfg.callbackURL) {
+		return "PAYMENT_CALLBACK_URL must use https in production: " + cfg.callbackURL
+	}
+	if pub := strings.TrimSpace(os.Getenv("PUBLIC_BASE_URL")); pub != "" && !strings.HasPrefix(strings.ToLower(pub), "https://") {
+		return "PUBLIC_BASE_URL must use https in production: " + pub
+	}
+	return ""
 }
 
 func (c gatewayConfig) configured() bool {

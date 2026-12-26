@@ -13,6 +13,26 @@ if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
 
+// Base URL of backend-go. Release builds must talk HTTPS because the release
+// network security config blocks cleartext traffic. Debug keeps the emulator
+// host. Override both with -PapiBaseUrl=https://<host>/api/v1/.
+fun apiBaseUrl(buildType: String): String {
+    val fromProperty = (project.findProperty("apiBaseUrl") as String?)?.trim()
+    val url = if (fromProperty.isNullOrEmpty()) {
+        if (buildType == "release") "https://api.animeverse.id/api/v1/"
+        else "http://10.0.2.2:3002/api/v1/"
+    } else {
+        fromProperty
+    }
+    if (buildType == "release" && !url.startsWith("https://")) {
+        throw GradleException(
+            "Release builds need an https API base URL, got: $url" +
+                " (set -PapiBaseUrl=https://<host>/api/v1/)",
+        )
+    }
+    return url
+}
+
 android {
     namespace = "id.anilovers.app"
     // Compose 1.13 and Coil 3.7 need the 37.1 APIs, so compile against 37.2.
@@ -28,13 +48,6 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "0.2.0"
-
-        // Base URL of backend-go. 10.0.2.2 is the host machine from the
-        // Android emulator. For a phone on the same network, build with
-        // -PapiBaseUrl=http://<ip-komputer>:3002/api/v1/
-        val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?)
-            ?: "http://10.0.2.2:3002/api/v1/"
-        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
 
         // Web client ID of the Google OAuth client (Google Cloud Console).
         // Build with -PgoogleServerClientId=<id>.client.apps.googleusercontent.com
@@ -53,7 +66,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 10.0.2.2 is the host machine from the Android emulator.
+            buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl("debug")}\"")
+        }
         release {
+            buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl("release")}\"")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -90,6 +108,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("androidx.core:core-ktx:1.17.0")
+    // A media dependency still brings an old Fragment, which fails the release
+    // lint check (InvalidFragmentVersionForActivityResult). Pin a current one.
+    implementation("androidx.fragment:fragment-ktx:1.9.2")
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")

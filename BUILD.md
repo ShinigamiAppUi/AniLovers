@@ -46,11 +46,26 @@ PAYMENT_CALLBACK_URL=https://<public-host>/payments/webhook/tripay
 # or PUBLIC_BASE_URL=https://<public-host>
 ```
 
-The callback URL must be reachable from the internet. Tripay signs each callback
-with HMAC-SHA256 of the raw body using `TRIPAY_PRIVATE_KEY`
+The callback URL must be reachable from the internet and must use HTTPS. Tripay
+signs each callback with HMAC-SHA256 of the raw body using `TRIPAY_PRIVATE_KEY`
 (`X-Callback-Signature`), and the server marks the purchase paid only after the
 signature and amount match. Without the Tripay keys, purchase endpoints reply
-`503 PAYMENT_GATEWAY_NOT_CONFIGURED`.
+`503 PAYMENT_GATEWAY_NOT_CONFIGURED`. With `TRIPAY_MODE=production`, the server
+refuses to start when `PAYMENT_CALLBACK_URL` or `PUBLIC_BASE_URL` uses plain
+HTTP. Localhost is still allowed for sandbox tests.
+
+HTTPS options for the backend:
+
+```
+TLS_CERT_FILE=/path/fullchain.pem    # serve TLS in the Go process
+TLS_KEY_FILE=/path/privkey.pem
+TLS_REDIRECT_PORT=8080               # optional plain HTTP -> HTTPS redirect
+REQUIRE_HTTPS=true                   # redirect HTTP requests (308)
+```
+
+A reverse proxy (nginx, Caddy, Cloudflare) can hold the certificate instead.
+Then set `REQUIRE_HTTPS=true` and make the proxy send
+`X-Forwarded-Proto: https`; HTTPS responses carry HSTS.
 
 Google sign-in and Google Play Billing:
 

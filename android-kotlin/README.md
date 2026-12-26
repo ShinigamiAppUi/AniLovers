@@ -179,11 +179,27 @@ Wrapper ini memakai Gradle 9.8.1 (`gradlew`, `gradlew.bat`, dan
 
 ## Menyambung ke backend
 
-`API_BASE_URL` ada di `app/build.gradle.kts`:
+`API_BASE_URL` diatur per tipe build di `app/build.gradle.kts`:
 
-- Emulator: `http://10.0.2.2:3002/api/v1/` (sudah diisi)
+- Debug: `http://10.0.2.2:3002/api/v1/` (host dari emulator)
+- Rilis: `https://api.animeverse.id/api/v1/`
 - HP di jaringan yang sama: build dengan
   `./gradlew :app:assembleDebug -PapiBaseUrl=http://<ip-komputer>:3002/api/v1/`
+
+## Rilis HTTPS
+
+Build rilis menolak HTTP polos: `network_security_config.xml` di `src/main`
+memakai `cleartextTrafficPermitted="false"`, dan `apiBaseUrl("release")` gagal
+bila nilai `-PapiBaseUrl=` tidak diawali `https://`. Jadi backend harus punya
+sertifikat TLS. Ganti host dengan:
+
+```bash
+./gradlew :app:assembleRelease -PapiBaseUrl=https://api.contoh.id/api/v1/
+```
+
+Sertifikat bisa dipegang proses Go sendiri (`TLS_CERT_FILE` dan `TLS_KEY_FILE`),
+atau reverse proxy seperti nginx/Caddy yang meneruskan `X-Forwarded-Proto:
+https`. Penjelasan server ada di `BUILD.md` bagian backend.
 
 Jalankan backend Go dulu (port bawaan 3002):
 
@@ -235,8 +251,9 @@ perlu handshake enkripsi.
 
 ## Urutan kerja berikutnya
 
-1. HTTPS rilis untuk backend dan callback Tripay.
+1. Uji di perangkat/emulator dengan backend HTTPS dan callback Tripay asli.
 
-(Login Google, Google Play Billing, sambungan media LiveKit, gift LIVE di Voice
-Room, push FCM, UTM Play Install Referrer, laporan crash dan analitik, pemutar
-lanskap, serta iklan dan tiket tonton sudah ada.)
+(HTTPS rilis, callback Tripay, login Google, Google Play Billing, sambungan
+media LiveKit, gift LIVE di Voice Room, push FCM, UTM Play Install Referrer,
+laporan crash dan analitik, pemutar lanskap, serta iklan dan tiket tonton sudah
+ada.)

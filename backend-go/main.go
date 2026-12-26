@@ -62,6 +62,14 @@ func env(key, def string) string {
 	return def
 }
 
+func envBool(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
 func openDB(path string) (*sql.DB, error) {
 	dsn := path
 	sep := "?"
@@ -233,8 +241,11 @@ func main() {
 	s.cleanupRefreshTokens()
 
 	port := env("PORT", "3002")
-	handler := withRateLimit(withCommon(withEnc(s, s.mux)))
+	handler := withHTTPS(withSecurityHeaders(withRateLimit(withCommon(withEnc(s, s.mux)))))
 	log.Printf("anime-lovers backend (go) on %s", port)
+	if msg := insecureDeploySetting(); msg != "" {
+		log.Fatalf("%s", msg)
+	}
 	certFile := env("TLS_CERT_FILE", "")
 	keyFile := env("TLS_KEY_FILE", "")
 	if certFile != "" && keyFile != "" {
@@ -245,6 +256,9 @@ func main() {
 			log.Fatalf("TLS key not found: %v", err)
 		}
 		log.Printf("TLS enabled (cert=%s)", certFile)
+		if redirectPort := env("TLS_REDIRECT_PORT", ""); redirectPort != "" {
+			go serveHTTPSRedirect(":"+redirectPort, port)
+		}
 		if err := http.ListenAndServeTLS(":"+port, certFile, keyFile, handler); err != nil {
 			log.Fatal(err)
 		}
@@ -252,6 +266,70 @@ func main() {
 		if err := http.ListenAndServe(":"+port, handler); err != nil {
 			log.Fatal(err)
 		}
+	}
+}
+
+// requestIsHTTPS reports whether the request came in over TLS, either directly
+// or through a reverse proxy that sets X-Forwarded-Proto.
+func requestIsHTTPS(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	proto := r.Header.Get("X-Forwarded-Proto")
+	if i := strings.IndexByte(proto, ','); i >= 0 {
+		proto = proto[:i]
+	}
+	return strings.EqualFold(strings.TrimSpace(proto), "https")
+}
+
+// withSecurityHeaders adds HSTS, so browsers keep using HTTPS after the first
+// visit. HSTS is sent only on HTTPS responses, as the spec requires.
+func withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requestIsHTTPS(r) {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// withHTTPS sends plain HTTP clients to HTTPS when REQUIRE_HTTPS=true. It stays
+// off by default so local development and tests keep working.
+func withHTTPS(next http.Handler) http.Handler {
+	if !envBool("REQUIRE_HTTPS") {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requestIsHTTPS(r) || r.Method == http.MethodOptions {
+			next.ServeHTTP(w, r)
+			return
+		}
+		host := r.Host
+		if host == "" {
+			host = "localhost:" + env("PORT", "3002")
+		}
+		http.Redirect(w, r, "https://"+host+r.URL.RequestURI(), http.StatusPermanentRedirect)
+	})
+}
+
+// serveHTTPSRedirect listens on the plain HTTP port and sends every request to
+// HTTPS on the TLS port.
+func serveHTTPSRedirect(addr, tlsPort string) {
+	redirect := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		if host == "" {
+			host = "localhost"
+		}
+		http.Redirect(w, r, "https://"+net.JoinHostPort(host, tlsPort)+r.URL.RequestURI(),
+			http.StatusPermanentRedirect)
+	})
+	log.Printf("HTTP to HTTPS redirect on %s -> :%s", addr, tlsPort)
+	if err := http.ListenAndServe(addr, redirect); err != nil {
+		log.Printf("HTTP redirect server stopped: %v", err)
 	}
 }
 
