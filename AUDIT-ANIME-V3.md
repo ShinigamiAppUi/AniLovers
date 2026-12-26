@@ -3278,5 +3278,7 @@ Yang ditambahkan:
 Catatan: endpoint `POST timeline/rules/accept` di backend Go hanya menyimpan
 persetujuan; endpoint pembuatan postingan tidak menolak dengan
 `TIMELINE_RULES_REQUIRED`. Jadi gerbang ini ada di aplikasi, sama seperti aslinya.
-Menutup lembar tanpa menyetujui tidak menghalangi membaca feed, tetapi posting dan
-story tetap ditanya lagi. UI belum dicoba di perangkat.
+Lembar ini menjadi gerbang penuh: selama `rules_accepted` salah, feed, composer,
+dan story tidak tampil sama sekali; layar pengganti hanya memuat tombol "Baca
+aturan". Bila `GET timeline/config` gagal, feed tetap dibuka supaya pengguna tidak
+terkunci saat offline. UI belum dicoba di perangkat.
