@@ -42,6 +42,33 @@ data class FriendSearchResponse(
     val data: List<FriendSearchResult> = emptyList(),
 )
 
+/** One row of GET users/{uid}/friends: a friend of another user. */
+@Serializable
+data class UserFriend(
+    val uid: Int = 0,
+    @SerialName("user_id") val userId: Int = 0,
+    val name: String = "",
+    val photo: String? = null,
+    val level: Int = 0,
+    val vip: Boolean = false,
+)
+
+/** Paging info of GET users/{uid}/friends. */
+@Serializable
+data class UserFriendsMeta(
+    val total: Int = 0,
+    @SerialName("total_pages") val totalPages: Int = 0,
+    @SerialName("last_page") val lastPage: Int = 0,
+    @SerialName("has_more") val hasMore: Boolean = false,
+)
+
+@Serializable
+data class UserFriendsResponse(
+    val ok: Boolean = false,
+    val data: List<UserFriend> = emptyList(),
+    val meta: UserFriendsMeta = UserFriendsMeta(),
+)
+
 @Serializable
 data class FriendsListResponse(
     val ok: Boolean = false,

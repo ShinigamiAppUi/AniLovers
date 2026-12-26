@@ -20,6 +20,14 @@ class FriendsRepository(
     suspend fun sent(): List<FriendItem> =
         api.get("friends/sent", store.currentToken(), FriendsListResponse.serializer()).data
 
+    /** The accepted friends of another user, one page at a time. */
+    suspend fun userFriends(uid: Int, page: Int = 1, limit: Int = 20): UserFriendsResponse =
+        api.get(
+            "users/$uid/friends?page=$page&limit=$limit",
+            store.currentToken(),
+            UserFriendsResponse.serializer(),
+        )
+
     /** Finds users by name or username, to send a new friend request. */
     suspend fun search(query: String): List<FriendSearchResult> {
         val q = java.net.URLEncoder.encode(query.trim(), "UTF-8")

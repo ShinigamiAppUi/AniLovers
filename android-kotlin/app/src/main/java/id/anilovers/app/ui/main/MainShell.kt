@@ -88,6 +88,7 @@ import id.anilovers.app.ui.screens.TimelinePostScreen
 import id.anilovers.app.ui.screens.TimelineScreen
 import id.anilovers.app.ui.screens.TontonScreen
 import id.anilovers.app.ui.screens.TrendingScreen
+import id.anilovers.app.ui.screens.UserFriendsScreen
 import id.anilovers.app.ui.screens.VipScreen
 import id.anilovers.app.ui.screens.VoiceRoomScreen
 
@@ -148,6 +149,9 @@ fun MainShell(onLoggedOut: () -> Unit) {
     var supportTicket by rememberSaveable { mutableStateOf(0) }
     // Post detail opened from a public profile. 0 means closed.
     var profilePostId by rememberSaveable { mutableStateOf(0) }
+    // Friend list of another user, opened from the profile stats. 0 means closed.
+    var userFriendsUid by rememberSaveable { mutableStateOf(0) }
+    var userFriendsName by rememberSaveable { mutableStateOf("") }
     // Title, description and filters of the category page.
     var categoryTitle by rememberSaveable { mutableStateOf("") }
     var categorySubtitle by rememberSaveable { mutableStateOf("") }
@@ -218,6 +222,18 @@ fun MainShell(onLoggedOut: () -> Unit) {
             )
             return@GradientBackground
         }
+        if (userFriendsUid > 0) {
+            UserFriendsScreen(
+                uid = userFriendsUid,
+                title = userFriendsName,
+                onBack = { userFriendsUid = 0 },
+                onOpenProfile = { uid ->
+                    userFriendsUid = 0
+                    profileUid = uid
+                },
+            )
+            return@GradientBackground
+        }
         if (profileUid > 0) {
             PublicProfileScreen(
                 uid = profileUid,
@@ -228,6 +244,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                     chatPeerName = name
                 },
                 onCall = { uid, kind -> callVm.startCall(uid, kind) },
+                onOpenFriends = { uid, name ->
+                    userFriendsName = name
+                    userFriendsUid = uid
+                },
             )
             return@GradientBackground
         }

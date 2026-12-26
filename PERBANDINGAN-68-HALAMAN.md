@@ -88,7 +88,7 @@ memang menyatu ke layar Kotlin.
 | 22 | `home/screen_support/5/chat_list_page.dart` | `PesanScreen` | Ada | |
 | 23 | `home/screen_support/5/dm_page.dart` | `ChatThreadScreen` (di `PesanScreen.kt`) | Ada | Media, voice note, video note, sekali lihat. |
 | 25 | `home/screen_support/5/friends_page.dart` | `FriendsScreen` | Ada | Teman, permintaan, cari orang. |
-| 32 | `home/screen_support/5/user_friends_page.dart` | — | **Belum ada** | Daftar teman milik pengguna lain. Di Kotlin hanya angka "Teman" di `PublicProfileScreen`, tidak bisa dibuka. |
+| 32 | `home/screen_support/5/user_friends_page.dart` | `UserFriendsScreen` | Ada | Daftar teman milik pengguna lain lewat `GET users/{uid}/friends`, halaman bertambah saat digulir. Dibuka dari angka "Teman" di `PublicProfileScreen`. |
 | 24 | `home/screen_support/5/edit_profile_page.dart` | `EditProfileScreen` | Ada | |
 | 29 | `home/screen_support/5/profile_details.dart` | `PublicProfileScreen` + `ProfilScreen` | Ada | Posting, statistik, tombol teman/pesan/panggilan, menu blokir/laporkan/hadiah. |
 | 31 | `home/screen_support/5/top_donatur_page.dart` | `TopDonaturScreen` | Ada | |
@@ -157,7 +157,7 @@ Empat hal ini tidak hanya "digabung": fiturnya tidak ada sama sekali.
 | Fitur | Bukti di kode Kotlin | Dampak |
 |---|---|---|
 | DM CS dengan pengguna | Tidak ada padanan `CsDmViewPage` | Percakapan pribadi antara CS dan pengguna tidak bisa dibuka dari aplikasi pengguna. |
-| Daftar teman pengguna lain | `PublicProfileScreen` hanya menampilkan `StatCell("Teman", profile.totalFriends)`; tidak ada navigasi | Angka teman tidak bisa diketuk untuk melihat daftarnya. |
+| Daftar teman pengguna lain | `StatCell("Teman", ...)` bisa diketuk dan membuka `UserFriendsScreen` | Selesai 26 Desember 2026. Paginasi `meta.has_more`, baris membuka profil teman. |
 | Teman dekat dan privasi story | Tidak ada padanan pilihan privasi di `StoryComposerScreen`; route `timeline/close-friends` tidak dipanggil | Story tidak bisa dibatasi ke teman dekat. |
 | Riwayat nonton penuh | `HistoryRepository` hanya punya `recent(20)`; tidak ada hapus atau pilih riwayat | Riwayat tidak bisa dibersihkan dari aplikasi. |
 

@@ -3148,7 +3148,7 @@ Belum ada: pencarian di dalam koleksi.
 
 | Fitur | Bukti |
 |---|---|
-| Daftar teman pengguna lain | `GET users/{uid}/friends` ada di backend, tidak dipanggil aplikasi |
+| Daftar teman pengguna lain | `GET users/{uid}/friends` dipanggil `UserFriendsScreen` dari angka Teman di profil publik |
 | Teman dekat dan privasi story | `timeline/close-friends` tidak dipanggil; composer story tanpa pilihan privasi |
 | Riwayat nonton penuh | `HistoryRepository` hanya `recent(20)`; tidak ada hapus atau pilih |
 | DM CS | `cs/inbox`, `cs/users/{id}/thread` tidak dipakai |

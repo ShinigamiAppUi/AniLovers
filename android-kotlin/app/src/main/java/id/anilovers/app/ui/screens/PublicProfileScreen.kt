@@ -345,6 +345,7 @@ fun PublicProfileScreen(
     onOpenPost: (Int) -> Unit,
     onOpenChat: (Int, String) -> Unit,
     onCall: (Int, String) -> Unit = { _, _ -> },
+    onOpenFriends: (Int, String) -> Unit = { _, _ -> },
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: PublicProfileViewModel = viewModel(
@@ -626,7 +627,12 @@ fun PublicProfileScreen(
                             }
                         }
                     }
-                    item(key = "stats") { ProfileStats(profile) }
+                    item(key = "stats") {
+                        ProfileStats(
+                            profile = profile,
+                            onOpenFriends = { onOpenFriends(profile.uid, profile.name) },
+                        )
+                    }
 
                     item(key = "posts-title") {
                         Text(
@@ -893,7 +899,7 @@ private fun ProfileHeader(
 }
 
 @Composable
-private fun ProfileStats(profile: PublicProfile) {
+private fun ProfileStats(profile: PublicProfile, onOpenFriends: () -> Unit = {}) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -902,7 +908,7 @@ private fun ProfileStats(profile: PublicProfile) {
             .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        StatCell("Teman", profile.totalFriends)
+        StatCell("Teman", profile.totalFriends, onClick = onOpenFriends)
         StatCell("Komentar", profile.countKomentar)
         StatCell("Balasan", profile.countBalasan)
         StatCell("Disukai", profile.lovesReceived)
@@ -910,8 +916,14 @@ private fun ProfileStats(profile: PublicProfile) {
 }
 
 @Composable
-private fun StatCell(label: String, value: Int) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun StatCell(label: String, value: Int, onClick: (() -> Unit)? = null) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
         Text(
             text = value.toString(),
             style = MaterialTheme.typography.titleMedium,
