@@ -122,7 +122,10 @@ class SupportViewModel(private val graph: AppGraph) : ViewModel() {
 private val SupportAccent = Color(0xFF7C5CFF)
 
 @Composable
-fun CustomerServiceScreen(onBack: () -> Unit) {
+fun CustomerServiceScreen(
+    onBack: () -> Unit,
+    onOpenTicket: (Int) -> Unit = {},
+) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: SupportViewModel = viewModel(factory = SupportViewModel.factory(app.graph))
     val state = viewModel.state
@@ -201,7 +204,9 @@ fun CustomerServiceScreen(onBack: () -> Unit) {
                         )
                     }
                 } else {
-                    items(state.tickets, key = { it.id }) { ticket -> TicketRow(ticket) }
+                    items(state.tickets, key = { it.id }) { ticket ->
+                        TicketRow(ticket, onClick = { onOpenTicket(ticket.id) })
+                    }
                 }
             }
         }
@@ -320,12 +325,13 @@ private fun StepBox(
 }
 
 @Composable
-private fun TicketRow(ticket: SupportTicket) {
+private fun TicketRow(ticket: SupportTicket, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(Color.White.copy(alpha = 0.06f))
+            .clickable { onClick() }
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

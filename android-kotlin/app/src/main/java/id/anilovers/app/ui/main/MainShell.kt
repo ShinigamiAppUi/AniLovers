@@ -53,6 +53,7 @@ import id.anilovers.app.ui.screens.TopDonaturScreen
 import id.anilovers.app.ui.screens.LeaderboardScreen
 import id.anilovers.app.ui.screens.BlockedUsersScreen
 import id.anilovers.app.ui.screens.StickerScreen
+import id.anilovers.app.ui.screens.SupportTicketScreen
 import id.anilovers.app.ui.screens.StoryArchiveScreen
 import id.anilovers.app.ui.screens.CallScreen
 import id.anilovers.app.ui.screens.CallViewModel
@@ -143,6 +144,8 @@ fun MainShell(onLoggedOut: () -> Unit) {
     var chatPeerName by rememberSaveable { mutableStateOf("") }
     // Public profile opened from a post, comment or friend row. 0 means closed.
     var profileUid by rememberSaveable { mutableStateOf(0) }
+    // Support ticket opened from the CS screen. 0 means closed.
+    var supportTicket by rememberSaveable { mutableStateOf(0) }
     // Post detail opened from a public profile. 0 means closed.
     var profilePostId by rememberSaveable { mutableStateOf(0) }
     // Title, description and filters of the category page.
@@ -228,6 +231,14 @@ fun MainShell(onLoggedOut: () -> Unit) {
             )
             return@GradientBackground
         }
+        if (supportTicket > 0) {
+            SupportTicketScreen(
+                ticketId = supportTicket,
+                onBack = { supportTicket = 0 },
+                onOpenProfile = { uid -> profileUid = uid },
+            )
+            return@GradientBackground
+        }
         when (route) {
             "search" -> {
                 SearchScreen(
@@ -306,7 +317,10 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 return@GradientBackground
             }
             "cs" -> {
-                CustomerServiceScreen(onBack = { route = "" })
+                CustomerServiceScreen(
+                    onBack = { route = "" },
+                    onOpenTicket = { supportTicket = it },
+                )
                 return@GradientBackground
             }
             "family" -> {
