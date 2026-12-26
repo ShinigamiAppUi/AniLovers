@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -72,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -102,6 +104,7 @@ import id.anilovers.app.ui.components.VideoNoteRecorderDialog
 import id.anilovers.app.ui.components.VoiceClip
 import id.anilovers.app.ui.components.VoiceNoteBubble
 import id.anilovers.app.ui.components.VoiceNoteRecorder
+import id.anilovers.app.ui.components.ZoomableImage
 import id.anilovers.app.ui.components.absoluteUrl
 import id.anilovers.app.ui.components.formatRelative
 import id.anilovers.app.ui.theme.TextMuted
@@ -930,18 +933,24 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
 
     val shownPhoto = openedPhoto
     if (shownPhoto != null) {
-        Dialog(onDismissRequest = { openedPhoto = null }) {
+        Dialog(
+            onDismissRequest = { openedPhoto = null },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .fillMaxSize()
                     .background(Color.Black),
             ) {
-                AsyncImage(
-                    model = shownPhoto,
-                    contentDescription = "Foto sekali lihat",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth(),
+                // Pinch, double tap or drag to zoom, like a normal chat photo.
+                ZoomableImage(
+                    url = shownPhoto,
+                    minZoom = 0.8f,
+                    maxZoom = 5f,
+                    onTap = { openedPhoto = null },
                 )
                 Text(
                     text = "Tutup",
@@ -949,6 +958,7 @@ fun ChatThreadScreen(peerId: Int, peerName: String, onBack: () -> Unit) {
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
+                        .statusBarsPadding()
                         .padding(10.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color.Black.copy(alpha = 0.5f))

@@ -3351,3 +3351,10 @@ suara, dan video note. UI belum dicoba di perangkat.
 - Android sekarang: `VoiceMessage.replyTo` (JsonElement) plus `replyToId`; `SendVoiceChatRequest.replyTo` dan `DiscoverRepository.sendVoiceChat(..., replyToId)`. `VoiceRoomDetailViewModel` menyimpan `replyTo` di luar `VoiceRoomUiState`, dengan `setReply` dan `clearReply`.
 - UI: `SwipeToReply` dan `ReplyQuoteCard` dipindah ke `ui/components/ChatReply.kt` dan dipakai bersama oleh DM serta chat room suara. Gelembung chat room suara bisa digeser ke kanan, kutipan tampil di dalam gelembung, dan bilah "Membalas ..." dengan tombol batal tampil di atas kolom ketik.
 - Kompilasi `assembleDebug` berhasil. Tampilan dan kirim balasan belum dicoba di perangkat.
+
+## Pembaruan 26 Desember 2026: Zoom foto sekali lihat
+
+- Aplikasi asli: `flutter-app/src/widgets/chat/view_once.dart` menampilkan foto terkirim di `ViewOnceViewerPage`, dengan `InteractiveViewer` (maxScale 4, minScale 0.8) di dalam `Stack` bersama tombol tutup. Jadi foto sekali lihat memakai penampil yang bisa di-zoom, bukan gambar diam.
+- Android sebelumnya: dialog di `PesanScreen.kt` hanya memakai `AsyncImage` selebar layar tanpa zoom.
+- Android sekarang: dialog foto sekali lihat memakai `ZoomableImage` yang sama dengan foto chat biasa (`minZoom = 0.8f`, `maxZoom = 5f`). Cubit, ketuk dua kali, atau geser untuk zoom; ketuk saat tidak di-zoom menutup foto. Dialog menjadi layar penuh dan tombol "Tutup" diberi jarak dari bilah status.
+- Kompilasi `assembleDebug` berhasil. Zoom belum dicoba di perangkat.
