@@ -34,6 +34,15 @@ android {
         val googleServerClientId = (project.findProperty("googleServerClientId") as String?)
             ?: ""
         buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"$googleServerClientId\"")
+
+        // Rewarded ad unit for watch tickets. Default = Google's sample unit,
+        // so debug builds show test ads. Override with
+        // -PadmobRewardedUnitId=ca-app-pub-...
+        val admobRewardedUnitId = (project.findProperty("admobRewardedUnitId") as String?)
+            ?: "ca-app-pub-3940256099942544/5224354917"
+        buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", "\"$admobRewardedUnitId\"")
+        manifestPlaceholders["admobAppId"] = (project.findProperty("admobAppId") as String?)
+            ?: "ca-app-pub-3940256099942544~3347511713"
     }
 
     buildTypes {
@@ -110,6 +119,9 @@ dependencies {
 
     // Google Play Billing for VIP plans (purchase token to POST payment/iap/verify).
     implementation("com.android.billingclient:billing-ktx:7.1.1")
+
+    // Google Mobile Ads: rewarded ads pay for watch tickets of free users.
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
 
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")

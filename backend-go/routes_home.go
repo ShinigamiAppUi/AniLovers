@@ -2585,9 +2585,6 @@ func registerHome(s *Server) {
 	s.Handle("GET /badges", func(w http.ResponseWriter, r *http.Request) {
 		s.ok(w, Row{"data": []Row{}})
 	})
-	s.Handle("POST /ads/events", func(w http.ResponseWriter, r *http.Request) {
-		s.ok(w, Row{})
-	})
 }
 
 var _ = sort.SliceStable

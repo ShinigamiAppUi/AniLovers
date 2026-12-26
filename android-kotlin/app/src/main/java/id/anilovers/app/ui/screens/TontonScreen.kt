@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,14 +35,17 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -81,10 +85,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import id.anilovers.app.core.net.ApiException
+import java.util.UUID
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
+import id.anilovers.app.data.ads.WatchAccess
 import id.anilovers.app.data.offline.DownloadState
 import id.anilovers.app.data.offline.QueuedDownload
 import id.anilovers.app.data.series.EpisodeItem
@@ -100,6 +107,10 @@ data class TontonUiState(
     val series: SeriesItem? = null,
     val episodes: List<EpisodeItem> = emptyList(),
     val selected: EpisodeItem? = null,
+    /** Watch gate for the selected episode: VIP, ticket balance, unlocked. */
+    val access: WatchAccess? = null,
+    val gateBusy: Boolean = false,
+    val notice: String? = null,
 )
 
 class TontonViewModel(
@@ -132,20 +143,79 @@ class TontonViewModel(
                 state = TontonUiState(loading = false, error = "Series tidak bisa dimuat.")
                 return@launch
             }
+            val selected = episodes.firstOrNull { startEpisodeId > 0 && it.id == startEpisodeId }
+                ?: episodes.firstOrNull { !it.videoUrl.isNullOrBlank() }
+                ?: episodes.firstOrNull()
             state = TontonUiState(
                 loading = false,
                 series = series,
                 episodes = episodes,
-                // Open the episode the user tapped, else the first one with a stream link.
-                selected = episodes.firstOrNull { startEpisodeId > 0 && it.id == startEpisodeId }
-                    ?: episodes.firstOrNull { !it.videoUrl.isNullOrBlank() }
-                    ?: episodes.firstOrNull(),
+                selected = selected,
             )
+            selected?.let { loadAccess(it.id) }
         }
     }
 
     fun play(episode: EpisodeItem) {
-        state = state.copy(selected = episode)
+        state = state.copy(selected = episode, access = null, notice = null)
+        loadAccess(episode.id)
+    }
+
+    private fun loadAccess(episodeId: Int) {
+        viewModelScope.launch {
+            try {
+                val access = graph.watchAdsRepository.access(episodeId)
+                state = state.copy(access = access)
+            } catch (e: Exception) {
+                state = state.copy(notice = "Status tiket tidak bisa dimuat.")
+            }
+        }
+    }
+
+    /** Spends one ticket to open the selected episode. */
+    fun unlockSelected() {
+        val episodeId = state.selected?.id ?: return
+        if (state.gateBusy) return
+        state = state.copy(gateBusy = true, notice = null)
+        viewModelScope.launch {
+            try {
+                val access = graph.watchAdsRepository.unlock(episodeId)
+                state = state.copy(access = access, gateBusy = false)
+            } catch (e: ApiException) {
+                state = state.copy(gateBusy = false, notice = e.message ?: "Tiket tidak cukup.")
+                loadAccess(episodeId)
+            } catch (e: Exception) {
+                state = state.copy(gateBusy = false, notice = "Gagal membuka episode.")
+            }
+        }
+    }
+
+    /** Called once the rewarded ad reports its reward. */
+    fun rewardEarned() {
+        if (state.gateBusy) return
+        state = state.copy(gateBusy = true, notice = null)
+        viewModelScope.launch {
+            try {
+                val access = graph.watchAdsRepository.earnTicket(UUID.randomUUID().toString())
+                state = state.copy(
+                    access = access,
+                    gateBusy = false,
+                    notice = "+${access?.rewardTickets ?: 1} tiket. Buka episode sekarang.",
+                )
+            } catch (e: ApiException) {
+                state = state.copy(gateBusy = false, notice = e.message ?: "Hadiah iklan gagal.")
+            } catch (e: Exception) {
+                state = state.copy(gateBusy = false, notice = "Hadiah iklan gagal.")
+            }
+        }
+    }
+
+    fun setNotice(text: String) {
+        state = state.copy(notice = text)
+    }
+
+    fun logAd(status: String) {
+        viewModelScope.launch { graph.watchAdsRepository.logEvent(status) }
     }
 
     companion object {
@@ -240,11 +310,43 @@ fun TontonScreen(seriesId: Int, onBack: () -> Unit, startEpisodeId: Int = 0) {
                     color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                state.access?.let { TicketChip(it) }
             }
         }
 
-        PlayerArea(
+        val access = state.access
+        val locked = access != null && !access.allowed
+        LaunchedEffect(locked) {
+            if (locked) app.graph.rewardedAds.preload()
+        }
+        if (locked) LockedPlayerPanel(
+            access = access!!,
+            busy = state.gateBusy,
+            notice = state.notice,
+            onUnlock = { viewModel.unlockSelected() },
+            onWatchAd = {
+                val act = activity
+                if (act == null) {
+                    viewModel.setNotice("Iklan butuh layar yang aktif.")
+                } else {
+                    app.graph.rewardedAds.show(
+                        act,
+                        onReward = { viewModel.rewardEarned() },
+                        onFailed = { message ->
+                            viewModel.setNotice(message)
+                            viewModel.logAd("fail_show")
+                        },
+                    )
+                }
+            },
+            modifier = if (fullscreen) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            },
+        ) else PlayerArea(
             episode = state.selected,
             seriesTitle = state.series?.title,
             fullscreen = fullscreen,
@@ -354,6 +456,97 @@ private fun TontonTab(label: String, selected: Boolean, onClick: () -> Unit) {
             fontSize = 12.5.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
+    }
+}
+
+/** Ticket balance or VIP badge in the watch header. */
+@Composable
+private fun TicketChip(access: WatchAccess) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    ) {
+        Text(
+            text = if (access.vip) "VIP" else "Tiket ${access.balance}",
+            color = if (access.vip) BrandPurple else TextPrimary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+/** Shown instead of the player while the episode is still locked. */
+@Composable
+private fun LockedPlayerPanel(
+    access: WatchAccess,
+    busy: Boolean,
+    notice: String?,
+    onUnlock: () -> Unit,
+    onWatchAd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.background(Color.Black),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Icon(
+                Icons.Filled.Lock,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Episode ini butuh ${access.ticketCost} tiket",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "Tiketmu: ${access.balance}",
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 11.5.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onUnlock,
+                    enabled = !busy && access.balance >= access.ticketCost,
+                ) {
+                    Text(if (busy) "Memproses…" else "Buka (${access.ticketCost} tiket)", fontSize = 11.5.sp)
+                }
+                if (access.adsEnabled) {
+                    OutlinedButton(
+                        onClick = onWatchAd,
+                        enabled = !busy && access.adsToday < access.dailyAdLimit,
+                    ) {
+                        Text("Tonton iklan (+${access.rewardTickets})", fontSize = 11.5.sp)
+                    }
+                }
+            }
+            if (access.adsEnabled && access.adsToday >= access.dailyAdLimit) {
+                Text(
+                    text = "Batas iklan harian sudah tercapai. Coba lagi besok.",
+                    color = TextMuted,
+                    fontSize = 10.5.sp,
+                )
+            }
+            notice?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(text = it, color = BrandPurple, fontSize = 11.sp)
+            }
+            Text(
+                text = "Beli VIP untuk menonton tanpa tiket.",
+                color = Color.White.copy(alpha = 0.5f),
+                fontSize = 10.sp,
+            )
+        }
     }
 }
 

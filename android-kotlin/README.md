@@ -183,6 +183,7 @@ Akun seed: `demo` / `password123`, `admin` / `password123`.
 | Media Timeline | `POST upload/image?purpose=timeline`, `POST timeline/videos`, `POST timeline/videos/{id}/chunk?offset=` |
 | Unggah video Timeline | `POST timeline/videos`, `POST timeline/videos/{id}/chunk?offset=N`, `GET timeline/videos/{id}`, `DELETE timeline/videos/{id}`; unggahan berjalan di latar belakang (WorkManager) dan bisa dibatalkan dengan tombol Batal; draf, status, dan offset disimpan di perangkat |
 | Overlay story | `POST timeline/stories` (overlay `text`, `sticker`, `poll`, `quiz`, `question`, `anime`, `mention`, `music`, `draw`), `GET timeline/stories/{id}`, `GET timeline/stories/{id}/responses` (opsional `?overlay=N`), `POST timeline/stories/{id}/respond`; ketuk anime/post/story/mention membuka kontennya, pemilik membuka daftar jawaban, musik ikut diputar, composer bisa atur ukuran dan rotasi |
+| Iklan & tiket tonton | Pengguna gratis butuh 1 tiket per episode. `GET watch/access?episode_id=` menentukan gerbang, `POST watch/tickets/earn` menambah tiket setelah iklan rewarded selesai (sekali per `event_id`, dibatasi `AD_DAILY_LIMIT`), `POST watch/unlock` memakai tiket, `POST ads/events` mencatat tampil/gagal. VIP (`vip_level>0` atau `vip_until` aktif) langsung lolos. Unit iklan dari `-PadmobRewardedUnitId=`; bawaan unit contoh Google |
 | UTM / Install Referrer | `POST utm` (Play Install Referrer dibaca saat login, dikirim sekali per akun; ketuk teks footer login 5x → Referrer untuk kartu debug) |
 
 Semua waktu timeline adalah epoch milidetik. `created_at` di model timeline
@@ -193,8 +194,9 @@ perlu handshake enkripsi.
 
 ## Urutan kerja berikutnya
 
-1. Iklan dan tiket tonton untuk pengguna gratis.
-2. Laporan crash dan analitik.
+1. Laporan crash dan analitik.
+2. HTTPS rilis untuk backend dan callback Tripay.
 
 (Login Google, Google Play Billing, sambungan media LiveKit, gift LIVE di Voice
-Room, push FCM, UTM Play Install Referrer, dan pemutar lanskap sudah ada.)
+Room, push FCM, UTM Play Install Referrer, pemutar lanskap, serta iklan dan
+tiket tonton sudah ada.)

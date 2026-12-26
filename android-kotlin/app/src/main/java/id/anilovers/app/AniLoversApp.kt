@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import id.anilovers.app.core.net.ApiClient
 import id.anilovers.app.core.store.TokenStore
+import id.anilovers.app.ads.RewardedAdManager
+import id.anilovers.app.data.ads.WatchAdsRepository
 import id.anilovers.app.data.auth.AuthRepository
 import id.anilovers.app.data.billing.BillingManager
 import id.anilovers.app.data.calls.CallRepository
@@ -83,6 +85,8 @@ class AppGraph(context: Context) {
     val customizeRepository = CustomizeRepository(api, tokenStore)
     val stickerRepository = StickerRepository(api, tokenStore)
     val stickerRecents = StickerRecentsStore(appContext)
+    val watchAdsRepository = WatchAdsRepository(api, tokenStore)
+    val rewardedAds = RewardedAdManager(appContext)
     val webAppRepository = WebAppRepository(api, tokenStore)
     val voiceRepository = VoiceRepository(api, tokenStore)
 }

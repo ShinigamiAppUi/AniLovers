@@ -2965,3 +2965,45 @@ Yang belum: UI belum dicoba di perangkat atau emulator.
   menampilkan "hanya penerima bisa membuka".
 - Tes menambah dua langkah: pengirim ditolak, lalu penerima berhasil membuka
   satu kali dan percobaan kedua tetap `409 VIEW_ONCE_OPENED`.
+
+### Pembaruan 26 Desember 2026: iklan dan tiket tonton
+
+Aplikasi asli memberi tiket lewat iklan berhadiah lalu memakai tiket untuk
+membuka episode (`adManager.dart`, `watch_ticket_counter.dart`,
+`WatchService::iklanEpisode`, dialog "… tiket secara otomatis setelah loading
+selesai / Beli VIP agar tidak ada iklan"). Kotlin sekarang punya aturan yang
+sama, dan saldo tiket disimpan di server.
+
+| Endpoint baru | Keterangan |
+|---|---|
+| `GET /ads/config` | `enabled`, `reward_tickets`, `ticket_cost`, `daily_ad_limit`, `placements` |
+| `GET /watch/access?episode_id=` | `vip`, `balance`, `ticket_cost`, `unlocked`, `allowed`, `ads_today`, `ads_enabled` |
+| `POST /watch/tickets/earn` | Menambah tiket setelah iklan berhadiah. `event_id` sama tidak dibayar dua kali; batas harian `AD_DAILY_LIMIT` |
+| `POST /watch/unlock` | Memakai tiket untuk satu episode; episode yang sudah terbuka gratis lagi; VIP langsung lolos |
+| `POST /ads/events` | Mencatat `shown` / `fail_show` ke tabel `ad_events` |
+
+Tabel baru: `watch_tickets`, `watch_unlocks`, `ad_events`. Variabel lingkungan:
+`ADS_ENABLED` (bawaan `true`), `WATCH_TICKET_COST` (1), `AD_REWARD_TICKETS` (1),
+`AD_DAILY_LIMIT` (10).
+
+Di aplikasi:
+
+- `data/ads/WatchAdsModels.kt` dan `WatchAdsRepository.kt` (baru) membaca gerbang
+  dan mengirim klaim tiket.
+- `ads/RewardedAdManager.kt` (baru) memuat satu iklan berhadiah dari Google
+  Mobile Ads. `BuildConfig.ADMOB_REWARDED_UNIT_ID` memakai unit contoh Google,
+  jadi build debug tetap menampilkan iklan uji tanpa akun AdMob.
+- `TontonScreen`: header menampilkan "Tiket N" atau "VIP". Bila episode terkunci,
+  pemutar diganti panel "Episode ini butuh N tiket" dengan tombol
+  "Buka (N tiket)" dan "Tonton iklan (+N)". Saldo dan hadiah berasal dari server.
+- Dependensi baru: `com.google.android.gms:play-services-ads:23.6.0`, plus
+  meta-data `APPLICATION_ID` di manifest.
+
+Tes `TestWatchTicketsAndAds` menutup: pengguna gratis mulai terkunci, buka tanpa
+tiket ditolak `402`, satu iklan menambah satu tiket, `event_id` ganda tidak
+menambah, tiket membuka episode, episode lain tetap terkunci, VIP lolos, batas
+harian menolak klaim berikutnya.
+
+Yang belum: iklan hanya bentuk berhadiah (belum banner/interstitial), dan UI
+belum dicoba di perangkat atau emulator. Iklan sungguhan butuh akun AdMob dan
+`-PadmobRewardedUnitId=`.

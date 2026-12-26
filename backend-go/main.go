@@ -205,6 +205,7 @@ func main() {
 	registerProfile(s)
 	registerTimeline(s)
 	registerVoice(s)
+	registerAds(s)
 	registerCalls(s)
 	registerGiveaways(s)
 	registerCoins(s)

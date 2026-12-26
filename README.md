@@ -43,6 +43,14 @@ contributor event. Defaults are iPhone 17 Pro Max (rank 1), Uang Jutaan Rupiah
 `{"name":"...","images":"url","winners":[1]}` rows. The Beranda card comes
 from the `eventKontributor` slot of `GET /home/cards`.
 
+Watch ads and watch tickets: free users need one ticket per episode. Set
+`ADS_ENABLED=false` to turn the gate off, `WATCH_TICKET_COST` (default 1),
+`AD_REWARD_TICKETS` (default 1) and `AD_DAILY_LIMIT` (default 10). Endpoints:
+`GET /ads/config`, `GET /watch/access?episode_id=`, `POST /watch/tickets/earn`,
+`POST /watch/unlock`, `POST /ads/events`. VIP users (`vip_level>0` or active
+`vip_until`) skip both the ad and the ticket. The Android rewarded ad unit comes
+from `-PadmobRewardedUnitId=...`; the default is Google's sample unit.
+
 Google Play Billing for VIP: set `GOOGLE_PLAY_ENABLED=true` so
 `GET /payment/products` offers Google Play next to QRIS. Set
 `GOOGLE_PLAY_VERIFY=true` (with `GOOGLE_PLAY_PACKAGE_NAME`, default
