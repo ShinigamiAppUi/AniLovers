@@ -58,6 +58,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import id.anilovers.app.AniLoversApp
 import id.anilovers.app.AppGraph
 import id.anilovers.app.data.support.SupportCategory
+import id.anilovers.app.data.support.SupportInbox
 import id.anilovers.app.data.support.SupportTicket
 import id.anilovers.app.ui.components.CircleIcon
 import id.anilovers.app.ui.components.EmptyState
@@ -72,6 +73,7 @@ data class SupportUiState(
     val creating: Boolean = false,
     val categories: List<SupportCategory> = emptyList(),
     val tickets: List<SupportTicket> = emptyList(),
+    val inbox: List<SupportInbox> = emptyList(),
 )
 
 class SupportViewModel(private val graph: AppGraph) : ViewModel() {
@@ -91,6 +93,8 @@ class SupportViewModel(private val graph: AppGraph) : ViewModel() {
                     loading = false,
                     categories = graph.supportRepository.categories(),
                     tickets = graph.supportRepository.tickets(),
+                    // A missing inbox must not hide the ticket list.
+                    inbox = runCatching { graph.supportRepository.inbox() }.getOrDefault(emptyList()),
                 )
             } catch (e: Exception) {
                 SupportUiState(loading = false, error = e.message ?: "Gagal memuat tiket.")
@@ -125,6 +129,8 @@ private val SupportAccent = Color(0xFF7C5CFF)
 fun CustomerServiceScreen(
     onBack: () -> Unit,
     onOpenTicket: (Int) -> Unit = {},
+    onOpenInbox: () -> Unit = {},
+    onOpenInboxChat: (Int) -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as AniLoversApp
     val viewModel: SupportViewModel = viewModel(factory = SupportViewModel.factory(app.graph))
@@ -169,6 +175,31 @@ fun CustomerServiceScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item { HeroCard(onCreate = { showForm = true }) }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Pesan dari CS",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = onOpenInbox) { Text("Lihat semua") }
+                    }
+                }
+                if (state.inbox.isEmpty()) {
+                    item {
+                        Text(
+                            text = "Belum ada pesan langsung dari tim CS. Pesan baru muncul di sini.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    items(state.inbox.take(3), key = { "inbox-${it.id}" }) { item ->
+                        InboxPreviewRow(item, onClick = { onOpenInboxChat(item.id) })
+                    }
+                }
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -321,6 +352,62 @@ private fun StepBox(
         }
         Spacer(Modifier.height(10.dp))
         Text(label, fontSize = 11.5.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** One direct-message conversation with the CS team, on the support page. */
+@Composable
+private fun InboxPreviewRow(item: SupportInbox, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = item.subject.ifBlank { "Pesan Customer Service" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (item.unread > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(SupportAccent)
+                            .padding(horizontal = 7.dp, vertical = 1.dp),
+                    ) {
+                        Text("${item.unread}", fontSize = 10.sp, color = Color.White)
+                    }
+                }
+            }
+            val last = item.lastMessage.orEmpty()
+            if (last.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = last,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "${item.messagesCount} pesan · ${formatRelative(item.updatedAt)}",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

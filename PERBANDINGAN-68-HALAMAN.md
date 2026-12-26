@@ -103,11 +103,11 @@ memang menyatu ke layar Kotlin.
 
 | No | Halaman Flutter | Layar Kotlin | Status | Catatan |
 |---|---|---|---|---|
-| 34 | `home/screen_support/cs/cs_page.dart` | `CustomerServiceScreen` | Digabung | Daftar tiket (bisa diketuk) + tombol buat tiket. |
+| 34 | `home/screen_support/cs/cs_page.dart` | `CustomerServiceScreen` | Digabung | Daftar tiket (bisa diketuk), tombol buat tiket, dan bagian "Pesan dari CS" dengan chip status Semua/Menunggu/Dijawab/Selesai di `SupportInboxScreen`. Selesai 26 Desember 2026. |
 | 36 | `home/screen_support/cs/cs_ticket_form_page.dart` | `CustomerServiceScreen` (`showForm`) | Digabung | Form jadi sheet di layar yang sama. |
 | 37 | `home/screen_support/cs/cs_ui.dart` | `CustomerServiceScreen` (komponen dalam) | Digabung | Kartu, chip status, kotak langkah. |
 | 35 | `home/screen_support/cs/cs_ticket_chat_page.dart` | `SupportTicketScreen` | Ada | Buka tiket, baca semua balasan, kirim balasan, tutup tiket. |
-| 38 | `home/screen_support/cs/cs_user_detail_page.dart` | `SupportTicketScreen` (dialog detail) | Digabung | Detail pengguna dari tiket lewat `GET cs/users/{id}`: nama, peran, VIP, jumlah tiket, tanggal bergabung, tombol buka profil. Bagian DM CS (`CsDmViewPage`) belum ada. |
+| 38 | `home/screen_support/cs/cs_user_detail_page.dart` | `SupportTicketScreen` (dialog detail), `SupportInboxChatScreen` (dialog "Pesan pribadi") | Digabung | Detail pengguna dari tiket lewat `GET cs/users/{id}`: nama, peran, VIP, jumlah tiket, tanggal bergabung, tombol buka profil. DM CS (`CsDmViewPage`) selesai 26 Desember 2026 lewat `cs/users/{id}/thread`. |
 
 ### Tonton dan unduhan
 
@@ -156,7 +156,7 @@ Empat hal ini tidak hanya "digabung": fiturnya tidak ada sama sekali.
 
 | Fitur | Bukti di kode Kotlin | Dampak |
 |---|---|---|
-| DM CS dengan pengguna | Tidak ada padanan `CsDmViewPage` | Percakapan pribadi antara CS dan pengguna tidak bisa dibuka dari aplikasi pengguna. |
+| DM CS dengan pengguna | Selesai 26 Desember 2026: `SupportInboxScreen` dan `SupportInboxChatScreen` memakai `cs/inbox`, `cs/inbox/{id}/reply`, dan `cs/users/{id}/thread`. | |
 | Daftar teman pengguna lain | `StatCell("Teman", ...)` bisa diketuk dan membuka `UserFriendsScreen` | Selesai 26 Desember 2026. Paginasi `meta.has_more`, baris membuka profil teman. |
 | Teman dekat dan privasi story | Selesai 26 Desember 2026: chip privasi di `StoryComposerScreen`, `CloseFriendsScreen`, dan `timeline/close-friends` dipakai. Backend menyimpan dan menyaring `privacy` story. | |
 | Riwayat nonton penuh | Selesai 26 Desember 2026: `HistoryScreen` memuat semua entri dan memakai `DELETE histories/{id}` serta `DELETE histories`. | |
@@ -170,7 +170,7 @@ hilang:
 | `home_screen_third` | Cari di koleksi. |
 | `home_screen_fourth` | Halaman riwayat penuh, pilih/hapus riwayat, refresh. |
 | `story_composer_page` | — (privasi dan daftar teman dekat selesai 26 Desember 2026). |
-| `cs_page` | Membuka tiket, balasan, detail pengguna. |
+| `cs_page` | — (membuka tiket, balasan, detail pengguna, dan DM CS selesai 26 Desember 2026). |
 
 ## Yang tidak bisa dinilai dari dokumen ini
 

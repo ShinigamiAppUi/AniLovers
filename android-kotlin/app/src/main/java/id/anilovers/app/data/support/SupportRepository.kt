@@ -66,4 +66,41 @@ class SupportRepository(
     /** Profile of a person that appears in a ticket, for the detail sheet. */
     suspend fun user(id: Int): SupportUser =
         api.get("cs/users/$id", store.currentToken(), SupportUserResponse.serializer()).data
+
+    /** Direct-message conversations with the CS team. `status` is all, open, pending or closed. */
+    suspend fun inbox(status: String = "all"): List<SupportInbox> =
+        api.get(
+            "cs/inbox?status=${status.ifBlank { "all" }}&limit=50",
+            store.currentToken(),
+            InboxListResponse.serializer(),
+        ).data
+
+    /** One conversation with every message; the call also marks it as read. */
+    suspend fun inboxDetail(id: Int): SupportInboxDetail =
+        api.get("cs/inbox/$id", store.currentToken(), InboxDetailResponse.serializer()).data
+
+    /** Sends a direct message from the user to the CS team. */
+    suspend fun replyInbox(id: Int, message: String, media: String? = null): SupportMessage =
+        api.post(
+            "cs/inbox/$id/reply",
+            SendMessageRequest(message = message, media = media),
+            SendMessageRequest.serializer(),
+            store.currentToken(),
+            MessageResponse.serializer(),
+        ).data
+
+    /** Changes the status of a conversation: open, pending, resolved or closed. */
+    suspend fun setInboxStatus(id: Int, status: String): SupportInbox =
+        api.put(
+            "cs/inbox/$id/status",
+            InboxStatusRequest(status = status),
+            InboxStatusRequest.serializer(),
+            store.currentToken(),
+            InboxResponse.serializer(),
+        ).data
+
+    /** Every private message with one person, oldest first. */
+    suspend fun userThread(uid: Int): List<SupportMessage> =
+        api.get("cs/users/$uid/thread", store.currentToken(), InboxThreadResponse.serializer())
+            .data.items
 }

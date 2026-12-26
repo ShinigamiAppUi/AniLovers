@@ -76,6 +76,40 @@ data class SupportUser(
     val userId: Int get() = if (uid != 0) uid else id
 }
 
+/** One direct-message conversation with the CS team, from GET cs/inbox. */
+@Serializable
+data class SupportInbox(
+    val id: Int = 0,
+    @SerialName("user_id") val userId: Int = 0,
+    val user: SupportUser? = null,
+    val subject: String = "",
+    val category: String = "",
+    val status: String = "open",
+    val closed: Boolean = false,
+    val unread: Int = 0,
+    @SerialName("messages_count") val messagesCount: Int = 0,
+    @SerialName("last_message") val lastMessage: String? = null,
+    @SerialName("created_at") val createdAt: Long = 0,
+    @SerialName("updated_at") val updatedAt: Long = 0,
+)
+
+/** A conversation with every message, from GET cs/inbox/{id}. */
+@Serializable
+data class SupportInboxDetail(
+    val id: Int = 0,
+    @SerialName("user_id") val userId: Int = 0,
+    val user: SupportUser? = null,
+    val subject: String = "",
+    val category: String = "",
+    val status: String = "open",
+    val closed: Boolean = false,
+    val unread: Int = 0,
+    @SerialName("messages_count") val messagesCount: Int = 0,
+    @SerialName("created_at") val createdAt: Long = 0,
+    @SerialName("updated_at") val updatedAt: Long = 0,
+    val messages: List<SupportMessage> = emptyList(),
+)
+
 @Serializable
 data class CategoryListResponse(
     val ok: Boolean = false,
@@ -126,4 +160,39 @@ class CloseTicketRequest
 data class SupportUserResponse(
     val ok: Boolean = false,
     val data: SupportUser = SupportUser(),
+)
+
+@Serializable
+data class InboxListResponse(
+    val ok: Boolean = false,
+    val data: List<SupportInbox> = emptyList(),
+)
+
+@Serializable
+data class InboxDetailResponse(
+    val ok: Boolean = false,
+    val data: SupportInboxDetail = SupportInboxDetail(),
+)
+
+@Serializable
+data class InboxResponse(
+    val ok: Boolean = false,
+    val data: SupportInbox = SupportInbox(),
+)
+
+@Serializable
+data class InboxStatusRequest(
+    val status: String,
+)
+
+/** Private messages with one person, from GET cs/users/{id}/thread. */
+@Serializable
+data class ThreadItems(
+    val items: List<SupportMessage> = emptyList(),
+)
+
+@Serializable
+data class InboxThreadResponse(
+    val ok: Boolean = false,
+    val data: ThreadItems = ThreadItems(),
 )

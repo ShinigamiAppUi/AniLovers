@@ -54,6 +54,8 @@ import id.anilovers.app.ui.screens.TopDonaturScreen
 import id.anilovers.app.ui.screens.LeaderboardScreen
 import id.anilovers.app.ui.screens.BlockedUsersScreen
 import id.anilovers.app.ui.screens.StickerScreen
+import id.anilovers.app.ui.screens.SupportInboxChatScreen
+import id.anilovers.app.ui.screens.SupportInboxScreen
 import id.anilovers.app.ui.screens.SupportTicketScreen
 import id.anilovers.app.ui.screens.StoryArchiveScreen
 import id.anilovers.app.ui.screens.CallScreen
@@ -149,6 +151,8 @@ fun MainShell(onLoggedOut: () -> Unit) {
     var profileUid by rememberSaveable { mutableStateOf(0) }
     // Support ticket opened from the CS screen. 0 means closed.
     var supportTicket by rememberSaveable { mutableStateOf(0) }
+    // Direct-message conversation with the CS team. 0 means closed.
+    var supportInboxChat by rememberSaveable { mutableStateOf(0) }
     // Post detail opened from a public profile. 0 means closed.
     var profilePostId by rememberSaveable { mutableStateOf(0) }
     // Friend list of another user, opened from the profile stats. 0 means closed.
@@ -253,6 +257,17 @@ fun MainShell(onLoggedOut: () -> Unit) {
             )
             return@GradientBackground
         }
+        if (supportInboxChat > 0) {
+            SupportInboxChatScreen(
+                inboxId = supportInboxChat,
+                onBack = { supportInboxChat = 0 },
+                onOpenProfile = { uid ->
+                    supportInboxChat = 0
+                    profileUid = uid
+                },
+            )
+            return@GradientBackground
+        }
         if (supportTicket > 0) {
             SupportTicketScreen(
                 ticketId = supportTicket,
@@ -352,6 +367,15 @@ fun MainShell(onLoggedOut: () -> Unit) {
                 CustomerServiceScreen(
                     onBack = { route = "" },
                     onOpenTicket = { supportTicket = it },
+                    onOpenInbox = { route = "cs-inbox" },
+                    onOpenInboxChat = { supportInboxChat = it },
+                )
+                return@GradientBackground
+            }
+            "cs-inbox" -> {
+                SupportInboxScreen(
+                    onBack = { route = "cs" },
+                    onOpenChat = { supportInboxChat = it },
                 )
                 return@GradientBackground
             }

@@ -3130,6 +3130,27 @@ Aplikasi `android-kotlin/`:
 
 Yang belum: UI belum dicoba di perangkat. Story `only_me`/`private` dari pengguna lain tersaring, tetapi aplikasi belum menampilkan label privasi di story milik sendiri selain chip composer.
 
+### Pembaruan 26 Desember 2026: DM CS dengan pengguna
+
+Sumber kontrak: `cs_page.dart` (chip status "Menunggu"/"Dijawab"/"Selesai"/"Semua"),
+`cs_ticket_chat_page.dart` ("Data user", "Tutup tiket", "Buka lagi"), dan
+`cs_user_detail_page.dart` (`CsDmViewPage` dengan tab "Pesan pribadi").
+
+Route yang dipakai: `GET cs/inbox`, `GET cs/inbox/{id}`, `POST cs/inbox/{id}/reply`,
+`PUT cs/inbox/{id}/status`, dan `GET cs/users/{id}/thread`. Semua sudah ada di
+`backend-go/routes_cs.go`, jadi backend tidak berubah.
+
+| Berkas | Perubahan |
+|---|---|
+| `data/support/SupportModels.kt` | `SupportInbox`, `SupportInboxDetail` (dengan `messages`), `InboxListResponse`, `InboxDetailResponse`, `InboxResponse`, `InboxStatusRequest`, `ThreadItems`, `InboxThreadResponse`. |
+| `data/support/SupportRepository.kt` | `inbox(status)`, `inboxDetail(id)`, `replyInbox(id, message)`, `setInboxStatus(id, status)`, `userThread(uid)`. |
+| `ui/screens/SupportInboxScreen.kt` (baru) | `SupportInboxScreen` (chip Semua/Menunggu/Dijawab/Selesai, baris percakapan, jumlah belum dibaca) dan `SupportInboxChatScreen` (semua pesan, balas, "Tutup percakapan"/"Buka lagi", dialog "Pesan pribadi" dari `cs/users/{id}/thread`). |
+| `ui/screens/CustomerServiceScreen.kt` | Bagian "Pesan dari CS" berisi tiga percakapan terbaru dan tombol "Lihat semua". |
+| `ui/main/MainShell.kt` | Rute `cs-inbox` dan keadaan `supportInboxChat` untuk layar percakapan. |
+
+Yang belum: UI belum dicoba di perangkat. Balasan dengan foto belum dikirim dari
+layar DM (hanya teks) karena backend belum menyediakan unggahan khusus inbox.
+
 ### Audit ulang 26 Desember 2026: angka endpoint, layar, dan kategori koleksi
 
 Angka dihitung ulang dari kode, bukan dari dokumen lama.
@@ -3179,7 +3200,7 @@ Belum ada: pencarian di dalam koleksi.
 | Daftar teman pengguna lain | `GET users/{uid}/friends` dipanggil `UserFriendsScreen` dari angka Teman di profil publik |
 | Teman dekat dan privasi story | Selesai 26 Desember 2026: `timeline/close-friends` dipakai `StoryRepository`, chip privasi di `StoryComposerScreen`, halaman `CloseFriendsScreen` dari Pengaturan, dan backend menyimpan serta menyaring `privacy` story (`storyVisibleTo`) |
 | Riwayat nonton penuh | Selesai 26 Desember 2026: `HistoryScreen` memuat semua halaman, pilih, hapus satu (`DELETE histories/{id}`), dan hapus semua (`DELETE histories`) |
-| DM CS | `cs/inbox`, `cs/users/{id}/thread` tidak dipakai |
+| DM CS | Selesai 26 Desember 2026: `SupportInboxScreen`/`SupportInboxChatScreen` memakai `cs/inbox`, `cs/inbox/{id}/reply`, `PUT cs/inbox/{id}/status`, dan `cs/users/{id}/thread` |
 | Cast ke TV | Asli punya `cast_sheet.dart`; Kotlin tidak ada |
 | Overlay panggilan mini dan mini bar voice | Asli punya `call_minimized`, `call_overlay`, `voice_mini_bar`; Kotlin tidak ada |
 | Aturan Timeline | `timeline/rules/accept` tidak dipakai |
@@ -3189,6 +3210,6 @@ Belum ada: pencarian di dalam koleksi.
 
 1. P0: bukti aplikasi jalan di perangkat (login Google, Tripay/QRIS, Play Billing,
    FCM, voice LiveKit, unduh lalu putar offline).
-2. P1: DM CS, setelan lengkap (teman dekat + privasi story selesai 26 Desember 2026).
-3. P2: DM CS, setelan lengkap, aturan Timeline, layar akun diblokir.
+2. P1: setelan lengkap (teman dekat + privasi story dan DM CS selesai 26 Desember 2026).
+3. P2: setelan lengkap, aturan Timeline, layar akun diblokir.
 4. P3: Cast ke TV, overlay panggilan mini, mini bar voice, iklan banner, cari di koleksi.
