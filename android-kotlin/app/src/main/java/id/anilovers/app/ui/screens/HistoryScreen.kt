@@ -18,7 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
@@ -85,24 +85,32 @@ class HistoryViewModel(private val graph: AppGraph) : ViewModel() {
     fun load() {
         state = state.copy(loading = true, error = null)
         viewModelScope.launch {
-            state = try {
-                state.copy(
+            try {
+                val items = graph.historyRepository.list()
+                state = state.copy(
                     loading = false,
                     error = null,
-                    items = graph.historyRepository.list(),
+                    items = items,
+                    // A refresh can drop entries; keep only ids that still exist.
+                    selected = state.selected.intersect(items.map { it.seriesId }.toSet()),
                 )
             } catch (e: Exception) {
-                state.copy(loading = false, error = "Gagal memuat riwayat.")
+                // With a list on screen, report the failure as a notice instead of a blank error page.
+                state = if (state.items.isEmpty()) {
+                    state.copy(loading = false, error = "Gagal memuat riwayat.")
+                } else {
+                    state.copy(
+                        loading = false,
+                        notice = "Gagal memuat riwayat.",
+                        noticeError = true,
+                    )
+                }
             }
         }
     }
 
     fun toggleSelecting() {
-        state = if (state.selecting) {
-            state.copy(selecting = false, selected = emptySet())
-        } else {
-            state.copy(selecting = true, selected = emptySet())
-        }
+        state = state.copy(selecting = !state.selecting, selected = emptySet())
     }
 
     fun toggleSelected(seriesId: Int) {
@@ -112,23 +120,23 @@ class HistoryViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     fun selectAll() {
-        state = if (state.selected.size == state.items.size) {
-            state.copy(selected = emptySet())
-        } else {
-            state.copy(selected = state.items.map { it.seriesId }.toSet())
-        }
+        val all = state.items.map { it.seriesId }.toSet()
+        state = state.copy(selected = if (state.selected.containsAll(all)) emptySet() else all)
     }
 
     fun deleteOne(item: HistoryDetails) {
         if (state.busy) return
-        state = state.copy(busy = true)
+        state = state.copy(busy = true, notice = null)
         viewModelScope.launch {
             state = try {
                 graph.historyRepository.deleteOne(item.seriesId)
+                val items = state.items.filterNot { it.seriesId == item.seriesId }
                 state.copy(
                     busy = false,
-                    items = state.items.filterNot { it.seriesId == item.seriesId },
+                    items = items,
                     selected = state.selected - item.seriesId,
+                    // Leave selection mode when the last entry is gone.
+                    selecting = state.selecting && items.isNotEmpty(),
                     notice = "1 riwayat dihapus.",
                     noticeError = false,
                 )
@@ -145,36 +153,37 @@ class HistoryViewModel(private val graph: AppGraph) : ViewModel() {
     fun deleteSelected() {
         val targets = state.items.filter { state.selected.contains(it.seriesId) }
         if (targets.isEmpty() || state.busy) return
-        state = state.copy(busy = true)
+        state = state.copy(busy = true, notice = null)
         viewModelScope.launch {
-            var failed = 0
-            val removed = mutableSetOf<Int>()
+            val failed = mutableSetOf<Int>()
             targets.forEach { item ->
                 try {
                     graph.historyRepository.deleteOne(item.seriesId)
-                    removed.add(item.seriesId)
                 } catch (e: Exception) {
-                    failed++
+                    failed.add(item.seriesId)
                 }
             }
+            val removed = targets.map { it.seriesId }.toSet() - failed
+            val items = state.items.filterNot { removed.contains(it.seriesId) }
             state = state.copy(
                 busy = false,
-                items = state.items.filterNot { removed.contains(it.seriesId) },
-                selected = emptySet(),
-                selecting = false,
-                notice = if (failed > 0) {
-                    "$failed dari ${targets.size} gagal dihapus di server."
-                } else {
+                items = items,
+                // Keep the entries that failed selected, so the user can try again.
+                selected = failed,
+                selecting = failed.isNotEmpty() && items.isNotEmpty(),
+                notice = if (failed.isEmpty()) {
                     "${targets.size} riwayat dihapus."
+                } else {
+                    "${failed.size} dari ${targets.size} gagal dihapus di server."
                 },
-                noticeError = failed > 0,
+                noticeError = failed.isNotEmpty(),
             )
         }
     }
 
     fun deleteAll() {
         if (state.busy) return
-        state = state.copy(busy = true)
+        state = state.copy(busy = true, notice = null)
         val count = state.items.size
         viewModelScope.launch {
             state = try {
@@ -236,7 +245,7 @@ fun HistoryScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CircleIcon(Icons.Filled.ArrowBack, "Kembali", onClick = onBack)
+            CircleIcon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", onClick = onBack)
             Spacer(Modifier.width(12.dp))
             Text(
                 text = if (state.selecting) "Pilih riwayat" else "Riwayat Nonton",
@@ -295,8 +304,8 @@ fun HistoryScreen(
         Box(modifier = Modifier.weight(1f)) {
             when {
                 state.loading -> LoadingBox(Modifier.fillMaxSize())
-                state.error != null && state.items.isEmpty() -> ErrorBox(
-                    message = state.error!!,
+                state.error != null -> ErrorBox(
+                    message = state.error,
                     onRetry = viewModel::load,
                     modifier = Modifier.fillMaxSize(),
                 )
